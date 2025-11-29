@@ -1,0 +1,12 @@
+# Denegar acceso a todos los archivos en esta carpeta
+# Protege los archivos JSON contra acceso web directo
+
+<Files "*">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# Alternativa para Apache 2.4+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>

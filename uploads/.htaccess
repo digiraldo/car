@@ -1,0 +1,20 @@
+# Permitir solo imágenes en uploads
+<Files "*">
+    Order Deny,Allow
+    Deny from all
+</Files>
+
+<FilesMatch "\.(jpg|jpeg|png|gif|webp)$">
+    Order Allow,Deny
+    Allow from all
+</FilesMatch>
+
+# Prevenir ejecución de scripts PHP en uploads
+<Files "*.php">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
