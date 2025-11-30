@@ -11,7 +11,7 @@ require_once __DIR__ . '/config.php';
 // Verificar autenticación
 Middleware::requireAuth();
 
-if (!hasPermission('maintenance_view')) {
+if (!hasPermission('maintenances_view')) {
     setFlashMessage('error', 'No tienes permisos para acceder a esta sección.');
     header('Location: ' . BASE_URL . '/dashboard.php');
     exit;

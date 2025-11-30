@@ -107,6 +107,36 @@ Por favor, ejecuta el desarrollo siguiendo estrictamente estas fases. Espera mi 
     *   Guardar en `data/settings.json`.
     *   Aplicar configuración en `header.php` y `login.php` mediante variables CSS.
 
+## Fase 9: Tipos de Salida - Uso Interno del Vehículo (Adicional)
+1.  **Tipos de Salida (`trip_type`)**:
+    *   Extender el sistema de rentas para registrar salidas que no son rentas comerciales.
+    *   **Tipos Disponibles** (definidos en `RentalManager::TRIP_TYPES`):
+        *   `rental` - Renta de Vehículo (cliente externo, pago por km)
+        *   `transfer` - Traslado de Personas (llevar/recoger empleados o personas)
+        *   `delivery` - Entrega/Recolección (paquetes, productos, documentos)
+        *   `shopping` - Compras (adquisiciones para la empresa)
+        *   `admin` - Administrativo (trámites, bancos, oficinas)
+        *   `personal` - Personal (uso autorizado personal)
+        *   `other` - Otro (cualquier otro uso)
+2.  **Interfaz de Usuario (rentals.php)**:
+    *   **Header con Dropdown**: Botón "Nueva Salida" con menú desplegable para seleccionar tipo rápido.
+    *   **Modal de Checkout**: Selector de tipo de salida que ajusta dinámicamente el formulario:
+        *   Para `rental`: Muestra todos los campos de cliente (nombre*, teléfono, email, documento).
+        *   Para otros tipos: Muestra solo campo "Responsable" (obligatorio), oculta teléfono/email/documento.
+    *   **Tabla de Registros**: Nueva columna "Tipo" con badges de colores según el tipo de salida.
+    *   **Vista de Detalles**: Adapta etiquetas ("Cliente" vs "Responsable", "Costo Renta" vs "Costo Operación").
+3.  **Backend (RentalManager)**:
+    *   Constante `TRIP_TYPES` con metadata (nombre, color, icono) para cada tipo.
+    *   Método `checkout()` acepta parámetro `trip_type` (default: `rental`).
+    *   Campo `trip_type` almacenado en `rentals.json`.
+4.  **API (api/rentals.php)**:
+    *   Endpoint `datatable` retorna `trip_type` y `trip_type_badge` formateado.
+    *   Compatibilidad con registros antiguos (asume `rental` si no existe `trip_type`).
+5.  **Beneficios**:
+    *   Tracking completo del uso de vehículos (no solo rentas comerciales).
+    *   Reportes más precisos sobre el uso real de la flota.
+    *   Distinción clara entre ingresos por renta y costos operativos internos.
+
 ---
 **Instrucción Inicial:**
 Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el código para la clase/helper `JsonHandler` (o funciones equivalentes) que gestionará la lectura y escritura segura de los archivos JSON, así como la estructura inicial de los archivos `users.json` y `vehicles.json`.
