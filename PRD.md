@@ -67,6 +67,19 @@ Por favor, ejecuta el desarrollo siguiendo estrictamente estas fases. Espera mi 
     *   Diseño con **Bootstrap 5**.
     *   Modo Claro/Oscuro.
     *   Tablas interactivas con **DataTables** y exportación (CSV/Excel desde JS).
+3.  **Página de Reportes (`reports.php`)**:
+    *   KPIs: Total Vehículos, Ingresos Totales, Gastos Totales, Balance.
+    *   Gráficas con contenedores de altura fija para evitar problemas de renderizado:
+        *   Ingresos vs Gastos (línea/barra, últimos 12 meses)
+        *   Estado de Vehículos (doughnut)
+        *   Rentas por Estado (doughnut)
+        *   Mantenimientos por Tipo (polar area)
+        *   Rentas Mensuales (barras)
+        *   Rentas por Día de la Semana (barras)
+    *   Top 5 Vehículos Más Rentables.
+    *   Resumen Financiero Mensual con totales.
+    *   Exportación a CSV (Vehículos, Rentas, Mantenimientos, Financiero).
+    *   **Nota técnica**: Usar `date()` en lugar de `strftime()` (deprecado en PHP 8.1+).
 
 ## Fase 7: Seguridad, Backups y Despliegue
 1.  **Seguridad**:
