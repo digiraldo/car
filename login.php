@@ -14,6 +14,30 @@ Middleware::requireGuest();
 $error = '';
 $success = '';
 
+// Cargar configuración del sistema para colores
+$_jsonHandler = new JsonHandler();
+$_sysSettings = $_jsonHandler->read('settings');
+
+// Paleta de colores
+$_colorPalettes = [
+    'purple' => ['primary' => '#667eea', 'secondary' => '#764ba2'],
+    'blue' => ['primary' => '#0061f2', 'secondary' => '#00b4db'],
+    'green' => ['primary' => '#00b09b', 'secondary' => '#96c93d'],
+    'red' => ['primary' => '#eb3349', 'secondary' => '#f45c43'],
+    'orange' => ['primary' => '#f7971e', 'secondary' => '#ffd200'],
+    'teal' => ['primary' => '#11998e', 'secondary' => '#38ef7d'],
+    'pink' => ['primary' => '#ec008c', 'secondary' => '#fc6767'],
+    'dark' => ['primary' => '#434343', 'secondary' => '#000000'],
+    'indigo' => ['primary' => '#4b6cb7', 'secondary' => '#182848'],
+    'cyan' => ['primary' => '#00d2ff', 'secondary' => '#3a7bd5'],
+];
+
+$_selectedPalette = $_sysSettings['appearance']['color_palette'] ?? 'purple';
+$_primaryColor = $_colorPalettes[$_selectedPalette]['primary'] ?? '#667eea';
+$_secondaryColor = $_colorPalettes[$_selectedPalette]['secondary'] ?? '#764ba2';
+$_companyName = $_sysSettings['company']['name'] ?? APP_INFO['name'];
+$_companySlogan = $_sysSettings['company']['slogan'] ?? APP_INFO['description'];
+
 // Procesar formulario de login
 if (Middleware::isPost()) {
     // Verificar CSRF
@@ -55,7 +79,7 @@ $flashMessages = getFlashMessages();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Iniciar Sesión - <?= APP_INFO['name'] ?></title>
+    <title>Iniciar Sesión - <?= htmlspecialchars($_companyName) ?></title>
     
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -64,8 +88,8 @@ $flashMessages = getFlashMessages();
     
     <style>
         :root {
-            --gradient-start: #667eea;
-            --gradient-end: #764ba2;
+            --gradient-start: <?= $_primaryColor ?>;
+            --gradient-end: <?= $_secondaryColor ?>;
         }
         
         body {
@@ -184,28 +208,6 @@ $flashMessages = getFlashMessages();
         .input-group-password .form-control {
             padding-right: 45px;
         }
-        
-        .credentials-hint {
-            background: #f8f9fa;
-            border-radius: 10px;
-            padding: 1rem;
-            margin-top: 1.5rem;
-            font-size: 0.85rem;
-        }
-        
-        [data-bs-theme="dark"] .credentials-hint {
-            background: #2d3238;
-        }
-        
-        .credentials-hint code {
-            background: #e9ecef;
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-        
-        [data-bs-theme="dark"] .credentials-hint code {
-            background: #3d4248;
-        }
     </style>
 </head>
 <body>
@@ -219,8 +221,8 @@ $flashMessages = getFlashMessages();
             <!-- Logo -->
             <div class="login-logo">
                 <i class="bi bi-car-front"></i>
-                <h1><?= APP_INFO['name'] ?></h1>
-                <p><?= APP_INFO['description'] ?></p>
+                <h1><?= htmlspecialchars($_companyName) ?></h1>
+                <p><?= htmlspecialchars($_companySlogan) ?></p>
             </div>
             
             <!-- Flash Messages -->
@@ -281,19 +283,7 @@ $flashMessages = getFlashMessages();
                 </div>
             </form>
             
-            <!-- Credentials Hint (solo en desarrollo) -->
-            <?php if (DEBUG_MODE): ?>
-            <div class="credentials-hint">
-                <div class="d-flex align-items-center mb-2">
-                    <i class="bi bi-info-circle text-primary me-2"></i>
-                    <strong>Credenciales de prueba:</strong>
-                </div>
-                <div>
-                    Usuario: <code>admin</code><br>
-                    Contraseña: <code>password</code>
-                </div>
-            </div>
-            <?php endif; ?>
+            <!-- Versión del sistema -->
         </div>
         
         <!-- Footer -->

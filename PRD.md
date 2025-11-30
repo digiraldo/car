@@ -77,6 +77,23 @@ Por favor, ejecuta el desarrollo siguiendo estrictamente estas fases. Espera mi 
 3.  **Documentación**:
     *   `README.md` con instrucciones de despliegue.
 
+## Fase 8: Configuración del Sistema y Personalización (Adicional)
+1.  **Página de Configuración (`settings.php`)**:
+    *   Accesible solo para usuarios con rol **Owner**.
+    *   **Selector de Paleta de Colores**: 10 temas predefinidos que cambian el gradiente de la interfaz:
+        *   Púrpura (por defecto), Azul Océano, Verde Esmeralda, Rojo Carmesí, Naranja Atardecer
+        *   Verde Azulado, Rosa Magenta, Gris Oscuro, Índigo Profundo, Cian Brillante
+    *   **Información de la Empresa**: Nombre, slogan, email, teléfono, dirección.
+    *   **Configuración de Rentas**: Tarifa por km por defecto, símbolo de moneda, opciones de validación.
+    *   **Configuración del Sistema**: Elementos por página, formato de fecha, zona horaria.
+    *   Los colores seleccionados se aplican dinámicamente en toda la aplicación (sidebar, login, elementos visuales).
+2.  **Limpieza de Elementos de Desarrollo**:
+    *   Eliminar elementos de prueba/desarrollo como credenciales de muestra en la página de login.
+    *   Preparar la aplicación para entorno de producción.
+3.  **Persistencia de Configuración**:
+    *   Guardar en `data/settings.json`.
+    *   Aplicar configuración en `header.php` y `login.php` mediante variables CSS.
+
 ---
 **Instrucción Inicial:**
 Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el código para la clase/helper `JsonHandler` (o funciones equivalentes) que gestionará la lectura y escritura segura de los archivos JSON, así como la estructura inicial de los archivos `users.json` y `vehicles.json`.

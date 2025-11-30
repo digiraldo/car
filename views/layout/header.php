@@ -20,6 +20,29 @@ $currentPage = basename($_SERVER['PHP_SELF'], '.php');
 
 // Obtener mensajes flash
 $flashMessages = getFlashMessages();
+
+// Cargar configuración del sistema para colores
+$_jsonHandler = new JsonHandler();
+$_sysSettings = $_jsonHandler->read('settings');
+
+// Paleta de colores
+$_colorPalettes = [
+    'purple' => ['primary' => '#667eea', 'secondary' => '#764ba2'],
+    'blue' => ['primary' => '#0061f2', 'secondary' => '#00b4db'],
+    'green' => ['primary' => '#00b09b', 'secondary' => '#96c93d'],
+    'red' => ['primary' => '#eb3349', 'secondary' => '#f45c43'],
+    'orange' => ['primary' => '#f7971e', 'secondary' => '#ffd200'],
+    'teal' => ['primary' => '#11998e', 'secondary' => '#38ef7d'],
+    'pink' => ['primary' => '#ec008c', 'secondary' => '#fc6767'],
+    'dark' => ['primary' => '#434343', 'secondary' => '#000000'],
+    'indigo' => ['primary' => '#4b6cb7', 'secondary' => '#182848'],
+    'cyan' => ['primary' => '#00d2ff', 'secondary' => '#3a7bd5'],
+];
+
+$_selectedPalette = $_sysSettings['appearance']['color_palette'] ?? 'purple';
+$_primaryColor = $_colorPalettes[$_selectedPalette]['primary'] ?? '#667eea';
+$_secondaryColor = $_colorPalettes[$_selectedPalette]['secondary'] ?? '#764ba2';
+$_companyName = $_sysSettings['company']['name'] ?? APP_INFO['name'];
 ?>
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="light">
@@ -27,7 +50,7 @@ $flashMessages = getFlashMessages();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="<?= APP_INFO['description'] ?>">
-    <title><?= $pageTitle ?? 'Dashboard' ?> - <?= APP_INFO['name'] ?></title>
+    <title><?= $pageTitle ?? 'Dashboard' ?> - <?= $_companyName ?></title>
     
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -43,7 +66,9 @@ $flashMessages = getFlashMessages();
             --sidebar-width: 260px;
             --sidebar-collapsed-width: 70px;
             --header-height: 60px;
-            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --primary-color: <?= $_primaryColor ?>;
+            --secondary-color: <?= $_secondaryColor ?>;
+            --primary-gradient: linear-gradient(135deg, <?= $_primaryColor ?> 0%, <?= $_secondaryColor ?> 100%);
         }
         
         /* Sidebar */
@@ -185,7 +210,7 @@ $flashMessages = getFlashMessages();
         }
         
         .toggle-sidebar:hover {
-            color: #667eea;
+            color: var(--primary-color);
         }
         
         .user-dropdown .dropdown-toggle {
@@ -240,7 +265,7 @@ $flashMessages = getFlashMessages();
             border-left: 4px solid;
         }
         
-        .stat-card.primary { border-left-color: #667eea; }
+        .stat-card.primary { border-left-color: var(--primary-color); }
         .stat-card.success { border-left-color: #28a745; }
         .stat-card.warning { border-left-color: #ffc107; }
         .stat-card.danger { border-left-color: #dc3545; }
@@ -256,7 +281,7 @@ $flashMessages = getFlashMessages();
             font-size: 1.5rem;
         }
         
-        .stat-icon.primary { background: rgba(102, 126, 234, 0.15); color: #667eea; }
+        .stat-icon.primary { background: rgba(102, 126, 234, 0.15); color: var(--primary-color); }
         .stat-icon.success { background: rgba(40, 167, 69, 0.15); color: #28a745; }
         .stat-icon.warning { background: rgba(255, 193, 7, 0.15); color: #ffc107; }
         .stat-icon.danger { background: rgba(220, 53, 69, 0.15); color: #dc3545; }
@@ -318,7 +343,7 @@ $flashMessages = getFlashMessages();
     <nav class="sidebar" id="sidebar">
         <a href="<?= BASE_URL ?>/dashboard.php" class="sidebar-brand">
             <i class="bi bi-car-front"></i>
-            <span><?= APP_INFO['name'] ?></span>
+            <span><?= htmlspecialchars($_companyName) ?></span>
         </a>
         
         <div class="sidebar-nav">
