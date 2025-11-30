@@ -189,13 +189,20 @@ function getMonthlyStats(array $rentals, array $maintenances): array
     $months = [];
     $monthlyData = [];
     
+    // Nombres de meses en español
+    $monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    
     // Generar últimos 12 meses
     for ($i = 11; $i >= 0; $i--) {
         $month = date('Y-m', strtotime("-$i months"));
+        $timestamp = strtotime($month . '-01');
+        $monthIndex = intval(date('n', $timestamp)) - 1;
+        $label = $monthNames[$monthIndex] . ' ' . date('Y', $timestamp);
+        
         $months[] = $month;
         $monthlyData[$month] = [
             'month' => $month,
-            'label' => strftime('%b %Y', strtotime($month . '-01')),
+            'label' => $label,
             'income' => 0,
             'expenses' => 0,
             'rentals_count' => 0,
