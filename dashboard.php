@@ -18,29 +18,71 @@ $vehicles = $jsonHandler->read('vehicles');
 $rentals = $jsonHandler->read('rentals');
 $maintenances = $jsonHandler->read('maintenances');
 
-// Calcular estadísticas
+// Calcular estadísticas de vehículos
 $totalVehicles = count($vehicles);
 $availableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'available'));
 $rentedVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'rented'));
 $maintenanceVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'maintenance'));
+$unavailableVehicles = $totalVehicles - $availableVehicles - $rentedVehicles - $maintenanceVehicles;
 
-// Calcular ingresos totales de rentas completadas
+// Calcular estadísticas de rentas
 $totalIncome = 0;
 $completedRentals = 0;
-$activeRentals = count(array_filter($rentals, fn($r) => empty($r['return_date'])));
+$activeRentals = 0;
+$pendingRentals = 0;
+$totalKmRented = 0;
+
+// Ingresos del mes actual
+$currentMonth = date('Y-m');
+$monthlyIncome = 0;
+$monthlyRentals = 0;
 
 foreach ($rentals as $rental) {
-    if (!empty($rental['return_date']) && isset($rental['total_amount'])) {
-        $totalIncome += floatval($rental['total_amount']);
+    $status = $rental['status'] ?? '';
+    
+    if ($status === 'completed') {
+        $totalIncome += floatval($rental['total_amount'] ?? 0);
+        $totalKmRented += intval($rental['km_traveled'] ?? 0);
         $completedRentals++;
+        
+        // Ingresos del mes
+        $rentalMonth = substr($rental['checkin_date'] ?? '', 0, 7);
+        if ($rentalMonth === $currentMonth) {
+            $monthlyIncome += floatval($rental['total_amount'] ?? 0);
+            $monthlyRentals++;
+        }
+    } elseif ($status === 'active') {
+        $activeRentals++;
+    } elseif ($status === 'pending') {
+        $pendingRentals++;
     }
 }
 
 // Calcular gastos de mantenimiento
 $totalMaintenanceCost = 0;
+$monthlyMaintenanceCost = 0;
+$pendingMaintenances = 0;
+
 foreach ($maintenances as $maintenance) {
-    $totalMaintenanceCost += floatval($maintenance['cost'] ?? 0);
+    $status = $maintenance['status'] ?? 'completed';
+    $cost = floatval($maintenance['total_cost'] ?? $maintenance['cost'] ?? 0);
+    
+    if ($status === 'completed') {
+        $totalMaintenanceCost += $cost;
+        
+        // Gastos del mes
+        $maintenanceMonth = substr($maintenance['date'] ?? '', 0, 7);
+        if ($maintenanceMonth === $currentMonth) {
+            $monthlyMaintenanceCost += $cost;
+        }
+    } elseif (in_array($status, ['pending', 'in_progress'])) {
+        $pendingMaintenances++;
+    }
 }
+
+// Balance
+$totalBalance = $totalIncome - $totalMaintenanceCost;
+$monthlyBalance = $monthlyIncome - $monthlyMaintenanceCost;
 
 // Título de la página
 $pageTitle = 'Dashboard';
@@ -67,10 +109,10 @@ include __DIR__ . '/views/layout/header.php';
     </div>
 </div>
 
-<!-- Statistics Cards -->
-<div class="row g-4 mb-4">
+<!-- Statistics Cards Row 1 -->
+<div class="row g-3 mb-4">
     <!-- Total Vehicles -->
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card stat-card primary h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -82,44 +124,15 @@ include __DIR__ . '/views/layout/header.php';
                         <i class="bi bi-truck"></i>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <a href="<?= BASE_URL ?>/vehicles.php" class="text-primary text-decoration-none small">
-                        Ver todos <i class="bi bi-arrow-right"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Available Vehicles -->
-    <div class="col-sm-6 col-xl-3">
-        <div class="card stat-card success h-100">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <p class="text-muted mb-1 small">Disponibles</p>
-                        <h3 class="mb-0 fw-bold"><?= $availableVehicles ?></h3>
-                    </div>
-                    <div class="stat-icon success">
-                        <i class="bi bi-check-circle"></i>
-                    </div>
-                </div>
-                <div class="mt-3 small">
-                    <span class="text-success">
-                        <i class="bi bi-car-front me-1"></i>
-                        <?= $rentedVehicles ?> en renta
-                    </span>
-                    <span class="text-warning ms-2">
-                        <i class="bi bi-tools me-1"></i>
-                        <?= $maintenanceVehicles ?> en taller
-                    </span>
+                <div class="mt-2 small">
+                    <span class="text-success"><i class="bi bi-check-circle me-1"></i><?= $availableVehicles ?> disponibles</span>
                 </div>
             </div>
         </div>
     </div>
     
     <!-- Active Rentals -->
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card stat-card info h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -131,37 +144,83 @@ include __DIR__ . '/views/layout/header.php';
                         <i class="bi bi-key"></i>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <a href="<?= BASE_URL ?>/rentals.php" class="text-info text-decoration-none small">
-                        Gestionar rentas <i class="bi bi-arrow-right"></i>
-                    </a>
+                <div class="mt-2 small">
+                    <span class="text-warning"><i class="bi bi-clock me-1"></i><?= $pendingRentals ?> pendientes</span>
                 </div>
             </div>
         </div>
     </div>
     
-    <!-- Total Income -->
-    <div class="col-sm-6 col-xl-3">
-        <div class="card stat-card warning h-100">
+    <!-- Monthly Income -->
+    <div class="col-6 col-xl-3">
+        <div class="card stat-card success h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <p class="text-muted mb-1 small">Ingresos Totales</p>
-                        <h3 class="mb-0 fw-bold"><?= formatMoney($totalIncome) ?></h3>
+                        <p class="text-muted mb-1 small">Ingresos del Mes</p>
+                        <h3 class="mb-0 fw-bold text-success"><?= formatMoney($monthlyIncome) ?></h3>
                     </div>
-                    <div class="stat-icon warning">
-                        <i class="bi bi-currency-dollar"></i>
+                    <div class="stat-icon success">
+                        <i class="bi bi-arrow-up-circle"></i>
                     </div>
                 </div>
-                <div class="mt-3 small">
-                    <span class="text-muted">
-                        <?= $completedRentals ?> rentas completadas
-                    </span>
+                <div class="mt-2 small">
+                    <span class="text-muted"><?= $monthlyRentals ?> rentas completadas</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Monthly Balance -->
+    <div class="col-6 col-xl-3">
+        <div class="card stat-card <?= $monthlyBalance >= 0 ? 'warning' : 'danger' ?> h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="text-muted mb-1 small">Balance del Mes</p>
+                        <h3 class="mb-0 fw-bold <?= $monthlyBalance >= 0 ? 'text-success' : 'text-danger' ?>"><?= formatMoney($monthlyBalance) ?></h3>
+                    </div>
+                    <div class="stat-icon <?= $monthlyBalance >= 0 ? 'warning' : 'danger' ?>">
+                        <i class="bi bi-<?= $monthlyBalance >= 0 ? 'graph-up-arrow' : 'graph-down-arrow' ?>"></i>
+                    </div>
+                </div>
+                <div class="mt-2 small">
+                    <span class="text-danger"><i class="bi bi-arrow-down me-1"></i><?= formatMoney($monthlyMaintenanceCost) ?> gastos</span>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<!-- Alerts Row -->
+<?php if ($pendingMaintenances > 0 || $activeRentals > 0): ?>
+<div class="row g-3 mb-4">
+    <?php if ($pendingMaintenances > 0): ?>
+    <div class="col-md-6">
+        <div class="alert alert-warning mb-0 d-flex align-items-center">
+            <i class="bi bi-exclamation-triangle-fill me-3 fs-4"></i>
+            <div>
+                <strong><?= $pendingMaintenances ?> mantenimiento(s) pendiente(s)</strong>
+                <br><small>Hay vehículos que requieren atención</small>
+            </div>
+            <a href="<?= BASE_URL ?>/maintenances.php?status=pending" class="btn btn-warning btn-sm ms-auto">Ver</a>
+        </div>
+    </div>
+    <?php endif; ?>
+    <?php if ($activeRentals > 0): ?>
+    <div class="col-md-6">
+        <div class="alert alert-info mb-0 d-flex align-items-center">
+            <i class="bi bi-info-circle-fill me-3 fs-4"></i>
+            <div>
+                <strong><?= $activeRentals ?> renta(s) activa(s)</strong>
+                <br><small>Vehículos actualmente en renta</small>
+            </div>
+            <a href="<?= BASE_URL ?>/rentals.php?status=active" class="btn btn-info btn-sm ms-auto">Ver</a>
+        </div>
+    </div>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 
 <!-- Charts Row -->
 <div class="row g-4 mb-4">
@@ -298,19 +357,21 @@ include __DIR__ . '/views/layout/header.php';
                             </thead>
                             <tbody>
                                 <?php foreach ($recentRentals as $rental): ?>
+                                    <?php
+                                    $status = $rental['status'] ?? 'pending';
+                                    $statusInfo = RentalManager::STATUSES[$status] ?? ['name' => 'N/A', 'color' => 'secondary'];
+                                    ?>
                                     <tr>
                                         <td><?= htmlspecialchars($rental['client_name'] ?? 'N/A') ?></td>
                                         <td>
                                             <small class="text-muted">
-                                                <?= htmlspecialchars($rental['vehicle_plate'] ?? 'N/A') ?>
+                                                <?= htmlspecialchars($rental['vehicle_plate'] ?? $rental['vehicle_id'] ?? 'N/A') ?>
                                             </small>
                                         </td>
                                         <td>
-                                            <?php if (empty($rental['return_date'])): ?>
-                                                <span class="badge bg-primary">En Renta</span>
-                                            <?php else: ?>
-                                                <span class="badge bg-success">Completada</span>
-                                            <?php endif; ?>
+                                            <span class="badge bg-<?= $statusInfo['color'] ?>">
+                                                <?= $statusInfo['name'] ?>
+                                            </span>
                                         </td>
                                         <td>
                                             <small><?= date('d/m/Y', strtotime($rental['checkout_date'] ?? 'now')) ?></small>
@@ -393,8 +454,11 @@ include __DIR__ . '/views/layout/header.php';
 
 <?php
 // Scripts adicionales para los gráficos
+$baseUrl = BASE_URL;
 $extraScripts = <<<HTML
 <script>
+    const baseUrl = '{$baseUrl}';
+    
     // Vehicle Status Chart
     const vehicleStatusCtx = document.getElementById('vehicleStatusChart');
     
@@ -408,13 +472,13 @@ $extraScripts = <<<HTML
                         {$availableVehicles},
                         {$rentedVehicles},
                         {$maintenanceVehicles},
-                        {$totalVehicles} - {$availableVehicles} - {$rentedVehicles} - {$maintenanceVehicles}
+                        {$unavailableVehicles}
                     ],
                     backgroundColor: [
                         'rgba(40, 167, 69, 0.8)',
                         'rgba(0, 123, 255, 0.8)',
                         'rgba(255, 193, 7, 0.8)',
-                        'rgba(220, 53, 69, 0.8)'
+                        'rgba(108, 117, 125, 0.8)'
                     ],
                     borderWidth: 0
                 }]
@@ -426,7 +490,7 @@ $extraScripts = <<<HTML
                     legend: {
                         position: 'bottom',
                         labels: {
-                            padding: 20,
+                            padding: 15,
                             usePointStyle: true
                         }
                     }
