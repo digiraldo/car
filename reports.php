@@ -174,7 +174,9 @@ include __DIR__ . '/views/layout/header.php';
                 </div>
             </div>
             <div class="card-body">
-                <canvas id="incomeExpenseChart" height="300"></canvas>
+                <div style="height: 300px; position: relative;">
+                    <canvas id="incomeExpenseChart"></canvas>
+                </div>
             </div>
         </div>
     </div>
@@ -190,7 +192,9 @@ include __DIR__ . '/views/layout/header.php';
             </div>
             <div class="card-body d-flex flex-column">
                 <?php if ($totalVehicles > 0): ?>
-                    <canvas id="vehicleStatusChart" height="220"></canvas>
+                    <div style="height: 200px; position: relative;">
+                        <canvas id="vehicleStatusChart"></canvas>
+                    </div>
                     <div class="mt-3">
                         <div class="row text-center small">
                             <div class="col-6 mb-2">
@@ -230,7 +234,9 @@ include __DIR__ . '/views/layout/header.php';
                 </h5>
             </div>
             <div class="card-body">
-                <canvas id="rentalsStatusChart" height="220"></canvas>
+                <div style="height: 200px; position: relative;">
+                    <canvas id="rentalsStatusChart"></canvas>
+                </div>
                 <div class="mt-3">
                     <table class="table table-sm mb-0">
                         <tr><td><span class="badge bg-warning">Pendientes</span></td><td class="text-end fw-bold"><?= $pendingRentals ?></td></tr>
@@ -252,7 +258,9 @@ include __DIR__ . '/views/layout/header.php';
                 </h5>
             </div>
             <div class="card-body">
-                <canvas id="maintenanceTypeChart" height="220"></canvas>
+                <div style="height: 250px; position: relative;">
+                    <canvas id="maintenanceTypeChart"></canvas>
+                </div>
             </div>
         </div>
     </div>
@@ -267,7 +275,9 @@ include __DIR__ . '/views/layout/header.php';
                 </h5>
             </div>
             <div class="card-body">
-                <canvas id="monthlyRentalsChart" height="220"></canvas>
+                <div style="height: 250px; position: relative;">
+                    <canvas id="monthlyRentalsChart"></canvas>
+                </div>
             </div>
         </div>
     </div>
@@ -315,7 +325,9 @@ include __DIR__ . '/views/layout/header.php';
                 </h5>
             </div>
             <div class="card-body">
-                <canvas id="dayOfWeekChart" height="250"></canvas>
+                <div style="height: 250px; position: relative;">
+                    <canvas id="dayOfWeekChart"></canvas>
+                </div>
             </div>
         </div>
     </div>
