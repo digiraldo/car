@@ -481,6 +481,11 @@ include __DIR__ . '/views/layout/header.php';
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <?php if (hasPermission('maintenances_view')): ?>
+                <button type="button" class="btn btn-outline-warning" id="viewMaintenanceHistoryBtn">
+                    <i class="bi bi-tools me-2"></i>Historial Mant.
+                </button>
+                <?php endif; ?>
                 <?php if ($canEdit): ?>
                 <button type="button" class="btn btn-primary" id="viewEditBtn">
                     <i class="bi bi-pencil me-2"></i>Editar
@@ -717,6 +722,13 @@ $extraScripts = <<<HTML
         if (currentVehicleData) {
             viewVehicleModal.hide();
             setTimeout(() => editVehicle(currentVehicleData.id), 300);
+        }
+    });
+    
+    // View maintenance history from view modal
+    document.getElementById('viewMaintenanceHistoryBtn')?.addEventListener('click', function() {
+        if (currentVehicleData) {
+            window.location.href = '<?= BASE_URL ?>/maintenances.php?vehicle_id=' + currentVehicleData.id;
         }
     });
     
