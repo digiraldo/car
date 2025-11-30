@@ -26,7 +26,7 @@ require_once __DIR__ . '/../config.php';
 header('Content-Type: application/json; charset=utf-8');
 
 // Verificar autenticación
-Middleware::requireApiAuth();
+Middleware::apiRequireAuth();
 
 $rentalManager = new RentalManager();
 $vehicleManager = new VehicleManager();
