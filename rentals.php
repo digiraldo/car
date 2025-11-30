@@ -38,10 +38,15 @@ if (Middleware::isPost()) {
                 break;
             }
             
+            $tripType = $_POST['trip_type'] ?? 'rental';
+            $clientName = $tripType === 'rental' 
+                ? ($_POST['client_name'] ?? '') 
+                : ($_POST['responsible_name'] ?? '');
+            
             $result = $rentalManager->checkout([
                 'vehicle_id' => $_POST['vehicle_id'] ?? '',
-                'trip_type' => $_POST['trip_type'] ?? 'rental',
-                'client_name' => $_POST['client_name'] ?? '',
+                'trip_type' => $tripType,
+                'client_name' => $clientName,
                 'client_phone' => $_POST['client_phone'] ?? '',
                 'client_email' => $_POST['client_email'] ?? '',
                 'client_document' => $_POST['client_document'] ?? '',
@@ -51,7 +56,7 @@ if (Middleware::isPost()) {
                 'rate_per_km' => $_POST['rate_per_km'] ?? null,
                 'destination' => $_POST['destination'] ?? '',
                 'purpose' => $_POST['purpose'] ?? '',
-                'notes' => $_POST['notes'] ?? ''
+                'notes' => $_POST['custom_notes'] ?? $_POST['notes'] ?? ''
             ]);
             
             if ($result['success']) {
@@ -138,6 +143,18 @@ foreach ($activeRentals as &$rental) {
     $rental['vehicle'] = $vehicleManager->getById($rental['vehicle_id']);
 }
 unset($rental);
+
+// Obtener configuración de salidas (destinos y propósitos)
+$jsonHandler = new JsonHandler();
+$settings = $jsonHandler->read('settings') ?? [];
+$tripDestinations = $settings['trips']['destinations'] ?? [
+    'Oficina Central', 'Aeropuerto', 'Terminal de Autobuses', 'Centro Comercial',
+    'Banco', 'Proveedor', 'Cliente', 'Taller Mecánico', 'Gasolinera', 'Otro'
+];
+$tripPurposes = $settings['trips']['purposes'] ?? [
+    'Traslado de personal', 'Entrega de documentos', 'Recolección de mercancía',
+    'Compras de oficina', 'Trámites bancarios', 'Visita a cliente', 'Otro'
+];
 
 $pageTitle = 'Gestión de Rentas';
 include __DIR__ . '/views/layout/header.php';
@@ -352,6 +369,7 @@ include __DIR__ . '/views/layout/header.php';
             <form method="POST" action="" id="checkoutForm">
                 <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                 <input type="hidden" name="action" value="checkout">
+                <input type="hidden" name="trip_type" id="trip_type_value" value="rental">
                 
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title">
@@ -362,19 +380,28 @@ include __DIR__ . '/views/layout/header.php';
                 
                 <div class="modal-body">
                     <div class="row g-3">
-                        <!-- Tipo de Salida -->
+                        <!-- Tipo de Salida - 3 Botones Grandes -->
                         <div class="col-12">
                             <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
                             <div class="row g-2" id="tripTypeSelector">
-                                <?php foreach (RentalManager::TRIP_TYPES as $key => $type): ?>
-                                <div class="col-6 col-md-4">
-                                    <input type="radio" class="btn-check" name="trip_type" id="trip_<?= $key ?>" value="<?= $key ?>" <?= $key === 'rental' ? 'checked' : '' ?>>
-                                    <label class="btn btn-outline-<?= $type['color'] ?> w-100 py-2" for="trip_<?= $key ?>">
-                                        <i class="bi bi-<?= $type['icon'] ?> me-1"></i>
-                                        <?= $type['name'] ?>
-                                    </label>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
+                                        <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Renta</span>
+                                    </button>
                                 </div>
-                                <?php endforeach; ?>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
+                                        <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Diligencia</span>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
+                                        <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Otro</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                         
@@ -402,7 +429,7 @@ include __DIR__ . '/views/layout/header.php';
                         
                         <div class="col-md-6 client-field">
                             <label for="client_name" class="form-label">Nombre <span class="text-danger client-required">*</span></label>
-                            <input type="text" class="form-control" id="client_name" name="client_name">
+                            <input type="text" class="form-control" id="client_name" name="client_name" required>
                         </div>
                         
                         <div class="col-md-6 client-field">
@@ -420,20 +447,40 @@ include __DIR__ . '/views/layout/header.php';
                             <input type="text" class="form-control" id="client_document" name="client_document">
                         </div>
                         
-                        <!-- Datos de uso interno -->
+                        <!-- Datos de uso interno (Diligencia/Otro) -->
                         <div class="col-12 internal-section" style="display: none;">
                             <hr class="my-2">
-                            <h6 class="text-muted"><i class="bi bi-info-circle me-2"></i>Información del Viaje</h6>
+                            <h6 class="text-muted"><i class="bi bi-signpost-2 me-2"></i>Información del Viaje</h6>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="responsible_name" class="form-label">Responsable <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="responsible_name" name="responsible_name" placeholder="Nombre del responsable">
                         </div>
                         
                         <div class="col-md-6 internal-field" style="display: none;">
                             <label for="destination" class="form-label">Destino</label>
-                            <input type="text" class="form-control" id="destination" name="destination" placeholder="Ej: Centro comercial, oficina...">
+                            <select class="form-select" id="destination" name="destination">
+                                <option value="">Seleccionar destino...</option>
+                                <?php foreach ($tripDestinations as $dest): ?>
+                                    <option value="<?= htmlspecialchars($dest) ?>"><?= htmlspecialchars($dest) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         
                         <div class="col-md-6 internal-field" style="display: none;">
                             <label for="purpose" class="form-label">Propósito</label>
-                            <input type="text" class="form-control" id="purpose" name="purpose" placeholder="Ej: Compra de materiales...">
+                            <select class="form-select" id="purpose" name="purpose">
+                                <option value="">Seleccionar propósito...</option>
+                                <?php foreach ($tripPurposes as $purp): ?>
+                                    <option value="<?= htmlspecialchars($purp) ?>"><?= htmlspecialchars($purp) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="custom_notes" class="form-label">Descripción adicional</label>
+                            <input type="text" class="form-control" id="custom_notes" name="custom_notes" placeholder="Detalles adicionales...">
                         </div>
                         
                         <!-- Datos de salida -->
@@ -704,35 +751,49 @@ $extraScripts = <<<HTML
     const viewRentalModal = new bootstrap.Modal(document.getElementById('viewRentalModal'));
     const cancelModal = new bootstrap.Modal(document.getElementById('cancelModal'));
     
-    // Handle trip type change
-    document.querySelectorAll('input[name="trip_type"]').forEach(radio => {
-        radio.addEventListener('change', function() {
-            const tripType = this.value;
-            const typeInfo = tripTypes[tripType] || {};
-            const requiresClient = typeInfo.requires_client || false;
-            const generatesIncome = typeInfo.generates_income || false;
+    // Handle trip type change with buttons
+    document.querySelectorAll('.trip-type-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const tripType = this.dataset.type;
+            document.getElementById('trip_type_value').value = tripType;
+            
+            // Update button styles
+            document.querySelectorAll('.trip-type-btn').forEach(b => {
+                b.classList.remove('active', 'btn-success', 'btn-info', 'btn-secondary');
+                b.classList.add('btn-outline-' + (b.dataset.type === 'rental' ? 'success' : b.dataset.type === 'errand' ? 'info' : 'secondary'));
+            });
+            
+            // Set active button
+            this.classList.remove('btn-outline-success', 'btn-outline-info', 'btn-outline-secondary');
+            this.classList.add('active', tripType === 'rental' ? 'btn-success' : tripType === 'errand' ? 'btn-info' : 'btn-secondary');
+            
+            const isRental = tripType === 'rental';
             
             // Show/hide client section
-            document.getElementById('clientSection').style.display = requiresClient ? '' : 'none';
+            document.getElementById('clientSection').style.display = isRental ? '' : 'none';
             document.querySelectorAll('.client-field').forEach(el => {
-                el.style.display = requiresClient ? '' : 'none';
+                el.style.display = isRental ? '' : 'none';
             });
             
             // Show/hide internal section
-            document.querySelector('.internal-section').style.display = requiresClient ? 'none' : '';
+            document.querySelector('.internal-section').style.display = isRental ? 'none' : '';
             document.querySelectorAll('.internal-field').forEach(el => {
-                el.style.display = requiresClient ? 'none' : '';
+                el.style.display = isRental ? 'none' : '';
             });
             
             // Show/hide rate field
-            document.querySelector('.rental-rate-field').style.display = generatesIncome ? '' : 'none';
+            document.querySelector('.rental-rate-field').style.display = isRental ? '' : 'none';
             
-            // Update required attribute on client name
+            // Update required attributes
             const clientNameInput = document.getElementById('client_name');
-            if (requiresClient) {
+            const responsibleInput = document.getElementById('responsible_name');
+            
+            if (isRental) {
                 clientNameInput.setAttribute('required', 'required');
+                responsibleInput.removeAttribute('required');
             } else {
                 clientNameInput.removeAttribute('required');
+                responsibleInput.setAttribute('required', 'required');
             }
         });
     });

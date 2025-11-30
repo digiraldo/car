@@ -108,34 +108,42 @@ Por favor, ejecuta el desarrollo siguiendo estrictamente estas fases. Espera mi 
     *   Aplicar configuración en `header.php` y `login.php` mediante variables CSS.
 
 ## Fase 9: Tipos de Salida - Uso Interno del Vehículo (Adicional)
-1.  **Tipos de Salida (`trip_type`)**:
+1.  **Tipos de Salida Simplificados (`trip_type`)**:
     *   Extender el sistema de rentas para registrar salidas que no son rentas comerciales.
-    *   **Tipos Disponibles** (definidos en `RentalManager::TRIP_TYPES`):
-        *   `rental` - Renta de Vehículo (cliente externo, pago por km)
-        *   `transfer` - Traslado de Personas (llevar/recoger empleados o personas)
-        *   `delivery` - Entrega/Recolección (paquetes, productos, documentos)
-        *   `shopping` - Compras (adquisiciones para la empresa)
-        *   `admin` - Administrativo (trámites, bancos, oficinas)
-        *   `personal` - Personal (uso autorizado personal)
-        *   `other` - Otro (cualquier otro uso)
+    *   **3 Tipos Disponibles** (definidos en `RentalManager::TRIP_TYPES`):
+        *   `rental` - **Renta de Vehículo** (cliente externo, pago por km) - Color verde
+        *   `errand` - **Diligencia** (traslados, entregas, compras, trámites) - Color info/azul
+        *   `other` - **Otro** (cualquier otro uso interno) - Color gris
 2.  **Interfaz de Usuario (rentals.php)**:
-    *   **Header con Dropdown**: Botón "Nueva Salida" con menú desplegable para seleccionar tipo rápido.
-    *   **Modal de Checkout**: Selector de tipo de salida que ajusta dinámicamente el formulario:
-        *   Para `rental`: Muestra todos los campos de cliente (nombre*, teléfono, email, documento).
-        *   Para otros tipos: Muestra solo campo "Responsable" (obligatorio), oculta teléfono/email/documento.
-    *   **Tabla de Registros**: Nueva columna "Tipo" con badges de colores según el tipo de salida.
+    *   **Selector de Tipo con 3 Botones Grandes**: Botones visuales para Renta, Diligencia y Otro.
+    *   **Modal de Checkout Dinámico**:
+        *   Para `rental`: Muestra campos de cliente (nombre*, teléfono, email, documento) y tarifa por km.
+        *   Para `errand`/`other`: Muestra campo "Responsable*", selects de Destino y Propósito (configurables).
+    *   **Tabla de Registros**: Columna "Tipo" con badges de colores según el tipo de salida.
     *   **Vista de Detalles**: Adapta etiquetas ("Cliente" vs "Responsable", "Costo Renta" vs "Costo Operación").
-3.  **Backend (RentalManager)**:
-    *   Constante `TRIP_TYPES` con metadata (nombre, color, icono) para cada tipo.
-    *   Método `checkout()` acepta parámetro `trip_type` (default: `rental`).
+3.  **Listas Configurables en Settings (`settings.php`)**:
+    *   Nueva sección "Configuración de Salidas (Diligencias)" en la página de configuración.
+    *   **Destinos**: Lista editable de destinos frecuentes (Oficina Central, Aeropuerto, Banco, etc.).
+    *   **Propósitos**: Lista editable de propósitos comunes (Traslado de personal, Entrega de documentos, etc.).
+    *   Cada lista permite una opción por línea, guardadas en `data/settings.json` bajo `trips.destinations` y `trips.purposes`.
+4.  **Backend (RentalManager)**:
+    *   Constante `TRIP_TYPES` simplificada a 3 tipos con metadata (nombre, color, icono, requires_client, generates_income).
+    *   Método `checkout()` acepta parámetros adicionales: `trip_type`, `destination`, `purpose`, `responsible_name`.
     *   Campo `trip_type` almacenado en `rentals.json`.
-4.  **API (api/rentals.php)**:
-    *   Endpoint `datatable` retorna `trip_type` y `trip_type_badge` formateado.
-    *   Compatibilidad con registros antiguos (asume `rental` si no existe `trip_type`).
-5.  **Beneficios**:
+5.  **Estructura de datos en settings.json**:
+    ```json
+    {
+      "trips": {
+        "destinations": ["Oficina Central", "Aeropuerto", "Banco", ...],
+        "purposes": ["Traslado de personal", "Entrega de documentos", ...]
+      }
+    }
+    ```
+6.  **Beneficios**:
     *   Tracking completo del uso de vehículos (no solo rentas comerciales).
-    *   Reportes más precisos sobre el uso real de la flota.
+    *   Listas de destinos/propósitos personalizables sin modificar código.
     *   Distinción clara entre ingresos por renta y costos operativos internos.
+    *   Interfaz simplificada con solo 3 opciones claras.
 
 ---
 **Instrucción Inicial:**

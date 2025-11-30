@@ -46,37 +46,16 @@ class RentalManager
             'requires_client' => true,
             'generates_income' => true
         ],
-        'delivery' => [
-            'name' => 'Entrega/Recogida',
-            'color' => 'info',
-            'icon' => 'truck',
-            'requires_client' => false,
-            'generates_income' => false
-        ],
-        'shopping' => [
-            'name' => 'Compras',
-            'color' => 'warning',
-            'icon' => 'cart',
-            'requires_client' => false,
-            'generates_income' => false
-        ],
         'errand' => [
             'name' => 'Diligencia',
-            'color' => 'secondary',
-            'icon' => 'signpost',
-            'requires_client' => false,
-            'generates_income' => false
-        ],
-        'personal' => [
-            'name' => 'Uso Personal',
-            'color' => 'dark',
-            'icon' => 'person',
+            'color' => 'info',
+            'icon' => 'signpost-2',
             'requires_client' => false,
             'generates_income' => false
         ],
         'other' => [
             'name' => 'Otro',
-            'color' => 'light',
+            'color' => 'secondary',
             'icon' => 'three-dots',
             'requires_client' => false,
             'generates_income' => false

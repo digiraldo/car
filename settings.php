@@ -126,6 +126,10 @@ if (Middleware::isPost()) {
                 'default_reminder_km' => intval($_POST['default_reminder_km'] ?? 5000),
                 'enable_alerts' => isset($_POST['enable_alerts'])
             ],
+            'trips' => [
+                'destinations' => array_values(array_filter(array_map('trim', explode("\n", $_POST['trip_destinations'] ?? '')))),
+                'purposes' => array_values(array_filter(array_map('trim', explode("\n", $_POST['trip_purposes'] ?? ''))))
+            ],
             'system' => [
                 'items_per_page' => intval($_POST['items_per_page'] ?? 10),
                 'date_format' => sanitize($_POST['date_format'] ?? 'd/m/Y'),
@@ -190,6 +194,32 @@ function getDefaultSettings(): array
         'maintenances' => [
             'default_reminder_km' => 5000,
             'enable_alerts' => true
+        ],
+        'trips' => [
+            'destinations' => [
+                'Oficina Central',
+                'Aeropuerto',
+                'Terminal de Autobuses',
+                'Centro Comercial',
+                'Banco',
+                'Proveedor',
+                'Cliente',
+                'Taller Mecánico',
+                'Gasolinera',
+                'Otro'
+            ],
+            'purposes' => [
+                'Traslado de personal',
+                'Entrega de documentos',
+                'Recolección de mercancía',
+                'Compras de oficina',
+                'Trámites bancarios',
+                'Visita a cliente',
+                'Visita a proveedor',
+                'Mantenimiento del vehículo',
+                'Diligencia personal autorizada',
+                'Otro'
+            ]
         ],
         'system' => [
             'items_per_page' => 10,
@@ -388,6 +418,40 @@ include __DIR__ . '/views/layout/header.php';
                                     Habilitar alertas de mantenimiento
                                 </label>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Trip Configuration -->
+            <div class="card mb-4">
+                <div class="card-header bg-transparent border-0">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-signpost-2 me-2 text-info"></i>
+                        Configuración de Salidas (Diligencias)
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-3">
+                        Configure las listas de destinos y propósitos que aparecerán al registrar salidas de tipo "Diligencia" u "Otro".
+                        Ingrese una opción por línea.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                <i class="bi bi-geo-alt me-1"></i>Destinos
+                            </label>
+                            <textarea class="form-control" name="trip_destinations" rows="8" 
+                                      placeholder="Oficina Central&#10;Aeropuerto&#10;Terminal&#10;..."><?= htmlspecialchars(implode("\n", $settings['trips']['destinations'] ?? [])) ?></textarea>
+                            <small class="text-muted">Una opción por línea</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                <i class="bi bi-list-task me-1"></i>Propósitos
+                            </label>
+                            <textarea class="form-control" name="trip_purposes" rows="8" 
+                                      placeholder="Traslado de personal&#10;Entrega de documentos&#10;..."><?= htmlspecialchars(implode("\n", $settings['trips']['purposes'] ?? [])) ?></textarea>
+                            <small class="text-muted">Una opción por línea</small>
                         </div>
                     </div>
                 </div>
