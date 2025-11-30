@@ -595,8 +595,10 @@ include __DIR__ . '/views/layout/header.php';
                         
                         <!-- Cálculo de costos -->
                         <div class="col-12">
-                            <div class="card bg-light">
-                                <div class="card-header"><i class="bi bi-calculator me-2"></i>Cálculo de Costos</div>
+                            <div class="card border">
+                                <div class="card-header bg-transparent border-bottom">
+                                    <i class="bi bi-calculator me-2"></i>Cálculo de Costos
+                                </div>
                                 <div class="card-body">
                                     <div class="row g-3">
                                         <div class="col-md-4">
