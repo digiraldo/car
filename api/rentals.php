@@ -74,6 +74,11 @@ try {
                     $statusInfo = RentalManager::STATUSES[$r['status']] ?? ['name' => $r['status'], 'color' => 'secondary'];
                     $r['status_badge'] = '<span class="badge bg-' . $statusInfo['color'] . '">' . htmlspecialchars($statusInfo['name']) . '</span>';
                     
+                    // Tipo de viaje
+                    $tripType = $r['trip_type'] ?? 'rental';
+                    $tripTypeInfo = RentalManager::TRIP_TYPES[$tripType] ?? RentalManager::TRIP_TYPES['rental'];
+                    $r['trip_type_badge'] = '<span class="badge bg-' . $tripTypeInfo['color'] . '"><i class="bi bi-' . $tripTypeInfo['icon'] . ' me-1"></i>' . htmlspecialchars($tripTypeInfo['name']) . '</span>';
+                    
                     $r['checkout_formatted'] = date('d/m/Y', strtotime($r['checkout_date'])) . ' ' . ($r['checkout_time'] ?? '');
                     $r['checkin_formatted'] = $r['checkin_date'] 
                         ? date('d/m/Y', strtotime($r['checkin_date'])) . ' ' . ($r['checkin_time'] ?? '')
@@ -83,9 +88,14 @@ try {
                         ? number_format($r['km_traveled'] ?? 0) . ' km'
                         : number_format($r['km_initial'] ?? 0) . ' km (inicial)';
                     
-                    $r['total_formatted'] = $r['total_amount'] !== null 
-                        ? '$' . number_format($r['total_amount'], 2)
-                        : '<span class="text-muted">Pendiente</span>';
+                    // Mostrar total solo si genera ingresos
+                    if ($tripTypeInfo['generates_income']) {
+                        $r['total_formatted'] = $r['total_amount'] !== null 
+                            ? '$' . number_format($r['total_amount'], 2)
+                            : '<span class="text-muted">Pendiente</span>';
+                    } else {
+                        $r['total_formatted'] = '<span class="text-muted">N/A</span>';
+                    }
                 }
                 unset($r);
                 

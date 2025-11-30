@@ -40,6 +40,7 @@ if (Middleware::isPost()) {
             
             $result = $rentalManager->checkout([
                 'vehicle_id' => $_POST['vehicle_id'] ?? '',
+                'trip_type' => $_POST['trip_type'] ?? 'rental',
                 'client_name' => $_POST['client_name'] ?? '',
                 'client_phone' => $_POST['client_phone'] ?? '',
                 'client_email' => $_POST['client_email'] ?? '',
@@ -48,6 +49,8 @@ if (Middleware::isPost()) {
                 'checkout_time' => $_POST['checkout_time'] ?? date('H:i'),
                 'km_initial' => $_POST['km_initial'] ?? null,
                 'rate_per_km' => $_POST['rate_per_km'] ?? null,
+                'destination' => $_POST['destination'] ?? '',
+                'purpose' => $_POST['purpose'] ?? '',
                 'notes' => $_POST['notes'] ?? ''
             ]);
             
@@ -143,23 +146,26 @@ include __DIR__ . '/views/layout/header.php';
 <!-- Page Header -->
 <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-        <h1 class="page-title">Rentas</h1>
+        <h1 class="page-title">
+            <i class="bi bi-key me-2 text-primary"></i>
+            Salidas y Rentas
+        </h1>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0">
                 <li class="breadcrumb-item"><a href="<?= BASE_URL ?>/dashboard.php">Dashboard</a></li>
-                <li class="breadcrumb-item active">Rentas</li>
+                <li class="breadcrumb-item active">Salidas y Rentas</li>
             </ol>
         </nav>
     </div>
     <div class="d-flex gap-2">
         <?php if ($canCheckout && !empty($availableVehicles)): ?>
         <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#checkoutModal">
-            <i class="bi bi-box-arrow-right me-2"></i>Check-out
+            <i class="bi bi-box-arrow-right me-2"></i>Nueva Salida
         </button>
         <?php endif; ?>
         <?php if ($canCheckin && !empty($activeRentals)): ?>
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#checkinModal">
-            <i class="bi bi-box-arrow-in-left me-2"></i>Check-in
+            <i class="bi bi-box-arrow-in-left me-2"></i>Registrar Retorno
         </button>
         <?php endif; ?>
     </div>
@@ -321,8 +327,9 @@ include __DIR__ . '/views/layout/header.php';
                 <thead>
                     <tr>
                         <th>Salida</th>
+                        <th>Tipo</th>
                         <th>Vehículo</th>
-                        <th>Cliente</th>
+                        <th>Cliente/Responsable</th>
                         <th>Retorno</th>
                         <th>Km</th>
                         <th>Total</th>
@@ -348,13 +355,29 @@ include __DIR__ . '/views/layout/header.php';
                 
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title">
-                        <i class="bi bi-box-arrow-right me-2"></i>Check-out (Salida)
+                        <i class="bi bi-box-arrow-right me-2"></i>Nueva Salida
                     </h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 
                 <div class="modal-body">
                     <div class="row g-3">
+                        <!-- Tipo de Salida -->
+                        <div class="col-12">
+                            <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
+                            <div class="row g-2" id="tripTypeSelector">
+                                <?php foreach (RentalManager::TRIP_TYPES as $key => $type): ?>
+                                <div class="col-6 col-md-4">
+                                    <input type="radio" class="btn-check" name="trip_type" id="trip_<?= $key ?>" value="<?= $key ?>" <?= $key === 'rental' ? 'checked' : '' ?>>
+                                    <label class="btn btn-outline-<?= $type['color'] ?> w-100 py-2" for="trip_<?= $key ?>">
+                                        <i class="bi bi-<?= $type['icon'] ?> me-1"></i>
+                                        <?= $type['name'] ?>
+                                    </label>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        
                         <!-- Vehículo -->
                         <div class="col-12">
                             <label for="checkout_vehicle_id" class="form-label">Vehículo <span class="text-danger">*</span></label>
@@ -371,30 +394,46 @@ include __DIR__ . '/views/layout/header.php';
                             </select>
                         </div>
                         
-                        <!-- Datos del cliente -->
-                        <div class="col-12">
+                        <!-- Datos del cliente (solo para rentas) -->
+                        <div class="col-12" id="clientSection">
                             <hr class="my-2">
                             <h6 class="text-muted"><i class="bi bi-person me-2"></i>Datos del Cliente</h6>
                         </div>
                         
-                        <div class="col-md-6">
-                            <label for="client_name" class="form-label">Nombre <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="client_name" name="client_name" required>
+                        <div class="col-md-6 client-field">
+                            <label for="client_name" class="form-label">Nombre <span class="text-danger client-required">*</span></label>
+                            <input type="text" class="form-control" id="client_name" name="client_name">
                         </div>
                         
-                        <div class="col-md-6">
+                        <div class="col-md-6 client-field">
                             <label for="client_phone" class="form-label">Teléfono</label>
                             <input type="tel" class="form-control" id="client_phone" name="client_phone">
                         </div>
                         
-                        <div class="col-md-6">
+                        <div class="col-md-6 client-field">
                             <label for="client_email" class="form-label">Email</label>
                             <input type="email" class="form-control" id="client_email" name="client_email">
                         </div>
                         
-                        <div class="col-md-6">
+                        <div class="col-md-6 client-field">
                             <label for="client_document" class="form-label">Documento / Licencia</label>
                             <input type="text" class="form-control" id="client_document" name="client_document">
+                        </div>
+                        
+                        <!-- Datos de uso interno -->
+                        <div class="col-12 internal-section" style="display: none;">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-info-circle me-2"></i>Información del Viaje</h6>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="destination" class="form-label">Destino</label>
+                            <input type="text" class="form-control" id="destination" name="destination" placeholder="Ej: Centro comercial, oficina...">
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="purpose" class="form-label">Propósito</label>
+                            <input type="text" class="form-control" id="purpose" name="purpose" placeholder="Ej: Compra de materiales...">
                         </div>
                         
                         <!-- Datos de salida -->
@@ -421,7 +460,7 @@ include __DIR__ . '/views/layout/header.php';
                             </div>
                         </div>
                         
-                        <div class="col-md-3">
+                        <div class="col-md-3 rental-rate-field">
                             <label for="rate_per_km" class="form-label">Tarifa/Km</label>
                             <div class="input-group">
                                 <span class="input-group-text">$</span>
@@ -646,12 +685,14 @@ include __DIR__ . '/views/layout/header.php';
 $baseUrl = BASE_URL;
 $canCheckinJs = $canCheckin ? 'true' : 'false';
 $rentalStatuses = json_encode(RentalManager::STATUSES);
+$tripTypes = json_encode(RentalManager::TRIP_TYPES);
 $activeRentalsJson = json_encode($activeRentals);
 
 $extraScripts = <<<HTML
 <script>
     const canCheckin = {$canCheckinJs};
     const rentalStatuses = {$rentalStatuses};
+    const tripTypes = {$tripTypes};
     const activeRentals = {$activeRentalsJson};
     
     let rentalsTable;
@@ -662,6 +703,39 @@ $extraScripts = <<<HTML
     const checkinModal = new bootstrap.Modal(document.getElementById('checkinModal'));
     const viewRentalModal = new bootstrap.Modal(document.getElementById('viewRentalModal'));
     const cancelModal = new bootstrap.Modal(document.getElementById('cancelModal'));
+    
+    // Handle trip type change
+    document.querySelectorAll('input[name="trip_type"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+            const tripType = this.value;
+            const typeInfo = tripTypes[tripType] || {};
+            const requiresClient = typeInfo.requires_client || false;
+            const generatesIncome = typeInfo.generates_income || false;
+            
+            // Show/hide client section
+            document.getElementById('clientSection').style.display = requiresClient ? '' : 'none';
+            document.querySelectorAll('.client-field').forEach(el => {
+                el.style.display = requiresClient ? '' : 'none';
+            });
+            
+            // Show/hide internal section
+            document.querySelector('.internal-section').style.display = requiresClient ? 'none' : '';
+            document.querySelectorAll('.internal-field').forEach(el => {
+                el.style.display = requiresClient ? 'none' : '';
+            });
+            
+            // Show/hide rate field
+            document.querySelector('.rental-rate-field').style.display = generatesIncome ? '' : 'none';
+            
+            // Update required attribute on client name
+            const clientNameInput = document.getElementById('client_name');
+            if (requiresClient) {
+                clientNameInput.setAttribute('required', 'required');
+            } else {
+                clientNameInput.removeAttribute('required');
+            }
+        });
+    });
     
     // Initialize DataTable
     $(document).ready(function() {
@@ -674,6 +748,7 @@ $extraScripts = <<<HTML
             },
             columns: [
                 { data: 'checkout_formatted' },
+                { data: 'trip_type_badge' },
                 { 
                     data: null,
                     render: function(data, type, row) {
@@ -702,7 +777,7 @@ $extraScripts = <<<HTML
                     render: function(data, type, row) {
                         let html = '<button class="btn btn-sm btn-outline-secondary me-1" onclick="viewRental(\'' + row.id + '\')" title="Ver detalles"><i class="bi bi-eye"></i></button>';
                         if (canCheckin && row.status === 'active') {
-                            html += '<button class="btn btn-sm btn-primary me-1" onclick="openCheckin(\'' + row.id + '\')" title="Check-in"><i class="bi bi-box-arrow-in-left"></i></button>';
+                            html += '<button class="btn btn-sm btn-primary me-1" onclick="openCheckin(\'' + row.id + '\')" title="Retorno"><i class="bi bi-box-arrow-in-left"></i></button>';
                             html += '<button class="btn btn-sm btn-outline-danger" onclick="cancelRental(\'' + row.id + '\')" title="Cancelar"><i class="bi bi-x-circle"></i></button>';
                         }
                         return html;
@@ -820,6 +895,20 @@ $extraScripts = <<<HTML
             
             const statusInfo = rentalStatuses[r.status] || { name: r.status, color: 'secondary' };
             
+            // Trip type info
+            const tripTypes = {
+                'rental': { name: 'Renta', color: 'success', icon: 'car-front' },
+                'transfer': { name: 'Traslado', color: 'info', icon: 'people' },
+                'delivery': { name: 'Entrega/Recol.', color: 'warning', icon: 'box-seam' },
+                'shopping': { name: 'Compras', color: 'secondary', icon: 'cart3' },
+                'admin': { name: 'Administrativo', color: 'dark', icon: 'briefcase' },
+                'personal': { name: 'Personal', color: 'primary', icon: 'person' },
+                'other': { name: 'Otro', color: 'light', icon: 'three-dots' }
+            };
+            const tripType = r.trip_type || 'rental';
+            const tripInfo = tripTypes[tripType] || tripTypes['rental'];
+            const clientLabel = tripType === 'rental' ? 'Cliente' : 'Responsable';
+            
             let html = '<div class="row g-4">';
             
             // Columna izquierda
@@ -830,19 +919,22 @@ $extraScripts = <<<HTML
             html += '<tr><th>Vehículo</th><td>' + (r.vehicle?.brand || '') + ' ' + (r.vehicle?.model || '') + '</td></tr>';
             html += '</table>';
             
-            html += '<h6 class="text-muted mb-3 mt-4"><i class="bi bi-person me-2"></i>Cliente</h6>';
+            html += '<h6 class="text-muted mb-3 mt-4"><i class="bi bi-person me-2"></i>' + clientLabel + '</h6>';
             html += '<table class="table table-sm">';
             html += '<tr><th>Nombre</th><td><strong>' + r.client_name + '</strong></td></tr>';
-            html += '<tr><th>Teléfono</th><td>' + (r.client_phone || 'N/A') + '</td></tr>';
-            html += '<tr><th>Email</th><td>' + (r.client_email || 'N/A') + '</td></tr>';
-            html += '<tr><th>Documento</th><td>' + (r.client_document || 'N/A') + '</td></tr>';
+            if (tripType === 'rental') {
+                html += '<tr><th>Teléfono</th><td>' + (r.client_phone || 'N/A') + '</td></tr>';
+                html += '<tr><th>Email</th><td>' + (r.client_email || 'N/A') + '</td></tr>';
+                html += '<tr><th>Documento</th><td>' + (r.client_document || 'N/A') + '</td></tr>';
+            }
             html += '</table>';
             html += '</div>';
             
             // Columna derecha
             html += '<div class="col-md-6">';
-            html += '<h6 class="text-muted mb-3"><i class="bi bi-calendar me-2"></i>Información de Renta</h6>';
+            html += '<h6 class="text-muted mb-3"><i class="bi bi-calendar me-2"></i>Información de Salida</h6>';
             html += '<table class="table table-sm">';
+            html += '<tr><th>Tipo</th><td><span class="badge bg-' + tripInfo.color + '"><i class="bi bi-' + tripInfo.icon + ' me-1"></i>' + tripInfo.name + '</span></td></tr>';
             html += '<tr><th>Estado</th><td><span class="badge bg-' + statusInfo.color + '">' + statusInfo.name + '</span></td></tr>';
             html += '<tr><th>Salida</th><td>' + formatDate(r.checkout_date) + ' ' + (r.checkout_time || '') + '</td></tr>';
             html += '<tr><th>Km Inicial</th><td>' + formatNumber(r.km_initial) + ' km</td></tr>';
@@ -856,9 +948,10 @@ $extraScripts = <<<HTML
             html += '</table>';
             
             if (r.status === 'completed') {
+                const costLabel = tripType === 'rental' ? 'Costo Renta' : 'Costo Operación';
                 html += '<h6 class="text-muted mb-3 mt-4"><i class="bi bi-cash me-2"></i>Financiero</h6>';
                 html += '<table class="table table-sm">';
-                html += '<tr><th>Costo Renta</th><td class="text-end">' + formatMoney(r.rental_cost) + '</td></tr>';
+                html += '<tr><th>' + costLabel + '</th><td class="text-end">' + formatMoney(r.rental_cost) + '</td></tr>';
                 if (r.additional_charges > 0) {
                     html += '<tr><th>Adicionales</th><td class="text-end">+' + formatMoney(r.additional_charges) + '</td></tr>';
                 }
@@ -883,7 +976,8 @@ $extraScripts = <<<HTML
                 html += '</div></div>';
             }
             
-            document.getElementById('viewRentalTitle').textContent = r.vehicle?.plate + ' - ' + r.client_name;
+            const titleSuffix = tripInfo.name + ' - ' + r.client_name;
+            document.getElementById('viewRentalTitle').textContent = r.vehicle?.plate + ' - ' + titleSuffix;
             document.getElementById('viewRentalContent').innerHTML = html;
             
             // Show/hide action buttons

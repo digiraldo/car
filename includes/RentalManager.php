@@ -19,7 +19,7 @@ class RentalManager
      */
     public const STATUSES = [
         'active' => [
-            'name' => 'En Renta',
+            'name' => 'En Uso',
             'color' => 'primary',
             'icon' => 'key'
         ],
@@ -32,6 +32,54 @@ class RentalManager
             'name' => 'Cancelada',
             'color' => 'danger',
             'icon' => 'x-circle'
+        ]
+    ];
+    
+    /**
+     * Tipos de salida
+     */
+    public const TRIP_TYPES = [
+        'rental' => [
+            'name' => 'Renta',
+            'color' => 'success',
+            'icon' => 'cash',
+            'requires_client' => true,
+            'generates_income' => true
+        ],
+        'delivery' => [
+            'name' => 'Entrega/Recogida',
+            'color' => 'info',
+            'icon' => 'truck',
+            'requires_client' => false,
+            'generates_income' => false
+        ],
+        'shopping' => [
+            'name' => 'Compras',
+            'color' => 'warning',
+            'icon' => 'cart',
+            'requires_client' => false,
+            'generates_income' => false
+        ],
+        'errand' => [
+            'name' => 'Diligencia',
+            'color' => 'secondary',
+            'icon' => 'signpost',
+            'requires_client' => false,
+            'generates_income' => false
+        ],
+        'personal' => [
+            'name' => 'Uso Personal',
+            'color' => 'dark',
+            'icon' => 'person',
+            'requires_client' => false,
+            'generates_income' => false
+        ],
+        'other' => [
+            'name' => 'Otro',
+            'color' => 'light',
+            'icon' => 'three-dots',
+            'requires_client' => false,
+            'generates_income' => false
         ]
     ];
     
@@ -139,8 +187,17 @@ class RentalManager
             return ['success' => false, 'message' => "El vehículo no está disponible. Estado actual: {$statusName}"];
         }
         
-        if (empty($data['client_name'])) {
-            return ['success' => false, 'message' => 'El nombre del cliente es requerido'];
+        // Determinar tipo de viaje
+        $tripType = $data['trip_type'] ?? 'rental';
+        if (!isset(self::TRIP_TYPES[$tripType])) {
+            $tripType = 'rental';
+        }
+        
+        $tripTypeInfo = self::TRIP_TYPES[$tripType];
+        
+        // Validar cliente solo si es renta
+        if ($tripTypeInfo['requires_client'] && empty($data['client_name'])) {
+            return ['success' => false, 'message' => 'El nombre del cliente es requerido para rentas'];
         }
         
         $kmInitial = (int)($data['km_initial'] ?? $vehicle['mileage']);
@@ -155,13 +212,20 @@ class RentalManager
         
         $rentals = $this->jsonHandler->read($this->dataFile) ?: [];
         
+        // Para uso interno, usar datos del usuario o descripción
+        $clientName = trim($data['client_name'] ?? '');
+        if (!$tripTypeInfo['requires_client'] && empty($clientName)) {
+            $clientName = $tripTypeInfo['name'] . ' - ' . ($_SESSION['user']['name'] ?? 'Sistema');
+        }
+        
         $newRental = [
             'id' => 'rnt_' . uniqid(),
             'vehicle_id' => $data['vehicle_id'],
             'status' => 'active',
+            'trip_type' => $tripType,
             
-            // Datos del cliente
-            'client_name' => trim($data['client_name']),
+            // Datos del cliente/responsable
+            'client_name' => $clientName,
             'client_phone' => trim($data['client_phone'] ?? ''),
             'client_email' => trim($data['client_email'] ?? ''),
             'client_document' => trim($data['client_document'] ?? ''),
@@ -170,7 +234,7 @@ class RentalManager
             'checkout_date' => $data['checkout_date'] ?? date('Y-m-d'),
             'checkout_time' => $data['checkout_time'] ?? date('H:i'),
             'km_initial' => $kmInitial,
-            'rate_per_km' => (float)($data['rate_per_km'] ?? $vehicle['rate_per_km'] ?? 0),
+            'rate_per_km' => $tripTypeInfo['generates_income'] ? (float)($data['rate_per_km'] ?? $vehicle['rate_per_km'] ?? 0) : 0,
             
             // Check-in (se llena al retornar)
             'checkin_date' => null,
@@ -186,6 +250,10 @@ class RentalManager
             'discounts_description' => '',
             'total_amount' => null,
             
+            // Destino/Propósito (para uso interno)
+            'destination' => trim($data['destination'] ?? ''),
+            'purpose' => trim($data['purpose'] ?? ''),
+            
             // Notas
             'notes_checkout' => trim($data['notes'] ?? ''),
             'notes_checkin' => '',
@@ -200,10 +268,10 @@ class RentalManager
         $rentals[] = $newRental;
         
         if (!$this->jsonHandler->write($this->dataFile, $rentals)) {
-            return ['success' => false, 'message' => 'Error al guardar la renta'];
+            return ['success' => false, 'message' => 'Error al guardar la salida'];
         }
         
-        // Cambiar estado del vehículo a "En Renta"
+        // Cambiar estado del vehículo a "En Renta/Uso"
         $this->vehicleManager->changeStatus($data['vehicle_id'], 'rented');
         
         // Actualizar kilometraje si es mayor
@@ -211,9 +279,13 @@ class RentalManager
             $this->vehicleManager->updateMileage($data['vehicle_id'], $kmInitial);
         }
         
+        $message = $tripType === 'rental' 
+            ? 'Check-out registrado correctamente. Vehículo ahora en renta.'
+            : 'Salida registrada correctamente. Vehículo en uso.';
+        
         return [
             'success' => true, 
-            'message' => 'Check-out registrado correctamente. Vehículo ahora en renta.',
+            'message' => $message,
             'rental' => $newRental
         ];
     }
