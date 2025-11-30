@@ -11,7 +11,7 @@
 class RentalManager
 {
     private JsonHandler $jsonHandler;
-    private string $dataFile;
+    private string $dataFile = 'rentals';
     private VehicleManager $vehicleManager;
     
     /**
@@ -65,13 +65,7 @@ class RentalManager
     public function __construct()
     {
         $this->jsonHandler = new JsonHandler();
-        $this->dataFile = DATA_PATH . '/rentals.json';
         $this->vehicleManager = new VehicleManager();
-        
-        // Inicializar archivo si no existe
-        if (!file_exists($this->dataFile)) {
-            $this->jsonHandler->write($this->dataFile, []);
-        }
     }
     
     /**

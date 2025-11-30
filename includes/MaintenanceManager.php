@@ -11,7 +11,7 @@
 class MaintenanceManager
 {
     private JsonHandler $jsonHandler;
-    private string $dataFile;
+    private string $dataFile = 'maintenances';
     private VehicleManager $vehicleManager;
     
     /**
@@ -70,13 +70,7 @@ class MaintenanceManager
     public function __construct()
     {
         $this->jsonHandler = new JsonHandler();
-        $this->dataFile = DATA_PATH . '/maintenances.json';
         $this->vehicleManager = new VehicleManager();
-        
-        // Inicializar archivo si no existe
-        if (!file_exists($this->dataFile)) {
-            $this->jsonHandler->write($this->dataFile, []);
-        }
     }
     
     /**
