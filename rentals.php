@@ -643,6 +643,7 @@ include __DIR__ . '/views/layout/header.php';
 </div>
 
 <?php
+$baseUrl = BASE_URL;
 $canCheckinJs = $canCheckin ? 'true' : 'false';
 $rentalStatuses = json_encode(RentalManager::STATUSES);
 $activeRentalsJson = json_encode($activeRentals);
@@ -668,7 +669,7 @@ $extraScripts = <<<HTML
             processing: true,
             serverSide: false,
             ajax: {
-                url: '<?= BASE_URL ?>/api/rentals.php?action=datatable',
+                url: '{$baseUrl}/api/rentals.php?action=datatable',
                 dataSrc: 'data'
             },
             columns: [
@@ -733,7 +734,7 @@ $extraScripts = <<<HTML
         const status = $('#filterStatus').val();
         const vehicleId = $('#filterVehicle').val();
         
-        let url = '<?= BASE_URL ?>/api/rentals.php?action=datatable';
+        let url = '{$baseUrl}/api/rentals.php?action=datatable';
         if (status) url += '&status=' + status;
         if (vehicleId) url += '&vehicle_id=' + vehicleId;
         
@@ -806,7 +807,7 @@ $extraScripts = <<<HTML
     // View rental details
     async function viewRental(id) {
         try {
-            const response = await fetch('<?= BASE_URL ?>/api/rentals.php?id=' + id);
+            const response = await fetch('{$baseUrl}/api/rentals.php?id=' + id);
             const data = await response.json();
             
             if (!data.success) {
