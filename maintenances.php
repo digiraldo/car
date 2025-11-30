@@ -304,8 +304,7 @@ include __DIR__ . '/views/layout/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Error Alert -->
-<?php if ($error): ?>
+<!-- Filters -->
 <div class="card mb-4">
     <div class="card-body">
         <div class="row g-3 align-items-end">
