@@ -208,6 +208,7 @@ class Middleware
     
     /**
      * Obtener las áreas donde el usuario puede crear usuarios
+     * Basado en el rol contextual del área seleccionada
      * @return array Lista de áreas
      */
     public static function getAreasForUserCreation(): array
@@ -222,7 +223,23 @@ class Middleware
             return $areaManager->getAll(true);
         }
         
-        return array_values($areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']));
+        // Para usuarios no-Owner, devolver solo el área actualmente seleccionada
+        // si tienen permisos de creación en ella
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        if (!$selectedAreaId) {
+            return [];
+        }
+        
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Solo Primary Admin y Admin pueden crear usuarios
+        if (!in_array($contextualRole, ['primary_admin', 'admin'])) {
+            return [];
+        }
+        
+        $area = $areaManager->getById($selectedAreaId);
+        return $area ? [$area] : [];
     }
     
     /**

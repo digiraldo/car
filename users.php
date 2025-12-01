@@ -806,6 +806,9 @@ require_once ROOT_PATH . '/views/layout/header.php';
 const baseUrl = '<?= BASE_URL ?>';
 const csrfToken = '<?= generateCsrfToken() ?>';
 const allAreas = <?= json_encode(array_values($areasForJs)) ?>;
+const areasForAssignment = <?= json_encode(array_values($areasForAssignmentJs)) ?>;
+const allowedRoles = <?= json_encode($allowedRolesToCreate) ?>;
+const isOwner = <?= $isOwner ? 'true' : 'false' ?>;
 let userModal, passwordModal, deactivateModal;
 let currentUserData = null;
 let imageToRemove = false;
@@ -1054,7 +1057,18 @@ function openCreateModal() {
     
     // Mostrar sección de áreas y resetear asignaciones
     document.getElementById('areaAssignmentSection').classList.add('show');
-    setAreaAssignments([]);
+    
+    // Para Admin/PA con solo un área disponible, pre-seleccionarla automáticamente
+    const availableAreas = areasForAssignment;
+    if (availableAreas.length === 1) {
+        // Pre-seleccionar la única área disponible con el rol por defecto (editor)
+        setAreaAssignments([{
+            area_id: availableAreas[0].id,
+            role: allowedRoles[allowedRoles.length - 1] // Usar el rol más bajo disponible (editor)
+        }]);
+    } else {
+        setAreaAssignments([]);
+    }
     
     userModal.show();
 }

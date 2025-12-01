@@ -329,30 +329,45 @@ switch ($action) {
             
             // Procesar asignaciones de áreas
             $areaAssignments = $input['area_assignments'] ?? [];
-            if (!empty($areaAssignments)) {
-                $areaManager = new AreaManager();
-                $newUserId = $result['user']['id'];
+            $areaManager = new AreaManager();
+            $newUserId = $result['user']['id'];
+            
+            // Si no es Owner, obtener áreas permitidas para asignación
+            $allowedAreaIds = [];
+            if (!$isOwner) {
+                $allowedAreas = Middleware::getAreasForUserCreation();
+                $allowedAreaIds = array_column($allowedAreas, 'id');
                 
-                // Si no es Owner, obtener áreas permitidas para asignación
-                $allowedAreaIds = [];
-                if (!$isOwner) {
-                    $primaryAdminAreas = Middleware::getAreasForUserCreation();
-                    $allowedAreaIds = array_column($primaryAdminAreas, 'id');
+                // Si no hay asignaciones enviadas, asignar automáticamente al área actual
+                if (empty($areaAssignments) && !empty($allowedAreaIds)) {
+                    $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+                    if ($selectedAreaId && in_array($selectedAreaId, $allowedAreaIds)) {
+                        $areaAssignments = [
+                            ['area_id' => $selectedAreaId, 'role' => $role]
+                        ];
+                    }
                 }
-                
+            }
+            
+            if (!empty($areaAssignments)) {
                 foreach ($areaAssignments as $assignment) {
                     $areaId = $assignment['area_id'] ?? '';
                     $areaRole = $assignment['role'] ?? 'editor';
                     
                     if (!empty($areaId)) {
-                        // Validar que Primary Admin solo asigne a sus áreas
+                        // Validar que solo asigne a áreas permitidas
                         if (!$isOwner && !in_array($areaId, $allowedAreaIds)) {
                             continue; // Saltar áreas no permitidas
                         }
                         
+                        // Validar rol según quien crea
+                        // Admin solo puede crear Editor
+                        if ($contextualRole === 'admin' && $areaRole !== 'editor') {
+                            $areaRole = 'editor';
+                        }
                         // Primary Admin no puede asignar primary_admin
-                        if (!$isOwner && $areaRole === 'primary_admin') {
-                            $areaRole = 'admin'; // Degradar a admin
+                        if ($contextualRole === 'primary_admin' && $areaRole === 'primary_admin') {
+                            $areaRole = 'admin';
                         }
                         
                         switch ($areaRole) {
