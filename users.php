@@ -404,6 +404,10 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td class="text-end">
                                 <div class="btn-group">
+                                    <button type="button" class="btn btn-sm btn-outline-info" 
+                                            onclick="viewUser('<?= $user['id'] ?>')" title="Ver detalles">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-outline-primary" 
                                             onclick="openEditModal('<?= $user['id'] ?>')" title="Editar">
                                         <i class="bi bi-pencil"></i>
@@ -878,6 +882,34 @@ require_once ROOT_PATH . '/views/layout/header.php';
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-warning" onclick="deactivateUser()">
                     <i class="bi bi-person-x me-1"></i>Desactivar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Ver Usuario -->
+<div class="modal fade" id="viewUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-badge me-2"></i>Perfil del Usuario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="viewUserContent">
+                <!-- Contenido cargado dinámicamente -->
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary" id="editFromViewBtn">
+                    <i class="bi bi-pencil me-1"></i>Editar
                 </button>
             </div>
         </div>
@@ -1545,6 +1577,153 @@ function openDirectCreateModal() {
     userModal.show();
 }
 
+// Ver detalles de usuario
+async function viewUser(userId) {
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php?action=get&id=${userId}`);
+        const data = await response.json();
+        
+        if (!data.success) {
+            showAlert(data.message || 'Error al cargar el usuario', 'danger');
+            return;
+        }
+        
+        const user = data.user;
+        const roleLabels = {
+            'owner': { label: 'Propietario', color: 'danger', icon: 'shield-fill' },
+            'primary_admin': { label: 'Admin Principal', color: 'primary', icon: 'shield-lock-fill' },
+            'admin': { label: 'Administrador', color: 'warning', icon: 'shield-check' },
+            'editor': { label: 'Editor', color: 'info', icon: 'pencil-square' }
+        };
+        
+        const roleInfo = roleLabels[user.role] || { label: user.role, color: 'secondary', icon: 'person' };
+        
+        // Construir HTML de áreas asignadas
+        let areasHtml = '';
+        if (user.assigned_areas && user.assigned_areas.length > 0) {
+            areasHtml = `
+                <div class="mt-4">
+                    <h6 class="text-primary border-bottom pb-2">
+                        <i class="bi bi-building me-2"></i>Áreas Asignadas
+                    </h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Área</th>
+                                    <th>Rol en el Área</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${user.assigned_areas.map(area => {
+                                    const areaRoleInfo = roleLabels[area.role] || { label: area.role, color: 'secondary', icon: 'person' };
+                                    return `
+                                        <tr>
+                                            <td>
+                                                <span class="badge" style="background-color: ${area.color || '#6c757d'}">
+                                                    ${area.name}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-${areaRoleInfo.color}">
+                                                    <i class="bi bi-${areaRoleInfo.icon} me-1"></i>${areaRoleInfo.label}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        } else if (user.role !== 'owner') {
+            areasHtml = `
+                <div class="mt-4">
+                    <h6 class="text-primary border-bottom pb-2">
+                        <i class="bi bi-building me-2"></i>Áreas Asignadas
+                    </h6>
+                    <div class="alert alert-warning mb-0">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        Este usuario no tiene áreas asignadas
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Imagen de perfil
+        let profileImageHtml = '';
+        if (user.profile_image) {
+            profileImageHtml = `<img src="${baseUrl}/${user.profile_image}?t=${Date.now()}" alt="Profile" class="rounded-circle" style="width: 100px; height: 100px; object-fit: cover;">`;
+        } else {
+            profileImageHtml = `
+                <div class="rounded-circle d-flex align-items-center justify-content-center mx-auto" 
+                     style="width: 100px; height: 100px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; font-size: 2.5rem;">
+                    <i class="bi bi-person-fill"></i>
+                </div>
+            `;
+        }
+        
+        // Construir contenido del modal
+        document.getElementById('viewUserContent').innerHTML = `
+            <div class="row">
+                <div class="col-md-4 text-center border-end">
+                    <div class="mb-3">
+                        ${profileImageHtml}
+                    </div>
+                    <h5 class="mb-1">${user.full_name || user.username}</h5>
+                    <p class="text-muted mb-2">@${user.username}</p>
+                    <span class="badge bg-${roleInfo.color}">
+                        <i class="bi bi-${roleInfo.icon} me-1"></i>${roleInfo.label}
+                    </span>
+                    ${user.active === false ? '<span class="badge bg-danger ms-1">Inactivo</span>' : '<span class="badge bg-success ms-1">Activo</span>'}
+                </div>
+                <div class="col-md-8">
+                    <h6 class="text-primary border-bottom pb-2">
+                        <i class="bi bi-info-circle me-2"></i>Información Personal
+                    </h6>
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <th width="35%"><i class="bi bi-envelope me-2 text-muted"></i>Email:</th>
+                            <td>${user.email || '<span class="text-muted">No especificado</span>'}</td>
+                        </tr>
+                        <tr>
+                            <th><i class="bi bi-telephone me-2 text-muted"></i>Teléfono:</th>
+                            <td>${user.phone || '<span class="text-muted">No especificado</span>'}</td>
+                        </tr>
+                        <tr>
+                            <th><i class="bi bi-calendar-check me-2 text-muted"></i>Creado:</th>
+                            <td>${user.created_at ? formatDate(user.created_at) : 'N/A'}</td>
+                        </tr>
+                        <tr>
+                            <th><i class="bi bi-clock-history me-2 text-muted"></i>Último acceso:</th>
+                            <td>${user.last_login ? formatDate(user.last_login) : '<span class="text-muted">Nunca</span>'}</td>
+                        </tr>
+                    </table>
+                    
+                    ${areasHtml}
+                </div>
+            </div>
+        `;
+        
+        // Configurar botón de editar
+        const editBtn = document.getElementById('editFromViewBtn');
+        if (editBtn) {
+            editBtn.onclick = () => {
+                bootstrap.Modal.getInstance(document.getElementById('viewUserModal')).hide();
+                openEditModal(userId);
+            };
+        }
+        
+        // Abrir modal
+        const modal = new bootstrap.Modal(document.getElementById('viewUserModal'));
+        modal.show();
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al cargar el usuario', 'danger');
+    }
+}
+
 // Abrir modal para editar
 async function openEditModal(userId) {
     try {
@@ -1850,6 +2029,19 @@ async function activateUser(userId) {
         console.error('Error:', error);
         showAlert('Error al reactivar el usuario', 'danger');
     }
+}
+
+// Formatear fecha
+function formatDate(dateStr) {
+    if (!dateStr) return 'N/A';
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('es-ES', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
 }
 
 // Mostrar alerta

@@ -219,11 +219,11 @@ switch ($action) {
         
         foreach ($allAreas as $area) {
             if (in_array($userId, $area['primary_admins'] ?? [])) {
-                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin'];
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin', 'color' => $area['color'] ?? '#6c757d'];
             } elseif (in_array($userId, $area['admins'] ?? [])) {
-                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color'] ?? '#6c757d'];
             } elseif (in_array($userId, $area['editors'] ?? [])) {
-                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color'] ?? '#6c757d'];
             }
         }
         $user['assigned_areas'] = $userAreas;

@@ -4510,6 +4510,158 @@ En el modal de detalles del vehículo, mostrar sección de historial de transfer
 | `dashboard.php` | Agregar contador "No Disponibles" en estadísticas |
 | `AreaManager.php` | Verificar métodos `assignVehicle()`, `unassignVehicle()` |
 
+### 9.15 Modal de Ver Usuario - Resumen de Perfil y Áreas
+
+#### 9.15.1 Objetivo
+
+Agregar un botón de **"Ver"** (icono ojo) en la columna de acciones de la tabla de usuarios que muestre un modal con el resumen completo del perfil del usuario, incluyendo todas las áreas y roles que tiene asignados.
+
+#### 9.15.2 Reglas de Visualización (RBAC)
+
+| Visor | Qué puede ver |
+|-------|---------------|
+| **Owner** | Perfil completo de cualquier usuario + todas sus áreas y roles |
+| **Primary Admin** | Perfil de Admin/Editor de su área + áreas donde tiene asignación (solo su área actual) |
+| **Admin** | Perfil de Editor de su área + área actual únicamente |
+| **Editor** | Solo su propio perfil |
+
+#### 9.15.3 Contenido del Modal
+
+El modal debe mostrar:
+
+1. **Sección Izquierda (30%)**:
+   - Imagen de perfil (o avatar por defecto)
+   - Nombre completo
+   - Username (@usuario)
+   - Badge de rol global
+   - Badge de estado (Activo/Inactivo)
+
+2. **Sección Derecha (70%)**:
+   - **Información Personal:**
+     - Email
+     - Teléfono
+     - Fecha de creación
+     - Último acceso
+   
+   - **Áreas Asignadas** (tabla):
+     - Nombre del área (con badge de color)
+     - Rol en esa área (Primary Admin, Admin, Editor)
+
+3. **Footer:**
+   - Botón "Cerrar"
+   - Botón "Editar" (abre modal de edición)
+
+#### 9.15.4 Estructura del Modal
+
+```html
+<!-- Modal de Ver Usuario -->
+<div class="modal fade" id="viewUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-badge me-2"></i>Perfil del Usuario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="viewUserContent">
+                <!-- Contenido cargado dinámicamente -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary" id="editFromViewBtn">
+                    <i class="bi bi-pencil me-1"></i>Editar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+#### 9.15.5 Función JavaScript viewUser()
+
+```javascript
+async function viewUser(userId) {
+    const response = await fetch(`${baseUrl}/api/users.php?action=get&id=${userId}`);
+    const data = await response.json();
+    
+    if (!data.success) {
+        showAlert(data.message, 'danger');
+        return;
+    }
+    
+    const user = data.user;
+    const roleLabels = {
+        'owner': { label: 'Propietario', color: 'danger', icon: 'shield-fill' },
+        'primary_admin': { label: 'Admin Principal', color: 'primary', icon: 'shield-lock-fill' },
+        'admin': { label: 'Administrador', color: 'warning', icon: 'shield-check' },
+        'editor': { label: 'Editor', color: 'info', icon: 'pencil-square' }
+    };
+    
+    // Construir HTML de áreas asignadas
+    let areasHtml = '';
+    if (user.assigned_areas && user.assigned_areas.length > 0) {
+        areasHtml = `
+            <table class="table table-sm">
+                <thead><tr><th>Área</th><th>Rol en el Área</th></tr></thead>
+                <tbody>
+                    ${user.assigned_areas.map(area => `
+                        <tr>
+                            <td><span class="badge" style="background-color: ${area.color}">${area.name}</span></td>
+                            <td><span class="badge bg-${roleLabels[area.role].color}">${roleLabels[area.role].label}</span></td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+    
+    // Renderizar contenido del modal...
+}
+```
+
+#### 9.15.6 API: Endpoint get (actualizado)
+
+El endpoint `api/users.php?action=get&id=xxx` debe incluir:
+
+```php
+// Agregar color del área en assigned_areas
+foreach ($allAreas as $area) {
+    if (in_array($userId, $area['primary_admins'] ?? [])) {
+        $userAreas[] = [
+            'id' => $area['id'], 
+            'name' => $area['name'], 
+            'role' => 'primary_admin', 
+            'color' => $area['color'] ?? '#6c757d'
+        ];
+    }
+    // ... similar para admin y editor
+}
+```
+
+#### 9.15.7 Botón en Tabla de Usuarios
+
+```html
+<div class="btn-group">
+    <button type="button" class="btn btn-sm btn-outline-info" 
+            onclick="viewUser('<?= $user['id'] ?>')" title="Ver detalles">
+        <i class="bi bi-eye"></i>
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-primary" 
+            onclick="openEditModal('<?= $user['id'] ?>')" title="Editar">
+        <i class="bi bi-pencil"></i>
+    </button>
+    <!-- ... otros botones -->
+</div>
+```
+
+#### 9.15.8 Archivos a Modificar
+
+| Archivo | Cambio |
+|---------|--------|
+| `users.php` | Agregar botón "Ver" en acciones, agregar `viewUserModal`, agregar función `viewUser()` |
+| `api/users.php` | Agregar `color` a cada área en `assigned_areas` del endpoint `get` |
+
 ---
 
 ## Fase 10: Sistema de Rentas y Salidas de Vehículos
