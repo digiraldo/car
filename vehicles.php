@@ -54,14 +54,14 @@ if ($isOwner && !$selectedAreaId) {
 }
 
 // Añadir información del área a cada vehículo
-foreach ($vehicles as &$vehicle) {
+foreach ($vehicles as $key => $vehicle) {
     if (!empty($vehicle['area_id'])) {
         $area = $areaManager->getById($vehicle['area_id']);
-        $vehicle['area_name'] = $area ? $area['name'] : 'Área desconocida';
-        $vehicle['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
+        $vehicles[$key]['area_name'] = $area ? $area['name'] : 'Área desconocida';
+        $vehicles[$key]['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
     } else {
-        $vehicle['area_name'] = 'Sin asignar';
-        $vehicle['area_color'] = '#6c757d';
+        $vehicles[$key]['area_name'] = 'Sin asignar';
+        $vehicles[$key]['area_color'] = '#6c757d';
     }
 }
 

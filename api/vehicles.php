@@ -288,8 +288,8 @@ switch ($action) {
     // SUBIR FOTO
     // =========================================================================
     case 'upload_photo':
-        // Verificar CSRF
-        Middleware::requireCsrf($input);
+        // Verificar CSRF (desde $_POST porque es FormData, no JSON)
+        Middleware::requireCsrf($_POST);
         
         $id = $_POST['id'] ?? '';
         
