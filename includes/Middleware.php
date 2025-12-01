@@ -1,347 +1,460 @@
 <?php
 /**
- * Middleware - Clase para verificación de acceso y permisos
+ * Middleware.php - Sistema RBAC por Áreas
  * 
- * Proporciona métodos estáticos para verificar autenticación y roles
- * antes de acceder a páginas o ejecutar acciones.
+ * Sistema de control de acceso basado en roles (RBAC)
+ * con soporte para áreas organizacionales.
  * 
- * @package CarTracker
- * @version 1.0.0
+ * Roles:
+ * - Owner: Super administrador con acceso total
+ * - Admin: Administrador de área (gestión completa en sus áreas)
+ * - Editor: Editor de área (registrar salidas/mantenimientos)
  */
 
 class Middleware
 {
     /**
-     * Instancia de Auth (singleton)
+     * Verificar si el usuario está autenticado
+     * Redirige a login si no está autenticado
      */
-    private static ?Auth $auth = null;
-
-    /**
-     * Obtiene la instancia de Auth
-     * 
-     * @return Auth
-     */
-    private static function getAuth(): Auth
+    public static function requireAuth(): void
     {
-        if (self::$auth === null) {
-            self::$auth = new Auth();
-        }
-        return self::$auth;
-    }
-
-    /**
-     * Verifica autenticación y redirige si no está autenticado
-     * 
-     * @param string $redirectUrl URL de redirección (default: login.php)
-     */
-    public static function requireAuth(string $redirectUrl = '/login.php'): void
-    {
-        $auth = self::getAuth();
-        
-        if (!$auth->isAuthenticated()) {
-            $_SESSION['redirect_after_login'] = $_SERVER['REQUEST_URI'] ?? '';
-            setFlashMessage('warning', 'Debes iniciar sesión para acceder a esta página.');
-            header('Location: ' . BASE_URL . $redirectUrl);
-            exit;
-        }
-    }
-
-    /**
-     * Verifica que el usuario NO esté autenticado (para páginas de login)
-     * 
-     * @param string $redirectUrl URL de redirección si está autenticado
-     */
-    public static function requireGuest(string $redirectUrl = '/dashboard.php'): void
-    {
-        $auth = self::getAuth();
-        
-        if ($auth->isAuthenticated()) {
-            header('Location: ' . BASE_URL . $redirectUrl);
-            exit;
-        }
-    }
-
-    /**
-     * Verifica que el usuario tenga uno de los roles especificados
-     * 
-     * @param string|array $roles Rol o roles permitidos
-     * @param string $redirectUrl URL de redirección si no tiene el rol
-     */
-    public static function requireRole(string|array $roles, string $redirectUrl = '/dashboard.php'): void
-    {
-        self::requireAuth();
-        
-        $auth = self::getAuth();
-        
-        if (!$auth->hasRole($roles)) {
-            setFlashMessage('error', 'No tienes permisos para acceder a esta sección.');
-            header('Location: ' . BASE_URL . $redirectUrl);
-            exit;
-        }
-    }
-
-    /**
-     * Verifica que el usuario sea Owner
-     * 
-     * @param string $redirectUrl URL de redirección
-     */
-    public static function requireOwner(string $redirectUrl = '/dashboard.php'): void
-    {
-        self::requireRole('owner', $redirectUrl);
-    }
-
-    /**
-     * Verifica que el usuario sea Admin o superior
-     * 
-     * @param string $redirectUrl URL de redirección
-     */
-    public static function requireAdmin(string $redirectUrl = '/dashboard.php'): void
-    {
-        self::requireRole(['owner', 'admin'], $redirectUrl);
-    }
-
-    /**
-     * Verifica que el usuario tenga un permiso específico
-     * 
-     * @param string $permission Permiso requerido
-     * @param string $redirectUrl URL de redirección
-     */
-    public static function requirePermission(string $permission, string $redirectUrl = '/dashboard.php'): void
-    {
-        self::requireAuth();
-        
-        $auth = self::getAuth();
-        
-        if (!$auth->hasPermission($permission)) {
-            setFlashMessage('error', 'No tienes permisos para realizar esta acción.');
-            header('Location: ' . BASE_URL . $redirectUrl);
-            exit;
-        }
-    }
-
-    /**
-     * Verifica el token CSRF
-     * 
-     * @param string|null $token Token a verificar (si es null, lo busca en POST)
-     * @return bool True si es válido
-     */
-    public static function verifyCsrf(?string $token = null): bool
-    {
-        $token = $token ?? ($_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-        return validateCsrfToken($token);
-    }
-
-    /**
-     * Requiere un token CSRF válido
-     * 
-     * @param string|null $token Token a verificar
-     */
-    public static function requireCsrf(?string $token = null): void
-    {
-        if (!self::verifyCsrf($token)) {
-            http_response_code(403);
+        if (!isset($_SESSION['user_id'])) {
             if (self::isAjaxRequest()) {
-                jsonResponse([
-                    'success' => false,
-                    'message' => 'Token de seguridad inválido. Recarga la página e intenta de nuevo.'
-                ], 403);
-            } else {
-                setFlashMessage('error', 'Token de seguridad inválido. Recarga la página e intenta de nuevo.');
-                header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? BASE_URL));
-                exit;
+                jsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
+            }
+            header('Location: ' . BASE_URL . '/login.php');
+            exit;
+        }
+    }
+    
+    /**
+     * Verificar si el usuario tiene uno de los roles especificados
+     * @param array|string $roles Rol o array de roles permitidos
+     */
+    public static function requireRole(array|string $roles): void
+    {
+        self::requireAuth();
+        
+        $roles = is_array($roles) ? $roles : [$roles];
+        $userRole = $_SESSION['user_role'] ?? '';
+        
+        if (!in_array($userRole, $roles)) {
+            if (self::isAjaxRequest()) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para esta acción'], 403);
+            }
+            http_response_code(403);
+            setFlashMessage('error', 'No tienes permisos para acceder a esta sección');
+            header('Location: ' . BASE_URL . '/dashboard.php');
+            exit;
+        }
+    }
+    
+    /**
+     * Verificar si el usuario actual es Owner
+     * @return bool
+     */
+    public static function isOwner(): bool
+    {
+        return isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'owner';
+    }
+    
+    /**
+     * Verificar si el usuario tiene acceso a un área específica
+     * @param string $areaId ID del área
+     * @param string $requiredRole Rol mínimo requerido ('admin' o 'editor')
+     * @return bool
+     */
+    public static function requireAreaAccess(string $areaId, string $requiredRole = 'editor'): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        $userId = $_SESSION['user_id'];
+        $userRole = $_SESSION['user_role'];
+        
+        // Owner tiene acceso a todo
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area || !($area['active'] ?? true)) {
+            return false;
+        }
+        
+        // Verificar si es admin del área
+        if (in_array($userId, $area['admins'] ?? [])) {
+            return true;
+        }
+        
+        // Verificar si es editor del área (solo si el rol requerido es editor)
+        if ($requiredRole === 'editor' && in_array($userId, $area['editors'] ?? [])) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Verificar si el usuario es admin de un área específica
+     * @param string $areaId ID del área
+     * @return bool
+     */
+    public static function isAreaAdmin(string $areaId): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        // Owner es admin de todas las áreas
+        if (self::isOwner()) {
+            return true;
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area) {
+            return false;
+        }
+        
+        return in_array($_SESSION['user_id'], $area['admins'] ?? []);
+    }
+    
+    /**
+     * Verificar si el usuario tiene acceso a un vehículo específico
+     * @param string $vehicleId ID del vehículo
+     * @param string $requiredRole Rol mínimo requerido
+     * @return bool
+     */
+    public static function requireVehicleAccess(string $vehicleId, string $requiredRole = 'editor'): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        $userRole = $_SESSION['user_role'];
+        
+        // Owner tiene acceso a todo
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Buscar en qué área está el vehículo
+        $areaManager = new AreaManager();
+        $area = $areaManager->getAreaByVehicle($vehicleId);
+        
+        if (!$area) {
+            return false;
+        }
+        
+        return self::requireAreaAccess($area['id'], $requiredRole);
+    }
+    
+    /**
+     * Obtener todas las áreas a las que el usuario tiene acceso
+     * @param string $requiredRole Rol mínimo requerido ('admin' o 'editor')
+     * @return array Lista de áreas accesibles
+     */
+    public static function getUserAreas(string $requiredRole = 'editor'): array
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return [];
+        }
+        
+        $userId = $_SESSION['user_id'];
+        $userRole = $_SESSION['user_role'];
+        
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        
+        // Filtrar solo áreas activas
+        $allAreas = array_filter($allAreas, fn($area) => $area['active'] ?? true);
+        
+        // Owner ve todas las áreas
+        if ($userRole === 'owner') {
+            return array_values($allAreas);
+        }
+        
+        $accessibleAreas = [];
+        
+        foreach ($allAreas as $area) {
+            // Es admin del área
+            if (in_array($userId, $area['admins'] ?? [])) {
+                $accessibleAreas[] = $area;
+                continue;
+            }
+            
+            // Es editor del área (si solo se requiere rol editor)
+            if ($requiredRole === 'editor' && in_array($userId, $area['editors'] ?? [])) {
+                $accessibleAreas[] = $area;
             }
         }
+        
+        return $accessibleAreas;
     }
-
+    
     /**
-     * Verifica si la petición es AJAX
-     * 
-     * @return bool True si es AJAX
+     * Obtener las áreas donde el usuario es admin
+     * @return array Lista de áreas donde es admin
      */
-    public static function isAjaxRequest(): bool
+    public static function getUserAdminAreas(): array
+    {
+        return self::getUserAreas('admin');
+    }
+    
+    /**
+     * Obtener todos los vehículos a los que el usuario tiene acceso
+     * @return array Lista de IDs de vehículos accesibles
+     */
+    public static function getUserVehicleIds(): array
+    {
+        $areas = self::getUserAreas();
+        $vehicleIds = [];
+        
+        foreach ($areas as $area) {
+            $vehicleIds = array_merge($vehicleIds, $area['vehicles'] ?? []);
+        }
+        
+        return array_unique($vehicleIds);
+    }
+    
+    /**
+     * Obtener los vehículos del área actualmente seleccionada
+     * @return array Lista de IDs de vehículos
+     */
+    public static function getSelectedAreaVehicleIds(): array
+    {
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        if (!$selectedAreaId) {
+            // Si no hay área seleccionada, retornar todos los vehículos accesibles
+            return self::getUserVehicleIds();
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($selectedAreaId);
+        
+        return $area['vehicles'] ?? [];
+    }
+    
+    /**
+     * Verificar si el usuario tiene un área seleccionada
+     * Redirige a select-area.php si no tiene área seleccionada y no es owner
+     */
+    public static function requireAreaSelection(): void
+    {
+        self::requireAuth();
+        
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        // Owner puede ver todo sin seleccionar área
+        if (self::isOwner()) {
+            return;
+        }
+        
+        if (!$selectedAreaId) {
+            $userAreas = self::getUserAreas();
+            
+            // Si solo tiene una área, seleccionarla automáticamente
+            if (count($userAreas) === 1) {
+                $_SESSION['selected_area_id'] = $userAreas[0]['id'];
+                return;
+            }
+            
+            // Si tiene múltiples áreas, redirigir a selección
+            if (count($userAreas) > 1) {
+                header('Location: ' . BASE_URL . '/select-area.php');
+                exit;
+            }
+            
+            // Si no tiene áreas, mostrar error
+            setFlashMessage('error', 'No tienes acceso a ningún área');
+            header('Location: ' . BASE_URL . '/login.php');
+            exit;
+        }
+        
+        // Verificar que aún tiene acceso al área seleccionada
+        if (!self::requireAreaAccess($selectedAreaId)) {
+            unset($_SESSION['selected_area_id']);
+            header('Location: ' . BASE_URL . '/select-area.php');
+            exit;
+        }
+    }
+    
+    /**
+     * Obtener información del área seleccionada actualmente
+     * @return array|null Datos del área o null
+     */
+    public static function getSelectedArea(): ?array
+    {
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        if (!$selectedAreaId) {
+            return null;
+        }
+        
+        $areaManager = new AreaManager();
+        return $areaManager->getById($selectedAreaId);
+    }
+    
+    /**
+     * Verificar CSRF token
+     */
+    public static function requireCsrf(): void
+    {
+        $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        
+        if (!validateCsrfToken($token)) {
+            http_response_code(403);
+            if (self::isAjaxRequest()) {
+                jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+            }
+            die('Token CSRF inválido');
+        }
+    }
+    
+    /**
+     * Middleware para APIs - requiere autenticación
+     */
+    public static function apiRequireAuth(): void
+    {
+        if (!isset($_SESSION['user_id'])) {
+            jsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
+        }
+    }
+    
+    /**
+     * Middleware para APIs - requiere rol específico
+     * @param array|string $roles Roles permitidos
+     */
+    public static function apiRequireRole(array|string $roles): void
+    {
+        self::apiRequireAuth();
+        
+        $roles = is_array($roles) ? $roles : [$roles];
+        $userRole = $_SESSION['user_role'] ?? '';
+        
+        if (!in_array($userRole, $roles)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para esta acción'], 403);
+        }
+    }
+    
+    /**
+     * Middleware para APIs - requiere acceso al área
+     * @param string $areaId ID del área
+     * @param string $requiredRole Rol mínimo requerido
+     */
+    public static function apiRequireAreaAccess(string $areaId, string $requiredRole = 'editor'): void
+    {
+        self::apiRequireAuth();
+        
+        if (!self::requireAreaAccess($areaId, $requiredRole)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta área'], 403);
+        }
+    }
+    
+    /**
+     * Middleware para APIs - requiere acceso al vehículo
+     * @param string $vehicleId ID del vehículo
+     * @param string $requiredRole Rol mínimo requerido
+     */
+    public static function apiRequireVehicleAccess(string $vehicleId, string $requiredRole = 'editor'): void
+    {
+        self::apiRequireAuth();
+        
+        if (!self::requireVehicleAccess($vehicleId, $requiredRole)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+    }
+    
+    /**
+     * Verificar si es una petición AJAX
+     * @return bool
+     */
+    private static function isAjaxRequest(): bool
     {
         return !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && 
                strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
     }
-
+    
     /**
-     * Verifica si la petición es POST
-     * 
-     * @return bool True si es POST
+     * Obtener el rol del usuario actual
+     * @return string|null
      */
-    public static function isPost(): bool
+    public static function getUserRole(): ?string
     {
-        return $_SERVER['REQUEST_METHOD'] === 'POST';
+        return $_SESSION['user_role'] ?? null;
     }
-
+    
     /**
-     * Verifica si la petición es GET
-     * 
-     * @return bool True si es GET
+     * Obtener el ID del usuario actual
+     * @return string|null
      */
-    public static function isGet(): bool
+    public static function getUserId(): ?string
     {
-        return $_SERVER['REQUEST_METHOD'] === 'GET';
+        return $_SESSION['user_id'] ?? null;
     }
-
+    
     /**
-     * Requiere método POST
+     * Verificar si el usuario puede realizar una acción específica
+     * @param string $action Acción a verificar
+     * @param string|null $areaId ID del área (opcional)
+     * @return bool
      */
-    public static function requirePost(): void
+    public static function can(string $action, ?string $areaId = null): bool
     {
-        if (!self::isPost()) {
-            http_response_code(405);
-            if (self::isAjaxRequest()) {
-                jsonResponse([
-                    'success' => false,
-                    'message' => 'Método no permitido.'
-                ], 405);
-            } else {
-                setFlashMessage('error', 'Método no permitido.');
-                header('Location: ' . BASE_URL);
-                exit;
-            }
-        }
-    }
-
-    /**
-     * Verifica autenticación para API (retorna JSON en vez de redirigir)
-     * 
-     * @return Auth Instancia de Auth si está autenticado
-     */
-    public static function apiRequireAuth(): Auth
-    {
-        $auth = self::getAuth();
+        $userRole = self::getUserRole();
         
-        if (!$auth->isAuthenticated()) {
-            jsonResponse([
-                'success' => false,
-                'message' => 'No autorizado. Inicia sesión para continuar.',
-                'code' => 'UNAUTHORIZED'
-            ], 401);
-        }
-
-        return $auth;
-    }
-
-    /**
-     * Verifica rol para API
-     * 
-     * @param string|array $roles Roles permitidos
-     * @return Auth Instancia de Auth si tiene el rol
-     */
-    public static function apiRequireRole(string|array $roles): Auth
-    {
-        $auth = self::apiRequireAuth();
-        
-        if (!$auth->hasRole($roles)) {
-            jsonResponse([
-                'success' => false,
-                'message' => 'No tienes permisos para realizar esta acción.',
-                'code' => 'FORBIDDEN'
-            ], 403);
-        }
-
-        return $auth;
-    }
-
-    /**
-     * Verifica permiso para API
-     * 
-     * @param string $permission Permiso requerido
-     * @return Auth Instancia de Auth si tiene el permiso
-     */
-    public static function apiRequirePermission(string $permission): Auth
-    {
-        $auth = self::apiRequireAuth();
-        
-        if (!$auth->hasPermission($permission)) {
-            jsonResponse([
-                'success' => false,
-                'message' => 'No tienes permisos para realizar esta acción.',
-                'code' => 'FORBIDDEN'
-            ], 403);
-        }
-
-        return $auth;
-    }
-
-    /**
-     * Obtiene el usuario autenticado actual
-     * 
-     * @return array|null Datos del usuario o null
-     */
-    public static function getUser(): ?array
-    {
-        return self::getAuth()->getCurrentUser();
-    }
-
-    /**
-     * Verifica si el usuario tiene un rol específico
-     * 
-     * @param string|array $roles Roles a verificar
-     * @return bool True si tiene el rol
-     */
-    public static function hasRole(string|array $roles): bool
-    {
-        return self::getAuth()->hasRole($roles);
-    }
-
-    /**
-     * Verifica si el usuario tiene un permiso específico
-     * 
-     * @param string $permission Permiso a verificar
-     * @return bool True si tiene el permiso
-     */
-    public static function hasPermission(string $permission): bool
-    {
-        return self::getAuth()->hasPermission($permission);
-    }
-
-    /**
-     * Limpia la tasa de intentos de login (rate limiting básico)
-     * 
-     * @param string $identifier Identificador (IP o username)
-     * @param int $maxAttempts Máximo de intentos permitidos
-     * @param int $timeWindow Ventana de tiempo en segundos
-     * @return bool True si se permite el intento
-     */
-    public static function checkRateLimit(string $identifier, int $maxAttempts = 5, int $timeWindow = 300): bool
-    {
-        $key = 'rate_limit_' . md5($identifier);
-        
-        if (!isset($_SESSION[$key])) {
-            $_SESSION[$key] = [
-                'attempts' => 0,
-                'first_attempt' => time()
-            ];
-        }
-
-        $data = &$_SESSION[$key];
-
-        // Resetear si la ventana de tiempo ha pasado
-        if (time() - $data['first_attempt'] > $timeWindow) {
-            $data['attempts'] = 0;
-            $data['first_attempt'] = time();
-        }
-
-        // Verificar límite
-        if ($data['attempts'] >= $maxAttempts) {
+        if (!$userRole) {
             return false;
         }
-
-        $data['attempts']++;
+        
+        // Definir matriz de permisos
+        $permissions = [
+            'manage_areas' => ['owner'],
+            'create_users' => ['owner'],
+            'manage_settings' => ['owner'],
+            'create_backups' => ['owner'],
+            'view_all_areas' => ['owner'],
+            'assign_users_to_area' => ['owner', 'admin'],
+            'create_vehicles' => ['owner', 'admin'],
+            'edit_vehicles' => ['owner', 'admin'],
+            'delete_vehicles' => ['owner', 'admin'],
+            'complete_maintenances' => ['owner', 'admin'],
+            'view_reports' => ['owner', 'admin'],
+            'register_rentals' => ['owner', 'admin', 'editor'],
+            'checkin_returns' => ['owner', 'admin', 'editor'],
+            'register_maintenances' => ['owner', 'admin', 'editor'],
+            'view_dashboard' => ['owner', 'admin', 'editor'],
+            'view_vehicles' => ['owner', 'admin', 'editor'],
+        ];
+        
+        if (!isset($permissions[$action])) {
+            return false;
+        }
+        
+        $allowedRoles = $permissions[$action];
+        
+        // Verificar rol global
+        if (!in_array($userRole, $allowedRoles)) {
+            return false;
+        }
+        
+        // Si se requiere verificar área específica
+        if ($areaId && $userRole !== 'owner') {
+            // Para admin, verificar que es admin del área
+            if (in_array('admin', $allowedRoles) && !in_array('editor', $allowedRoles)) {
+                return self::isAreaAdmin($areaId);
+            }
+            // Para editor, verificar acceso al área
+            return self::requireAreaAccess($areaId);
+        }
+        
         return true;
-    }
-
-    /**
-     * Resetea el contador de rate limiting
-     * 
-     * @param string $identifier Identificador
-     */
-    public static function resetRateLimit(string $identifier): void
-    {
-        $key = 'rate_limit_' . md5($identifier);
-        unset($_SESSION[$key]);
     }
 }

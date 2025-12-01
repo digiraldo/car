@@ -1,429 +1,97 @@
 <?php
 /**
- * Archivo de configuración principal - CarTracker
+ * config.php - Configuración global del sistema CarTracker
  * 
- * Este archivo contiene todas las configuraciones globales del sistema.
- * 
- * @package CarTracker
- * @version 1.0.0
+ * Este archivo contiene todas las constantes, configuraciones
+ * y funciones auxiliares del sistema.
  */
 
-// Prevenir acceso directo
-if (!defined('CARTRACKER')) {
-    define('CARTRACKER', true);
+// Iniciar sesión si no está activa
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
 }
 
-// ============================================================================
-// CONFIGURACIÓN DE ENTORNO
-// ============================================================================
+// ============================================
+// CONSTANTES DEL SISTEMA
+// ============================================
 
-/**
- * Modo de desarrollo (true para desarrollo, false para producción)
- */
-define('DEBUG_MODE', true);
+// Rutas del sistema
+define('ROOT_PATH', __DIR__);
+define('DATA_PATH', ROOT_PATH . '/data');
+define('UPLOADS_PATH', ROOT_PATH . '/uploads');
+define('INCLUDES_PATH', ROOT_PATH . '/includes');
 
-/**
- * Zona horaria por defecto
- */
-date_default_timezone_set('America/Mexico_City');
-
-// ============================================================================
-// CONFIGURACIÓN DE RUTAS
-// ============================================================================
-
-/**
- * Ruta base del proyecto
- */
-define('BASE_PATH', __DIR__);
-
-/**
- * Ruta de la carpeta de datos JSON
- */
-define('DATA_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'data');
-
-/**
- * Ruta de la carpeta de includes
- */
-define('INCLUDES_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'includes');
-
-/**
- * Ruta de la carpeta de vistas
- */
-define('VIEWS_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'views');
-
-/**
- * Ruta de la carpeta de uploads
- */
-define('UPLOADS_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'uploads');
-
-/**
- * Ruta de la carpeta de assets
- */
-define('ASSETS_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'assets');
-
-/**
- * Ruta de la API
- */
-define('API_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'api');
-
-// ============================================================================
-// CONFIGURACIÓN DE URLs
-// ============================================================================
-
-/**
- * URL base del sitio (ajustar según tu configuración)
- */
-$protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
+// URL base (ajustar según tu configuración de Laragon)
+$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$scriptPath = dirname($_SERVER['SCRIPT_NAME'] ?? '');
-$basePath = rtrim($scriptPath, '/');
+define('BASE_URL', $protocol . '://' . $host . '/car');
 
-define('BASE_URL', $protocol . '://' . $host . $basePath);
-define('ASSETS_URL', BASE_URL . '/assets');
-define('UPLOADS_URL', BASE_URL . '/uploads');
-define('API_URL', BASE_URL . '/api');
+// Configuración de la aplicación
+define('APP_NAME', 'CarTracker');
+define('APP_VERSION', '1.0.0');
 
-// ============================================================================
-// CONFIGURACIÓN DE ARCHIVOS JSON
-// ============================================================================
+// Configuración de uploads
+define('MAX_UPLOAD_SIZE', 2 * 1024 * 1024); // 2MB
+define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
-/**
- * Nombres de los archivos JSON principales
- */
-define('JSON_FILES', [
-    'users' => 'users.json',
-    'vehicles' => 'vehicles.json',
-    'maintenances' => 'maintenances.json',
-    'rentals' => 'rentals.json'
-]);
-
-// ============================================================================
-// CONFIGURACIÓN DE SESIONES
-// ============================================================================
-
-/**
- * Nombre de la sesión
- */
-define('SESSION_NAME', 'cartracker_session');
-
-/**
- * Tiempo de expiración de sesión en segundos (2 horas)
- */
-define('SESSION_LIFETIME', 7200);
-
-/**
- * Configuración de cookies de sesión
- */
-define('SESSION_COOKIE_PARAMS', [
-    'lifetime' => SESSION_LIFETIME,
-    'path' => '/',
-    'domain' => '',
-    'secure' => false, // Cambiar a true en producción con HTTPS
-    'httponly' => true,
-    'samesite' => 'Strict'
-]);
-
-// ============================================================================
-// CONFIGURACIÓN DE ROLES Y PERMISOS
-// ============================================================================
-
-/**
- * Roles disponibles en el sistema
- */
-define('ROLES', [
-    'owner' => [
-        'name' => 'Owner',
-        'level' => 100,
-        'description' => 'Gestión total del sistema y backups'
-    ],
-    'admin' => [
-        'name' => 'Admin',
-        'level' => 50,
-        'description' => 'Gestión de flota y operaciones'
-    ],
-    'editor' => [
-        'name' => 'Editor',
-        'level' => 10,
-        'description' => 'Registros básicos y consultas'
-    ]
-]);
-
-/**
- * Permisos por módulo
- */
-define('PERMISSIONS', [
-    'users' => ['owner'],
-    'vehicles' => ['owner', 'admin'],
-    'vehicles_view' => ['owner', 'admin', 'editor'],
-    'maintenances' => ['owner', 'admin'],
-    'maintenances_view' => ['owner', 'admin', 'editor'],
-    'rentals' => ['owner', 'admin', 'editor'],
-    'rentals_checkout' => ['owner', 'admin', 'editor'],
-    'rentals_checkin' => ['owner', 'admin'],
-    'reports' => ['owner', 'admin'],
-    'backups' => ['owner'],
-    'settings' => ['owner']
-]);
-
-// ============================================================================
-// CONFIGURACIÓN DE VEHÍCULOS
-// ============================================================================
-
-/**
- * Estados posibles de un vehículo
- */
-define('VEHICLE_STATES', [
-    'available' => [
-        'name' => 'Disponible',
-        'color' => 'success',
-        'icon' => 'check-circle'
-    ],
-    'rented' => [
-        'name' => 'En Renta',
-        'color' => 'primary',
-        'icon' => 'car-front'
-    ],
-    'maintenance' => [
-        'name' => 'En Taller',
-        'color' => 'warning',
-        'icon' => 'tools'
-    ],
-    'unavailable' => [
-        'name' => 'No Disponible',
-        'color' => 'danger',
-        'icon' => 'x-circle'
-    ]
-]);
-
-/**
- * Tipos de combustible
- */
-define('FUEL_TYPES', [
-    'gasoline' => 'Gasolina',
-    'diesel' => 'Diésel',
-    'electric' => 'Eléctrico',
-    'hybrid' => 'Híbrido',
-    'gas' => 'Gas LP'
-]);
-
-/**
- * Tipos de transmisión
- */
-define('TRANSMISSION_TYPES', [
-    'manual' => 'Manual',
-    'automatic' => 'Automática',
-    'cvt' => 'CVT'
-]);
-
-// ============================================================================
-// CONFIGURACIÓN DE MANTENIMIENTOS
-// ============================================================================
-
-/**
- * Tipos de mantenimiento
- */
-define('MAINTENANCE_TYPES', [
-    'preventive' => [
-        'name' => 'Preventivo',
-        'color' => 'info'
-    ],
-    'corrective' => [
-        'name' => 'Correctivo',
-        'color' => 'warning'
-    ],
-    'emergency' => [
-        'name' => 'Emergencia',
-        'color' => 'danger'
-    ]
-]);
-
-// ============================================================================
-// CONFIGURACIÓN DE UPLOADS
-// ============================================================================
-
-/**
- * Tipos de archivos permitidos para imágenes
- */
-define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/webp']);
-
-/**
- * Extensiones permitidas para imágenes
- */
-define('ALLOWED_IMAGE_EXTENSIONS', ['jpg', 'jpeg', 'png', 'webp']);
-
-/**
- * Tamaño máximo de imagen en bytes (5 MB)
- */
-define('MAX_IMAGE_SIZE', 5 * 1024 * 1024);
-
-/**
- * Tamaño máximo de imagen redimensionada (píxeles)
- */
-define('MAX_IMAGE_DIMENSION', 1920);
-
-// ============================================================================
-// CONFIGURACIÓN DE PAGINACIÓN
-// ============================================================================
-
-/**
- * Elementos por página por defecto
- */
-define('DEFAULT_PER_PAGE', 10);
-
-/**
- * Opciones de elementos por página
- */
-define('PER_PAGE_OPTIONS', [10, 25, 50, 100]);
-
-// ============================================================================
-// CONFIGURACIÓN DE REPORTES Y ERRORES
-// ============================================================================
-
-if (DEBUG_MODE) {
-    error_reporting(E_ALL);
-    ini_set('display_errors', '1');
-    ini_set('display_startup_errors', '1');
-} else {
-    error_reporting(0);
-    ini_set('display_errors', '0');
-    ini_set('display_startup_errors', '0');
-    ini_set('log_errors', '1');
-    ini_set('error_log', BASE_PATH . '/logs/error.log');
-}
-
-// ============================================================================
-// CONFIGURACIÓN DE INFORMACIÓN DEL SISTEMA
-// ============================================================================
-
-/**
- * Información de la aplicación
- */
-define('APP_INFO', [
-    'name' => 'CarTracker',
-    'version' => '1.0.0',
-    'description' => 'Sistema de Gestión Vehicular y Rentas',
-    'author' => 'Tu Nombre',
-    'year' => date('Y')
-]);
-
-// ============================================================================
+// ============================================
 // AUTOLOAD DE CLASES
-// ============================================================================
+// ============================================
 
-/**
- * Autoloader simple para cargar clases desde includes/
- */
 spl_autoload_register(function ($className) {
-    $file = INCLUDES_PATH . DIRECTORY_SEPARATOR . $className . '.php';
-    if (file_exists($file)) {
-        require_once $file;
+    $classFile = INCLUDES_PATH . '/' . $className . '.php';
+    if (file_exists($classFile)) {
+        require_once $classFile;
     }
 });
 
-// ============================================================================
-// FUNCIONES HELPER GLOBALES
-// ============================================================================
+// ============================================
+// FUNCIONES DE SEGURIDAD
+// ============================================
 
 /**
- * Sanitiza una cadena de texto
- * 
- * @param string $input Cadena a sanitizar
- * @return string Cadena sanitizada
- */
-function sanitize(string $input): string
-{
-    return htmlspecialchars(trim($input), ENT_QUOTES, 'UTF-8');
-}
-
-/**
- * Valida un email
- * 
- * @param string $email Email a validar
- * @return bool True si es válido
- */
-function isValidEmail(string $email): bool
-{
-    return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
-}
-
-/**
- * Genera un token CSRF
- * 
- * @return string Token generado
+ * Generar token CSRF
+ * @return string Token CSRF
  */
 function generateCsrfToken(): string
 {
-    if (!isset($_SESSION['csrf_token'])) {
+    if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
     return $_SESSION['csrf_token'];
 }
 
 /**
- * Valida un token CSRF
- * 
+ * Validar token CSRF
  * @param string $token Token a validar
  * @return bool True si es válido
  */
 function validateCsrfToken(string $token): bool
 {
-    return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+    if (empty($_SESSION['csrf_token']) || empty($token)) {
+        return false;
+    }
+    return hash_equals($_SESSION['csrf_token'], $token);
 }
 
 /**
- * Formatea una fecha
- * 
- * @param string $date Fecha a formatear
- * @param string $format Formato de salida
- * @return string Fecha formateada
+ * Regenerar token CSRF (usar después de operaciones sensibles)
+ * @return string Nuevo token
  */
-function formatDate(string $date, string $format = 'd/m/Y H:i'): string
+function regenerateCsrfToken(): string
 {
-    $dateTime = new DateTime($date);
-    return $dateTime->format($format);
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    return $_SESSION['csrf_token'];
 }
 
-/**
- * Formatea un número como moneda
- * 
- * @param float $amount Cantidad
- * @param string $currency Símbolo de moneda
- * @return string Cantidad formateada
- */
-function formatMoney(float $amount, string $currency = '$'): string
-{
-    return $currency . number_format($amount, 2, '.', ',');
-}
+// ============================================
+// FUNCIONES DE MENSAJES FLASH
+// ============================================
 
 /**
- * Formatea un número con separadores de miles
- * 
- * @param float $number Número a formatear
- * @param int $decimals Decimales
- * @return string Número formateado
- */
-function formatNumber(float $number, int $decimals = 0): string
-{
-    return number_format($number, $decimals, '.', ',');
-}
-
-/**
- * Redirige a una URL
- * 
- * @param string $url URL destino
- * @param int $statusCode Código de estado HTTP
- */
-function redirect(string $url, int $statusCode = 302): void
-{
-    header('Location: ' . $url, true, $statusCode);
-    exit;
-}
-
-/**
- * Muestra un mensaje flash en la sesión
- * 
+ * Establecer mensaje flash
  * @param string $type Tipo de mensaje (success, error, warning, info)
- * @param string $message Mensaje a mostrar
+ * @param string $message Contenido del mensaje
  */
 function setFlashMessage(string $type, string $message): void
 {
@@ -434,9 +102,8 @@ function setFlashMessage(string $type, string $message): void
 }
 
 /**
- * Obtiene y limpia los mensajes flash
- * 
- * @return array Mensajes flash
+ * Obtener mensajes flash (los elimina después de leerlos)
+ * @return array Lista de mensajes
  */
 function getFlashMessages(): array
 {
@@ -446,40 +113,24 @@ function getFlashMessages(): array
 }
 
 /**
- * Verifica si el usuario actual tiene un permiso específico
- * 
- * @param string $permission Permiso a verificar
- * @return bool True si tiene el permiso
+ * Verificar si hay mensajes flash pendientes
+ * @return bool
  */
-function hasPermission(string $permission): bool
+function hasFlashMessages(): bool
 {
-    if (!isset($_SESSION['user']['role'])) {
-        return false;
-    }
-    
-    $userRole = $_SESSION['user']['role'];
-    $allowedRoles = PERMISSIONS[$permission] ?? [];
-    
-    return in_array($userRole, $allowedRoles);
+    return !empty($_SESSION['flash_messages']);
 }
 
-/**
- * Verifica si el usuario está autenticado
- * 
- * @return bool True si está autenticado
- */
-function isAuthenticated(): bool
-{
-    return isset($_SESSION['user']) && !empty($_SESSION['user']['id']);
-}
+// ============================================
+// FUNCIONES DE RESPUESTA JSON (APIs)
+// ============================================
 
 /**
- * Responde con JSON (para APIs)
- * 
- * @param mixed $data Datos a enviar
- * @param int $statusCode Código de estado HTTP
+ * Enviar respuesta JSON y terminar la ejecución
+ * @param array $data Datos a enviar
+ * @param int $statusCode Código HTTP (default: 200)
  */
-function jsonResponse(mixed $data, int $statusCode = 200): void
+function jsonResponse(array $data, int $statusCode = 200): void
 {
     http_response_code($statusCode);
     header('Content-Type: application/json; charset=utf-8');
@@ -487,15 +138,94 @@ function jsonResponse(mixed $data, int $statusCode = 200): void
     exit;
 }
 
+// ============================================
+// FUNCIONES UTILITARIAS
+// ============================================
+
 /**
- * Obtiene una variable de entorno o un valor por defecto
- * 
- * @param string $key Clave de la variable
- * @param mixed $default Valor por defecto
- * @return mixed Valor de la variable o el valor por defecto
+ * Generar UUID único
+ * @return string UUID
  */
-function env(string $key, mixed $default = null): mixed
+function generateUUID(): string
 {
-    $value = getenv($key);
-    return $value !== false ? $value : $default;
+    return uniqid('', true);
 }
+
+/**
+ * Generar ID corto para entidades
+ * @param string $prefix Prefijo del ID (ej: 'user', 'vehicle')
+ * @return string ID único
+ */
+function generateId(string $prefix = ''): string
+{
+    $id = substr(uniqid(), -6);
+    return $prefix ? $prefix . '_' . $id : $id;
+}
+
+/**
+ * Sanitizar string para HTML
+ * @param string $str String a sanitizar
+ * @return string String sanitizado
+ */
+function sanitize(string $str): string
+{
+    return htmlspecialchars(trim($str), ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Formatear fecha para mostrar
+ * @param string $date Fecha en formato ISO
+ * @param string $format Formato de salida
+ * @return string Fecha formateada
+ */
+function formatDate(string $date, string $format = 'd/m/Y H:i'): string
+{
+    try {
+        $dateObj = new DateTime($date);
+        return $dateObj->format($format);
+    } catch (Exception $e) {
+        return $date;
+    }
+}
+
+/**
+ * Verificar si la petición es AJAX
+ * @return bool
+ */
+function isAjaxRequest(): bool
+{
+    return !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && 
+           strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+}
+
+/**
+ * Redireccionar a una URL
+ * @param string $url URL de destino
+ */
+function redirect(string $url): void
+{
+    header('Location: ' . $url);
+    exit;
+}
+
+// ============================================
+// CONFIGURACIÓN DE ERRORES (Desarrollo)
+// ============================================
+
+// Cambiar a false en producción
+define('DEBUG_MODE', true);
+
+if (DEBUG_MODE) {
+    ini_set('display_errors', 1);
+    ini_set('display_startup_errors', 1);
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', 0);
+    error_reporting(0);
+}
+
+// ============================================
+// CONFIGURACIÓN DE ZONA HORARIA
+// ============================================
+
+date_default_timezone_set('America/Bogota');

@@ -1,294 +1,166 @@
 <?php
 /**
- * Layout Header - CarTracker
+ * header.php - Encabezado y navegación del sistema
  * 
- * Incluir al inicio de cada página protegida.
- * 
- * @package CarTracker
- * @version 1.0.0
+ * Incluye el sidebar, navbar y configuración de estilos.
+ * Utiliza el sistema RBAC (Middleware) para verificar permisos.
  */
 
-// Verificar que config.php esté cargado
-if (!defined('CARTRACKER')) {
-    require_once __DIR__ . '/../config.php';
-}
+// Asegurar que las variables necesarias existan
+$pageTitle = $pageTitle ?? 'CarTracker';
+$userRole = Middleware::getUserRole() ?? 'editor';
+$isOwner = Middleware::isOwner();
+$userName = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Usuario';
+$userProfileImage = $_SESSION['profile_image'] ?? null;
+$userInitial = strtoupper(substr($_SESSION['username'] ?? 'U', 0, 1));
 
-// Obtener usuario actual
-$currentUser = $_SESSION['user'] ?? null;
-$currentRole = $currentUser['role'] ?? '';
-$currentPage = basename($_SERVER['PHP_SELF'], '.php');
+// Obtener área seleccionada usando Middleware
+$selectedArea = Middleware::getSelectedArea();
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+$selectedAreaName = $selectedArea ? $selectedArea['name'] : 'Todas las áreas';
+$selectedAreaColor = $selectedArea ? ($selectedArea['color'] ?? '#667eea') : '#667eea';
 
-// Obtener mensajes flash
-$flashMessages = getFlashMessages();
+// Obtener áreas del usuario para el menú
+$userAreas = Middleware::getUserAreas();
 
-// Cargar configuración del sistema para colores
-$_jsonHandler = new JsonHandler();
-$_sysSettings = $_jsonHandler->read('settings');
-
-// Paleta de colores
-$_colorPalettes = [
-    'purple' => ['primary' => '#667eea', 'secondary' => '#764ba2'],
-    'blue' => ['primary' => '#0061f2', 'secondary' => '#00b4db'],
-    'green' => ['primary' => '#00b09b', 'secondary' => '#96c93d'],
-    'red' => ['primary' => '#eb3349', 'secondary' => '#f45c43'],
-    'orange' => ['primary' => '#f7971e', 'secondary' => '#ffd200'],
-    'teal' => ['primary' => '#11998e', 'secondary' => '#38ef7d'],
-    'pink' => ['primary' => '#ec008c', 'secondary' => '#fc6767'],
-    'dark' => ['primary' => '#434343', 'secondary' => '#000000'],
-    'indigo' => ['primary' => '#4b6cb7', 'secondary' => '#182848'],
-    'cyan' => ['primary' => '#00d2ff', 'secondary' => '#3a7bd5'],
+// Nombres de roles
+$roleNames = [
+    'owner' => 'Super Admin',
+    'admin' => 'Administrador',
+    'editor' => 'Editor'
 ];
-
-$_selectedPalette = $_sysSettings['appearance']['color_palette'] ?? 'purple';
-$_primaryColor = $_colorPalettes[$_selectedPalette]['primary'] ?? '#667eea';
-$_secondaryColor = $_colorPalettes[$_selectedPalette]['secondary'] ?? '#764ba2';
-$_companyName = $_sysSettings['company']['name'] ?? APP_INFO['name'];
+$roleName = $roleNames[$userRole] ?? 'Usuario';
 ?>
 <!DOCTYPE html>
-<html lang="es" data-bs-theme="light">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="<?= APP_INFO['description'] ?>">
-    <title><?= $pageTitle ?? 'Dashboard' ?> - <?= $_companyName ?></title>
+    <meta name="csrf-token" content="<?= generateCsrfToken() ?>">
+    <title><?= htmlspecialchars($pageTitle) ?> - <?= APP_NAME ?></title>
     
-    <!-- Bootstrap 5 CSS -->
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="<?= BASE_URL ?>/favicon.ico">
+    <link rel="shortcut icon" type="image/x-icon" href="<?= BASE_URL ?>/favicon.ico">
+    
+    <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
-    <!-- DataTables Bootstrap 5 -->
-    <link href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-    <!-- DataTables Responsive -->
-    <link href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- DataTables -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
     
     <style>
-        :root {
-            --sidebar-width: 260px;
-            --sidebar-collapsed-width: 70px;
-            --header-height: 60px;
-            --primary-color: <?= $_primaryColor ?>;
-            --secondary-color: <?= $_secondaryColor ?>;
-            --primary-gradient: linear-gradient(135deg, <?= $_primaryColor ?> 0%, <?= $_secondaryColor ?> 100%);
-        }
-        
-        /* Sidebar */
+        /* Sidebar styles */
         .sidebar {
+            width: 280px;
+            min-height: 100vh;
+            background: linear-gradient(180deg, <?= $selectedAreaColor ?>, <?= adjustBrightness($selectedAreaColor, -30) ?>);
             position: fixed;
-            top: 0;
             left: 0;
-            width: var(--sidebar-width);
-            height: 100vh;
-            background: var(--primary-gradient);
+            top: 0;
             z-index: 1000;
             transition: all 0.3s ease;
-            overflow-y: auto;
-            overflow-x: hidden;
-        }
-        
-        .sidebar.collapsed {
-            width: var(--sidebar-collapsed-width);
         }
         
         .sidebar-brand {
-            padding: 1.25rem;
+            padding: 1.5rem;
+            color: white;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .sidebar-brand h4 {
+            margin-bottom: 0.25rem;
+        }
+        
+        .sidebar-brand small {
+            opacity: 0.8;
+            font-size: 0.75rem;
+        }
+        
+        .sidebar-menu {
+            list-style: none;
+            padding: 1rem 0;
+            margin: 0;
+        }
+        
+        .sidebar-menu li {
+            margin: 0.25rem 0.75rem;
+        }
+        
+        .sidebar-menu a {
             display: flex;
             align-items: center;
-            color: white;
+            padding: 0.75rem 1rem;
+            color: rgba(255, 255, 255, 0.8);
+            border-radius: 0.5rem;
+            transition: all 0.2s ease;
             text-decoration: none;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
         }
         
-        .sidebar-brand i {
-            font-size: 2rem;
+        .sidebar-menu a:hover,
+        .sidebar-menu a.active {
+            background-color: rgba(255, 255, 255, 0.15);
+            color: white;
+        }
+        
+        .sidebar-menu a.active {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .sidebar-menu i {
+            width: 24px;
             margin-right: 0.75rem;
+            text-align: center;
+            font-size: 1.1rem;
         }
         
-        .sidebar.collapsed .sidebar-brand span {
-            display: none;
+        .sidebar-divider {
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            margin: 0.5rem 1rem;
         }
         
-        .sidebar-nav {
-            padding: 1rem 0;
-        }
-        
-        .nav-section {
-            padding: 0.5rem 1.25rem;
-            font-size: 0.7rem;
+        .sidebar-section-title {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.75rem;
             text-transform: uppercase;
-            letter-spacing: 1px;
-            color: rgba(255,255,255,0.5);
+            padding: 0.5rem 1.75rem;
             margin-top: 0.5rem;
         }
         
-        .sidebar.collapsed .nav-section {
-            display: none;
-        }
-        
-        .sidebar-link {
-            display: flex;
-            align-items: center;
-            padding: 0.75rem 1.25rem;
-            color: rgba(255,255,255,0.8);
-            text-decoration: none;
-            transition: all 0.2s;
-            border-left: 3px solid transparent;
-        }
-        
-        .sidebar-link:hover {
-            background: rgba(255,255,255,0.1);
-            color: white;
-        }
-        
-        .sidebar-link.active {
-            background: rgba(255,255,255,0.15);
-            color: white;
-            border-left-color: white;
-        }
-        
-        .sidebar-link i {
-            font-size: 1.25rem;
-            margin-right: 0.75rem;
-            width: 24px;
-            text-align: center;
-        }
-        
-        .sidebar.collapsed .sidebar-link span {
-            display: none;
-        }
-        
-        .sidebar.collapsed .sidebar-link {
-            justify-content: center;
-            padding: 0.75rem;
-        }
-        
-        .sidebar.collapsed .sidebar-link i {
-            margin-right: 0;
-        }
-        
-        /* Main Content */
-        .main-content {
-            margin-left: var(--sidebar-width);
-            transition: margin-left 0.3s ease;
+        /* Main content */
+        .main-wrapper {
+            margin-left: 280px;
             min-height: 100vh;
-            background: #f8f9fa;
-        }
-        
-        .sidebar.collapsed ~ .main-content {
-            margin-left: var(--sidebar-collapsed-width);
-        }
-        
-        [data-bs-theme="dark"] .main-content {
-            background: #1a1d21;
-        }
-        
-        /* Top Header */
-        .top-header {
-            height: var(--header-height);
-            background: white;
-            border-bottom: 1px solid #dee2e6;
             display: flex;
-            align-items: center;
-            padding: 0 1.5rem;
+            flex-direction: column;
+        }
+        
+        /* Top navbar */
+        .top-navbar {
+            background: white;
+            padding: 1rem 1.5rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
             position: sticky;
             top: 0;
             z-index: 100;
-        }
-        
-        [data-bs-theme="dark"] .top-header {
-            background: #212529;
-            border-bottom-color: #373b3e;
-        }
-        
-        .toggle-sidebar {
-            background: none;
-            border: none;
-            font-size: 1.5rem;
-            color: #6c757d;
-            cursor: pointer;
-            padding: 0.5rem;
-            margin-right: 1rem;
-        }
-        
-        .toggle-sidebar:hover {
-            color: var(--primary-color);
-        }
-        
-        .user-dropdown .dropdown-toggle {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
         }
         
         .user-dropdown .dropdown-toggle::after {
             display: none;
         }
         
-        .user-avatar {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: var(--primary-gradient);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-weight: 600;
+        /* Mobile menu toggle */
+        .sidebar-toggle {
+            display: none;
         }
         
-        /* Page Content */
-        .page-content {
-            padding: 1.5rem;
-        }
-        
-        .page-header {
-            margin-bottom: 1.5rem;
-        }
-        
-        .page-title {
-            font-size: 1.5rem;
-            font-weight: 600;
-            margin: 0;
-        }
-        
-        /* Cards */
-        .card {
-            border: none;
-            border-radius: 12px;
-            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
-        }
-        
-        [data-bs-theme="dark"] .card {
-            background: #212529;
-        }
-        
-        .stat-card {
-            border-left: 4px solid;
-        }
-        
-        .stat-card.primary { border-left-color: var(--primary-color); }
-        .stat-card.success { border-left-color: #28a745; }
-        .stat-card.warning { border-left-color: #ffc107; }
-        .stat-card.danger { border-left-color: #dc3545; }
-        .stat-card.info { border-left-color: #17a2b8; }
-        
-        .stat-icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.5rem;
-        }
-        
-        .stat-icon.primary { background: rgba(102, 126, 234, 0.15); color: var(--primary-color); }
-        .stat-icon.success { background: rgba(40, 167, 69, 0.15); color: #28a745; }
-        .stat-icon.warning { background: rgba(255, 193, 7, 0.15); color: #ffc107; }
-        .stat-icon.danger { background: rgba(220, 53, 69, 0.15); color: #dc3545; }
-        .stat-icon.info { background: rgba(23, 162, 184, 0.15); color: #17a2b8; }
-        
-        /* Responsive */
-        @media (max-width: 991.98px) {
+        @media (max-width: 992px) {
             .sidebar {
                 transform: translateX(-100%);
             }
@@ -297,184 +169,222 @@ $_companyName = $_sysSettings['company']['name'] ?? APP_INFO['name'];
                 transform: translateX(0);
             }
             
-            .main-content {
+            .main-wrapper {
                 margin-left: 0;
             }
             
-            .sidebar-backdrop {
+            .sidebar-toggle {
+                display: block;
+            }
+            
+            .sidebar-overlay {
                 position: fixed;
                 top: 0;
                 left: 0;
                 width: 100%;
                 height: 100%;
-                background: rgba(0,0,0,0.5);
+                background: rgba(0, 0, 0, 0.5);
                 z-index: 999;
                 display: none;
             }
             
-            .sidebar-backdrop.show {
+            .sidebar-overlay.show {
                 display: block;
             }
         }
-        
-        /* Utilities */
-        .text-gradient {
-            background: var(--primary-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        
-        .badge-role {
-            font-size: 0.7rem;
-            padding: 0.35em 0.65em;
-        }
     </style>
-    
-    <?php if (isset($extraStyles)): ?>
-        <?= $extraStyles ?>
-    <?php endif; ?>
 </head>
 <body>
-    <!-- Sidebar Backdrop (mobile) -->
-    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <!-- Sidebar Overlay (mobile) -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
     
     <!-- Sidebar -->
-    <nav class="sidebar" id="sidebar">
-        <a href="<?= BASE_URL ?>/dashboard.php" class="sidebar-brand">
-            <i class="bi bi-car-front"></i>
-            <span><?= htmlspecialchars($_companyName) ?></span>
-        </a>
-        
-        <div class="sidebar-nav">
-            <div class="nav-section">Principal</div>
-            
-            <a href="<?= BASE_URL ?>/dashboard.php" class="sidebar-link <?= $currentPage === 'dashboard' ? 'active' : '' ?>">
-                <i class="bi bi-speedometer2"></i>
-                <span>Dashboard</span>
-            </a>
-            
-            <?php if (hasPermission('vehicles_view')): ?>
-            <a href="<?= BASE_URL ?>/vehicles.php" class="sidebar-link <?= $currentPage === 'vehicles' ? 'active' : '' ?>">
-                <i class="bi bi-truck"></i>
-                <span>Vehículos</span>
-            </a>
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <?php 
+            // Mostrar logo del área si existe, sino el icono predeterminado
+            $areaLogo = $selectedArea ? ($selectedArea['logo'] ?? null) : null;
+            if ($areaLogo && file_exists(ROOT_PATH . '/' . $areaLogo)): 
+            ?>
+                <img src="<?= BASE_URL ?>/<?= htmlspecialchars($areaLogo) ?>" 
+                     alt="<?= htmlspecialchars($selectedAreaName) ?>" 
+                     class="rounded-circle mb-2"
+                     width="80" height="80"
+                     style="object-fit: cover; border: 3px solid rgba(255,255,255,0.3);">
+            <?php else: ?>
+                <i class="bi bi-car-front fs-1 mb-2 d-block"></i>
             <?php endif; ?>
-            
-            <?php if (hasPermission('rentals')): ?>
-            <div class="nav-section">Operaciones</div>
-            
-            <a href="<?= BASE_URL ?>/rentals.php" class="sidebar-link <?= $currentPage === 'rentals' ? 'active' : '' ?>">
-                <i class="bi bi-key"></i>
-                <span>Rentas</span>
-            </a>
-            <?php endif; ?>
-            
-            <?php if (hasPermission('maintenances_view')): ?>
-            <a href="<?= BASE_URL ?>/maintenances.php" class="sidebar-link <?= $currentPage === 'maintenances' ? 'active' : '' ?>">
-                <i class="bi bi-tools"></i>
-                <span>Mantenimientos</span>
-            </a>
-            <?php endif; ?>
-            
-            <?php if (hasPermission('reports')): ?>
-            <div class="nav-section">Reportes</div>
-            
-            <a href="<?= BASE_URL ?>/reports.php" class="sidebar-link <?= $currentPage === 'reports' ? 'active' : '' ?>">
-                <i class="bi bi-graph-up"></i>
-                <span>Reportes</span>
-            </a>
-            <?php endif; ?>
-            
-            <?php if (hasPermission('users')): ?>
-            <div class="nav-section">Administración</div>
-            
-            <a href="<?= BASE_URL ?>/users.php" class="sidebar-link <?= $currentPage === 'users' ? 'active' : '' ?>">
-                <i class="bi bi-people"></i>
-                <span>Usuarios</span>
-            </a>
-            <?php endif; ?>
-            
-            <?php if (hasPermission('backups')): ?>
-            <a href="<?= BASE_URL ?>/backups.php" class="sidebar-link <?= $currentPage === 'backups' ? 'active' : '' ?>">
-                <i class="bi bi-cloud-download"></i>
-                <span>Backups</span>
-            </a>
-            <?php endif; ?>
-            
-            <?php if (hasPermission('settings')): ?>
-            <a href="<?= BASE_URL ?>/settings.php" class="sidebar-link <?= $currentPage === 'settings' ? 'active' : '' ?>">
-                <i class="bi bi-gear"></i>
-                <span>Configuración</span>
-            </a>
+            <h4><?= APP_NAME ?></h4>
+            <small><?= htmlspecialchars($selectedAreaName) ?></small>
+            <?php if ($selectedArea && !empty($selectedArea['website'])): ?>
+                <a href="<?= htmlspecialchars($selectedArea['website']) ?>" target="_blank" 
+                   class="d-block mt-1 text-white-50 small" style="text-decoration: none;">
+                    <i class="bi bi-globe me-1"></i>Sitio Web
+                </a>
             <?php endif; ?>
         </div>
-    </nav>
-    
-    <!-- Main Content -->
-    <div class="main-content">
-        <!-- Top Header -->
-        <header class="top-header">
-            <button type="button" class="toggle-sidebar" id="toggleSidebar">
-                <i class="bi bi-list"></i>
-            </button>
+        
+        <ul class="sidebar-menu">
+            <li>
+                <a href="<?= BASE_URL ?>/dashboard.php" class="<?= basename($_SERVER['PHP_SELF']) === 'dashboard.php' ? 'active' : '' ?>">
+                    <i class="bi bi-speedometer2"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
             
-            <div class="ms-auto d-flex align-items-center gap-3">
-                <!-- Theme Toggle -->
-                <button type="button" class="btn btn-link text-secondary p-0" id="themeToggle" title="Cambiar tema">
-                    <i class="bi bi-moon-fill fs-5" id="themeIcon"></i>
+            <li>
+                <a href="<?= BASE_URL ?>/vehicles.php" class="<?= basename($_SERVER['PHP_SELF']) === 'vehicles.php' ? 'active' : '' ?>">
+                    <i class="bi bi-car-front"></i>
+                    <span>Vehículos</span>
+                </a>
+            </li>
+            
+            <li>
+                <a href="<?= BASE_URL ?>/rentals.php" class="<?= basename($_SERVER['PHP_SELF']) === 'rentals.php' ? 'active' : '' ?>">
+                    <i class="bi bi-key"></i>
+                    <span>Salidas</span>
+                </a>
+            </li>
+            
+            <li>
+                <a href="<?= BASE_URL ?>/maintenances.php" class="<?= basename($_SERVER['PHP_SELF']) === 'maintenances.php' ? 'active' : '' ?>">
+                    <i class="bi bi-tools"></i>
+                    <span>Mantenimiento</span>
+                </a>
+            </li>
+            
+            <?php if (Middleware::can('view_reports', $selectedAreaId)): ?>
+            <li>
+                <a href="<?= BASE_URL ?>/reports.php" class="<?= basename($_SERVER['PHP_SELF']) === 'reports.php' ? 'active' : '' ?>">
+                    <i class="bi bi-graph-up"></i>
+                    <span>Reportes</span>
+                </a>
+            </li>
+            <?php endif; ?>
+            
+            <?php if ($isOwner): ?>
+            <div class="sidebar-divider"></div>
+            <div class="sidebar-section-title">Administración</div>
+            
+            <li>
+                <a href="<?= BASE_URL ?>/areas.php" class="<?= basename($_SERVER['PHP_SELF']) === 'areas.php' ? 'active' : '' ?>">
+                    <i class="bi bi-building"></i>
+                    <span>Áreas</span>
+                </a>
+            </li>
+            
+            <li>
+                <a href="<?= BASE_URL ?>/users.php" class="<?= basename($_SERVER['PHP_SELF']) === 'users.php' ? 'active' : '' ?>">
+                    <i class="bi bi-people"></i>
+                    <span>Usuarios</span>
+                </a>
+            </li>
+            
+            <li>
+                <a href="<?= BASE_URL ?>/settings.php" class="<?= basename($_SERVER['PHP_SELF']) === 'settings.php' ? 'active' : '' ?>">
+                    <i class="bi bi-gear"></i>
+                    <span>Configuración</span>
+                </a>
+            </li>
+            <?php endif; ?>
+        </ul>
+    </aside>
+    
+    <!-- Main Content Wrapper -->
+    <div class="main-wrapper">
+        <!-- Top Navbar -->
+        <nav class="top-navbar d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center">
+                <button class="btn btn-link sidebar-toggle me-2 text-dark" onclick="toggleSidebar()">
+                    <i class="bi bi-list fs-4"></i>
                 </button>
+                <h5 class="mb-0 d-none d-md-block"><?= htmlspecialchars($pageTitle) ?></h5>
+            </div>
+            
+            <div class="d-flex align-items-center">
+                <!-- Selector de área rápido -->
+                <?php if ($isOwner || count($userAreas) > 1): ?>
+                <a href="<?= BASE_URL ?>/select-area.php" class="btn btn-outline-secondary btn-sm me-3 d-none d-md-inline-flex">
+                    <i class="bi bi-building me-1"></i>
+                    <span class="d-none d-lg-inline"><?= htmlspecialchars($selectedAreaName) ?></span>
+                </a>
+                <?php endif; ?>
                 
-                <!-- Notifications -->
-                <div class="dropdown">
-                    <button type="button" class="btn btn-link text-secondary p-0 position-relative" data-bs-toggle="dropdown">
-                        <i class="bi bi-bell fs-5"></i>
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-end" style="min-width: 300px;">
-                        <h6 class="dropdown-header">Notificaciones</h6>
-                        <div class="text-center py-3 text-muted">
-                            <small>No hay notificaciones</small>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- User Dropdown -->
+                <!-- User dropdown -->
                 <div class="dropdown user-dropdown">
-                    <button type="button" class="btn btn-link text-decoration-none text-dark p-0" data-bs-toggle="dropdown">
-                        <div class="user-avatar">
-                            <?= strtoupper(substr($currentUser['name'] ?? 'U', 0, 1)) ?>
+                    <button class="btn btn-link dropdown-toggle d-flex align-items-center text-decoration-none" 
+                            type="button" id="userDropdown" data-bs-toggle="dropdown">
+                        <?php if ($userProfileImage && file_exists(ROOT_PATH . '/' . $userProfileImage)): ?>
+                        <img src="<?= BASE_URL ?>/<?= $userProfileImage ?>" 
+                             alt="<?= htmlspecialchars($userName) ?>" 
+                             class="rounded-circle me-2" 
+                             width="36" height="36"
+                             style="object-fit: cover;">
+                        <?php else: ?>
+                        <div class="avatar-initial rounded-circle me-2 d-flex align-items-center justify-content-center"
+                             style="width: 36px; height: 36px; background: <?= $selectedAreaColor ?>; color: white; font-weight: bold; font-size: 0.9rem;">
+                            <?= $userInitial ?>
                         </div>
+                        <?php endif; ?>
+                        <div class="text-start d-none d-md-block">
+                            <div class="text-dark fw-medium" style="line-height: 1.2;"><?= htmlspecialchars($userName) ?></div>
+                            <small class="text-muted"><?= $roleName ?></small>
+                        </div>
+                        <i class="bi bi-chevron-down ms-2 text-muted"></i>
                     </button>
-                    <div class="dropdown-menu dropdown-menu-end">
-                        <div class="px-3 py-2">
-                            <div class="fw-semibold"><?= htmlspecialchars($currentUser['name'] ?? '') ?></div>
-                            <small class="text-muted"><?= htmlspecialchars($currentUser['email'] ?? '') ?></small>
-                            <div class="mt-1">
-                                <span class="badge bg-<?= ROLES[$currentRole]['level'] >= 100 ? 'danger' : (ROLES[$currentRole]['level'] >= 50 ? 'warning' : 'secondary') ?> badge-role">
-                                    <?= ROLES[$currentRole]['name'] ?? 'Usuario' ?>
-                                </span>
-                            </div>
-                        </div>
-                        <div class="dropdown-divider"></div>
-                        <a href="<?= BASE_URL ?>/profile.php" class="dropdown-item">
-                            <i class="bi bi-person me-2"></i>Mi Perfil
-                        </a>
-                        <div class="dropdown-divider"></div>
-                        <a href="<?= BASE_URL ?>/logout.php" class="dropdown-item text-danger">
-                            <i class="bi bi-box-arrow-right me-2"></i>Cerrar Sesión
-                        </a>
-                    </div>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li>
+                            <a class="dropdown-item" href="<?= BASE_URL ?>/profile.php">
+                                <i class="bi bi-person me-2"></i>Mi Perfil
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item text-danger" href="<?= BASE_URL ?>/logout.php">
+                                <i class="bi bi-box-arrow-right me-2"></i>Cerrar Sesión
+                            </a>
+                        </li>
+                    </ul>
                 </div>
             </div>
-        </header>
+        </nav>
         
-        <!-- Page Content -->
-        <main class="page-content">
-            <!-- Flash Messages -->
-            <?php foreach ($flashMessages as $msg): ?>
-                <div class="alert alert-<?= $msg['type'] === 'error' ? 'danger' : $msg['type'] ?> alert-dismissible fade show" role="alert">
-                    <i class="bi bi-<?= $msg['type'] === 'success' ? 'check-circle' : ($msg['type'] === 'error' ? 'exclamation-circle' : 'info-circle') ?> me-2"></i>
-                    <?= htmlspecialchars($msg['message']) ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
+        <!-- Flash Messages -->
+        <?php $flashMessages = getFlashMessages(); ?>
+        <?php if (!empty($flashMessages)): ?>
+        <div class="container-fluid mt-3">
+            <?php foreach ($flashMessages as $flash): ?>
+            <div class="alert alert-<?= $flash['type'] === 'error' ? 'danger' : $flash['type'] ?> alert-dismissible fade show" role="alert">
+                <?php 
+                $icons = ['success' => 'check-circle', 'error' => 'exclamation-triangle', 'warning' => 'exclamation-circle', 'info' => 'info-circle'];
+                $icon = $icons[$flash['type']] ?? 'info-circle';
+                ?>
+                <i class="bi bi-<?= $icon ?> me-2"></i>
+                <?= htmlspecialchars($flash['message']) ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
             <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+        
+        <!-- Main Content -->
+        <main class="flex-grow-1">
+
+<?php
+/**
+ * Función auxiliar para ajustar brillo de color
+ */
+function adjustBrightness($hex, $steps) {
+    $hex = ltrim($hex, '#');
+    
+    $r = hexdec(substr($hex, 0, 2));
+    $g = hexdec(substr($hex, 2, 2));
+    $b = hexdec(substr($hex, 4, 2));
+    
+    $r = max(0, min(255, $r + $steps));
+    $g = max(0, min(255, $g + $steps));
+    $b = max(0, min(255, $b + $steps));
+    
+    return sprintf("#%02x%02x%02x", $r, $g, $b);
+}
+?>

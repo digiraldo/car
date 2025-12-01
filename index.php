@@ -1,28 +1,16 @@
 <?php
 /**
- * CarTracker - Punto de entrada principal
+ * index.php - Punto de entrada de la aplicación
  * 
- * @package CarTracker
- * @version 1.0.0
+ * Redirige al dashboard si está autenticado,
+ * o al login si no lo está.
  */
-
-// Cargar configuración
 require_once __DIR__ . '/config.php';
 
-// Iniciar sesión
-if (session_status() === PHP_SESSION_NONE) {
-    session_name(SESSION_NAME);
-    session_set_cookie_params(SESSION_COOKIE_PARAMS);
-    session_start();
-}
+$authManager = new AuthManager();
 
-// Redirigir según estado de autenticación
-if (isAuthenticated()) {
-    header('Location: ' . BASE_URL . '/dashboard.php');
-    exit;
+if ($authManager->isAuthenticated()) {
+    redirect(BASE_URL . '/dashboard.php');
 } else {
-    header('Location: ' . BASE_URL . '/login.php');
-    exit;
+    redirect(BASE_URL . '/login.php');
 }
-
-// Fallback: mostrar página de bienvenida simple (no debería llegar aquí)

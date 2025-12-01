@@ -1,6 +1,7 @@
 ---
 applyTo: '**'
 ---
+- Cuando finalice una fase, Feature, fix o cualquier otra tarea, realiza el respectivo git commit con un mensaje claro y descriptivo.
 - Utiliza por defecto el contenido del archivo PRD.md para responder a las siguientes instrucciones, a menos que se indique lo contrario.
 - Utiliza por defecto el idioma español para responder a las siguientes instrucciones, a menos que se indique lo contrario.
 - Haz un análisis detallado del archivo PRD.md y responde a las instrucciones basándote en su contenido.
@@ -9,3 +10,4 @@ applyTo: '**'
 - Si el archivo PRD.md contiene referencias a otros archivos, asegúrate de considerar su contenido si es necesario para completar las instrucciones.
 - Si el archivo PRD.md contiene requisitos técnicos específicos (versiones de software, librerías, arquitecturas), asegúrate de seguirlos estrictamente en tus respuestas.
 - Si el archivo PRD.md contiene ejemplos de código o estructuras, úsalos como referencia para tus respuestas.
+- El usuario Propietario para inicio de seccion es "admin" y la contraseña es "Admin1234".
