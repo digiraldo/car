@@ -1660,6 +1660,230 @@ document.getElementById('sidebarOverlay')?.addEventListener('click', function() 
 
 ---
 
+## Fase 4.6: Tema Claro/Oscuro (Light/Dark Mode) - Bootstrap 5.3
+
+### 4.6.1 Descripción
+
+El sistema implementa el modo claro/oscuro nativo de Bootstrap 5.3 usando el atributo `data-bs-theme`. Esta funcionalidad permite a los usuarios alternar entre un tema claro y uno oscuro según sus preferencias.
+
+### 4.6.2 Características
+
+| Característica | Descripción |
+|----------------|-------------|
+| **Toggle visual** | Botón con iconos de sol/luna en el navbar |
+| **Persistencia** | La preferencia se guarda en cookie (365 días) |
+| **Detección automática** | Si no hay preferencia, detecta el tema del sistema operativo |
+| **Transiciones suaves** | Animación CSS de 0.3s al cambiar de tema |
+| **Componentes adaptados** | Navbar, cards, tablas, footer se adaptan automáticamente |
+
+### 4.6.3 Implementación en HTML
+
+El atributo `data-bs-theme` se agrega al tag `<html>`:
+
+```html
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
+```
+
+### 4.6.4 Botón Toggle en Navbar
+
+```html
+<!-- Botón toggle tema claro/oscuro -->
+<button class="btn btn-link theme-toggle-btn me-2" onclick="toggleTheme()" title="Cambiar tema">
+    <i class="bi bi-sun-fill" id="themeIconLight"></i>
+    <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
+</button>
+```
+
+### 4.6.5 CSS para Modo Oscuro
+
+```css
+/* Botón de tema */
+.theme-toggle-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+}
+
+.theme-toggle-btn:hover {
+    background: var(--bs-tertiary-bg);
+}
+
+.theme-toggle-btn .bi-sun-fill {
+    color: #ffc107;
+}
+
+.theme-toggle-btn .bi-moon-fill {
+    color: #6c757d;
+}
+
+/* Transición suave al cambiar de tema */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+    transition: background-color 0.3s ease, color 0.3s ease, 
+                border-color 0.3s ease, box-shadow 0.3s ease !important;
+}
+
+/* Top navbar en modo oscuro */
+[data-bs-theme="dark"] .top-navbar {
+    background: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .top-navbar .btn-link {
+    color: var(--bs-body-color) !important;
+}
+
+/* Cards en modo oscuro */
+[data-bs-theme="dark"] .card {
+    border-color: var(--bs-border-color);
+}
+
+/* DataTables en modo oscuro */
+[data-bs-theme="dark"] table.dataTable tbody tr {
+    background-color: var(--bs-body-bg);
+}
+
+[data-bs-theme="dark"] table.dataTable tbody tr:hover {
+    background-color: var(--bs-tertiary-bg);
+}
+```
+
+### 4.6.6 JavaScript para Toggle de Tema
+
+```javascript
+/**
+ * Obtener el tema actual
+ */
+function getCurrentTheme() {
+    return document.documentElement.getAttribute('data-bs-theme') || 'light';
+}
+
+/**
+ * Establecer el tema y guardarlo en cookie
+ */
+function setTheme(theme) {
+    // Agregar clase de transición para animación suave
+    document.documentElement.classList.add('theme-transition');
+    
+    // Cambiar el tema
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    
+    // Guardar en cookie (expira en 365 días)
+    const d = new Date();
+    d.setTime(d.getTime() + (365 * 24 * 60 * 60 * 1000));
+    document.cookie = `theme=${theme};expires=${d.toUTCString()};path=/`;
+    
+    // Actualizar iconos
+    updateThemeIcons(theme);
+    
+    // Remover clase de transición después de la animación
+    setTimeout(() => {
+        document.documentElement.classList.remove('theme-transition');
+    }, 300);
+}
+
+/**
+ * Alternar entre tema claro y oscuro
+ */
+function toggleTheme() {
+    const currentTheme = getCurrentTheme();
+    const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+}
+
+/**
+ * Actualizar iconos del botón de tema
+ */
+function updateThemeIcons(theme) {
+    const lightIcon = document.getElementById('themeIconLight');
+    const darkIcon = document.getElementById('themeIconDark');
+    
+    if (lightIcon && darkIcon) {
+        if (theme === 'dark') {
+            lightIcon.classList.add('d-none');
+            darkIcon.classList.remove('d-none');
+        } else {
+            lightIcon.classList.remove('d-none');
+            darkIcon.classList.add('d-none');
+        }
+    }
+}
+
+/**
+ * Detectar preferencia del sistema operativo
+ */
+function getSystemThemePreference() {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+    }
+    return 'light';
+}
+
+/**
+ * Inicializar tema al cargar la página
+ */
+function initializeTheme() {
+    const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+    
+    if (themeCookie) {
+        const theme = themeCookie.split('=')[1];
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        updateThemeIcons(theme);
+    } else {
+        // Si no hay cookie, usar preferencia del sistema
+        const systemTheme = getSystemThemePreference();
+        setTheme(systemTheme);
+    }
+}
+
+// Escuchar cambios en la preferencia del sistema
+if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+        const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+        if (!themeCookie) {
+            setTheme(e.matches ? 'dark' : 'light');
+        }
+    });
+}
+```
+
+### 4.6.7 Variables CSS de Bootstrap 5.3
+
+Bootstrap 5.3 proporciona variables CSS que se adaptan automáticamente al tema:
+
+| Variable | Tema Claro | Tema Oscuro |
+|----------|------------|-------------|
+| `--bs-body-bg` | #ffffff | #212529 |
+| `--bs-body-color` | #212529 | #dee2e6 |
+| `--bs-border-color` | #dee2e6 | #495057 |
+| `--bs-tertiary-bg` | #f8f9fa | #2b3035 |
+| `--bs-secondary-bg` | #e9ecef | #343a40 |
+
+### 4.6.8 Comportamiento del Sistema
+
+| Escenario | Comportamiento |
+|-----------|----------------|
+| **Primera visita** | Detecta preferencia del sistema operativo |
+| **Usuario cambia tema** | Guarda en cookie por 365 días |
+| **Visitas posteriores** | Usa tema guardado en cookie |
+| **Sistema cambia a oscuro** | Solo cambia si no hay cookie guardada |
+
+### 4.6.9 Notas de Implementación
+
+1. **El sidebar mantiene su color personalizado** (color del área) independientemente del tema
+2. **Los gráficos de Chart.js** pueden requerir configuración adicional para adaptarse al tema oscuro
+3. **Las imágenes y logos** no se ven afectados por el cambio de tema
+4. **La transición es suave** (0.3s) para evitar cambios bruscos
+
+---
+
 ## Fase 5: Footer Personalizado
 
 ### 5.1 Implementación en footer.php

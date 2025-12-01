@@ -32,7 +32,7 @@ $roleNames = [
 $roleName = $roleNames[$userRole] ?? 'Usuario';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -379,6 +379,78 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
                 display: none;
             }
         }
+        
+        /* =====================================================
+           TEMA OSCURO / DARK MODE - Bootstrap 5.3
+           ===================================================== */
+        
+        /* Top navbar en modo oscuro */
+        [data-bs-theme="dark"] .top-navbar {
+            background: var(--bs-body-bg);
+            border-bottom: 1px solid var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .top-navbar .btn-link {
+            color: var(--bs-body-color) !important;
+        }
+        
+        [data-bs-theme="dark"] .top-navbar .text-dark {
+            color: var(--bs-body-color) !important;
+        }
+        
+        /* Botón de tema */
+        .theme-toggle-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+        
+        .theme-toggle-btn:hover {
+            background: var(--bs-tertiary-bg);
+        }
+        
+        .theme-toggle-btn .bi-sun-fill {
+            color: #ffc107;
+        }
+        
+        .theme-toggle-btn .bi-moon-fill {
+            color: #6c757d;
+        }
+        
+        /* Transición suave al cambiar de tema */
+        html.theme-transition,
+        html.theme-transition *,
+        html.theme-transition *::before,
+        html.theme-transition *::after {
+            transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease !important;
+        }
+        
+        /* Cards en modo oscuro */
+        [data-bs-theme="dark"] .card {
+            border-color: var(--bs-border-color);
+        }
+        
+        /* Footer en modo oscuro */
+        [data-bs-theme="dark"] footer {
+            border-top: 1px solid var(--bs-border-color);
+        }
+        
+        /* DataTables en modo oscuro */
+        [data-bs-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button {
+            color: var(--bs-body-color) !important;
+        }
+        
+        [data-bs-theme="dark"] table.dataTable tbody tr {
+            background-color: var(--bs-body-bg);
+        }
+        
+        [data-bs-theme="dark"] table.dataTable tbody tr:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
     </style>
 </head>
 <body>
@@ -500,6 +572,12 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             </div>
             
             <div class="d-flex align-items-center">
+                <!-- Botón toggle tema claro/oscuro -->
+                <button class="btn btn-link theme-toggle-btn me-2" onclick="toggleTheme()" title="Cambiar tema">
+                    <i class="bi bi-sun-fill" id="themeIconLight"></i>
+                    <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
+                </button>
+                
                 <!-- Selector de área rápido -->
                 <?php if ($isOwner || count($userAreas) > 1): ?>
                 <a href="<?= BASE_URL ?>/select-area.php" class="btn btn-outline-secondary btn-sm me-3 d-none d-md-inline-flex">
