@@ -272,8 +272,9 @@ class Middleware
                 exit;
             }
             
-            // Si no tiene áreas, mostrar error
-            setFlashMessage('error', 'No tienes acceso a ningún área');
+            // Si no tiene áreas, cerrar sesión y mostrar error
+            setFlashMessage('error', 'No tienes acceso a ningún área. Contacta al administrador.');
+            session_destroy();
             header('Location: ' . BASE_URL . '/login.php');
             exit;
         }

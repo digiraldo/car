@@ -31,7 +31,9 @@ if ($currentStep === 1 && isset($_GET['change'])) {
 // Si no tiene áreas asignadas y no es owner
 if (empty($userAreas) && !$isOwner) {
     setFlashMessage('warning', 'No tienes áreas asignadas. Contacta al administrador.');
-    redirect(BASE_URL . '/dashboard.php');
+    // Cerrar sesión para evitar bucle de redirección
+    session_destroy();
+    redirect(BASE_URL . '/login.php');
 }
 
 // Si es Owner y quiere ver todo

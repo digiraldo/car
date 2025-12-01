@@ -7,10 +7,10 @@
  */
 require_once __DIR__ . '/config.php';
 
-// Si ya está autenticado, redirigir al dashboard
+// Si ya está autenticado, redirigir a select-area
 $authManager = new AuthManager();
 if ($authManager->isAuthenticated()) {
-    redirect(BASE_URL . '/dashboard.php');
+    redirect(BASE_URL . '/select-area.php');
 }
 
 // Verificar si hay usuarios registrados
