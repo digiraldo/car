@@ -642,30 +642,41 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 </li>
                 <?php endif; ?>
                 
-                <?php if ($isOwner): ?>
+                <?php 
+                // Verificar si el usuario puede gestionar usuarios (Owner o Primary Admin)
+                $canManageUsers = $isOwner || Middleware::canCreateUsers();
+                ?>
+                
+                <?php if ($isOwner || $canManageUsers): ?>
                 <div class="sidebar-divider"></div>
                 <div class="sidebar-section-title">Administración</div>
                 
+                <?php if ($isOwner): ?>
                 <li>
                     <a href="<?= BASE_URL ?>/areas.php" class="<?= basename($_SERVER['PHP_SELF']) === 'areas.php' ? 'active' : '' ?>" data-tooltip="Áreas">
                         <i class="bi bi-building"></i>
                         <span>Áreas</span>
                     </a>
                 </li>
+                <?php endif; ?>
                 
+                <?php if ($canManageUsers): ?>
                 <li>
                     <a href="<?= BASE_URL ?>/users.php" class="<?= basename($_SERVER['PHP_SELF']) === 'users.php' ? 'active' : '' ?>" data-tooltip="Usuarios">
                         <i class="bi bi-people"></i>
                         <span>Usuarios</span>
                     </a>
                 </li>
+                <?php endif; ?>
                 
+                <?php if ($isOwner): ?>
                 <li>
                     <a href="<?= BASE_URL ?>/settings.php" class="<?= basename($_SERVER['PHP_SELF']) === 'settings.php' ? 'active' : '' ?>" data-tooltip="Configuración">
                         <i class="bi bi-gear"></i>
                         <span>Configuración</span>
                     </a>
                 </li>
+                <?php endif; ?>
                 <?php endif; ?>
             </ul>
         </div>
