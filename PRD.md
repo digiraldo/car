@@ -4787,8 +4787,438 @@ Registrar mantenimientos programados y correctivos, con seguimiento de estados, 
 | `complete` | POST JSON | Marca finalización, registra kilometraje y costos |
 | `cancel` | POST JSON | Cancela mantenimiento (según permisos) |
 | `stats` | GET | Devuelve conteos por estado y costo acumulado |
+| `upload_attachment` | POST FormData | Subir archivo adjunto (factura, foto, documento) |
+| `remove_attachment` | POST JSON | Eliminar archivo adjunto del mantenimiento |
 
-### 11.5 Integraciones
+### 11.5 Sistema de Archivos Adjuntos
+
+#### 11.5.1 Especificaciones de Subida
+
+- **Ubicación física:** `uploads/maintenances/`
+- **Nomenclatura de archivos:** `{maintenance_id}_{timestamp}_{original_name}.{ext}`
+  - Ejemplo: `mnt_1a2b3c_1701432000_factura.pdf`
+- **Tipos permitidos:**
+  - Imágenes: `jpg`, `jpeg`, `png`, `gif`, `webp`
+  - Documentos: `pdf`, `doc`, `docx`, `xls`, `xlsx`
+- **Tamaño máximo:** 5 MB por archivo
+- **Cantidad máxima:** 10 archivos por mantenimiento
+
+#### 11.5.2 Estructura en maintenances.json
+
+```json
+{
+    "id": "mnt_1a2b3c",
+    "attachments": [
+        {
+            "path": "uploads/maintenances/mnt_1a2b3c_1701432000_factura.pdf",
+            "original_name": "factura.pdf",
+            "type": "application/pdf",
+            "size": 245678,
+            "uploaded_by": "user_b2ec41",
+            "uploaded_at": "2025-12-01T10:00:00-05:00"
+        },
+        {
+            "path": "uploads/maintenances/mnt_1a2b3c_1701432060_foto_motor.jpg",
+            "original_name": "foto_motor.jpg",
+            "type": "image/jpeg",
+            "size": 1245678,
+            "uploaded_by": "user_b2ec41",
+            "uploaded_at": "2025-12-01T10:01:00-05:00"
+        }
+    ]
+}
+```
+
+#### 11.5.3 Permisos RBAC para Archivos Adjuntos
+
+| Rol | Subir | Ver | Eliminar |
+|-----|-------|-----|----------|
+| Owner | ✅ Cualquier área | ✅ Cualquier área | ✅ Cualquier área |
+| Primary Admin | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas |
+| Admin | ✅ Sus áreas | ✅ Sus áreas | ✅ Solo propios |
+| Editor | ✅ Solo propios* | ✅ Sus áreas | ❌ No permitido |
+
+> *Editor puede subir adjuntos solo si `allow_editor_maintenance` está habilitado en `settings.json`
+
+#### 11.5.4 Validaciones de Seguridad
+
+```php
+// En api/maintenances.php - action: upload_attachment
+class AttachmentValidator {
+    const ALLOWED_TYPES = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ];
+    
+    const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'];
+    const MAX_SIZE = 5 * 1024 * 1024; // 5 MB
+    const MAX_FILES = 10;
+    
+    public static function validate(array $file): array {
+        // 1. Verificar errores de subida
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            return ['success' => false, 'message' => 'Error en la subida del archivo'];
+        }
+        
+        // 2. Verificar tamaño
+        if ($file['size'] > self::MAX_SIZE) {
+            return ['success' => false, 'message' => 'El archivo excede el tamaño máximo (5 MB)'];
+        }
+        
+        // 3. Verificar extensión
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, self::ALLOWED_EXTENSIONS)) {
+            return ['success' => false, 'message' => 'Tipo de archivo no permitido'];
+        }
+        
+        // 4. Verificar MIME type real (no confiar en $_FILES['type'])
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($file['tmp_name']);
+        if (!in_array($mimeType, self::ALLOWED_TYPES)) {
+            return ['success' => false, 'message' => 'El contenido del archivo no coincide con su extensión'];
+        }
+        
+        return ['success' => true, 'mime_type' => $mimeType, 'extension' => $ext];
+    }
+}
+```
+
+#### 11.5.5 Endpoint de Subida
+
+```php
+// api/maintenances.php - case 'upload_attachment'
+case 'upload_attachment':
+    // Verificar CSRF
+    Middleware::requireCsrf($_POST);
+    
+    $maintenanceId = $_POST['maintenance_id'] ?? '';
+    $maintenance = $maintenanceManager->getById($maintenanceId);
+    
+    if (!$maintenance) {
+        jsonResponse(['success' => false, 'message' => 'Mantenimiento no encontrado'], 404);
+    }
+    
+    // Verificar permisos según área del mantenimiento
+    $areaId = $maintenance['area_id'];
+    if (!Middleware::canEditMaintenance($areaId, $maintenance['created_by'])) {
+        jsonResponse(['success' => false, 'message' => 'Sin permisos para agregar adjuntos'], 403);
+    }
+    
+    // Verificar límite de archivos
+    $currentAttachments = $maintenance['attachments'] ?? [];
+    if (count($currentAttachments) >= AttachmentValidator::MAX_FILES) {
+        jsonResponse(['success' => false, 'message' => 'Límite de archivos alcanzado (máx. 10)'], 400);
+    }
+    
+    // Validar archivo
+    if (!isset($_FILES['attachment'])) {
+        jsonResponse(['success' => false, 'message' => 'No se recibió archivo'], 400);
+    }
+    
+    $validation = AttachmentValidator::validate($_FILES['attachment']);
+    if (!$validation['success']) {
+        jsonResponse($validation, 400);
+    }
+    
+    // Generar nombre único
+    $originalName = pathinfo($_FILES['attachment']['name'], PATHINFO_FILENAME);
+    $originalName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $originalName); // Sanitizar
+    $timestamp = time();
+    $newFilename = "{$maintenanceId}_{$timestamp}_{$originalName}.{$validation['extension']}";
+    $uploadPath = ROOT_PATH . '/uploads/maintenances/' . $newFilename;
+    
+    // Crear directorio si no existe
+    if (!is_dir(dirname($uploadPath))) {
+        mkdir(dirname($uploadPath), 0755, true);
+    }
+    
+    // Mover archivo
+    if (!move_uploaded_file($_FILES['attachment']['tmp_name'], $uploadPath)) {
+        jsonResponse(['success' => false, 'message' => 'Error al guardar el archivo'], 500);
+    }
+    
+    // Agregar referencia al mantenimiento
+    $result = $maintenanceManager->addAttachment($maintenanceId, [
+        'path' => 'uploads/maintenances/' . $newFilename,
+        'original_name' => $_FILES['attachment']['name'],
+        'type' => $validation['mime_type'],
+        'size' => $_FILES['attachment']['size'],
+        'uploaded_by' => $_SESSION['user_id'],
+        'uploaded_at' => date('c')
+    ]);
+    
+    jsonResponse($result);
+    break;
+```
+
+#### 11.5.6 Endpoint de Eliminación
+
+```php
+// api/maintenances.php - case 'remove_attachment'
+case 'remove_attachment':
+    Middleware::requireCsrf($input);
+    
+    $maintenanceId = $input['maintenance_id'] ?? '';
+    $attachmentPath = $input['attachment_path'] ?? '';
+    
+    $maintenance = $maintenanceManager->getById($maintenanceId);
+    if (!$maintenance) {
+        jsonResponse(['success' => false, 'message' => 'Mantenimiento no encontrado'], 404);
+    }
+    
+    // Solo Owner/Primary Admin/Admin pueden eliminar (según RBAC)
+    $areaId = $maintenance['area_id'];
+    if (!Middleware::canDeleteAttachment($areaId)) {
+        jsonResponse(['success' => false, 'message' => 'Sin permisos para eliminar adjuntos'], 403);
+    }
+    
+    // Buscar el adjunto
+    $attachments = $maintenance['attachments'] ?? [];
+    $found = false;
+    
+    foreach ($attachments as $att) {
+        if ($att['path'] === $attachmentPath) {
+            $found = true;
+            break;
+        }
+    }
+    
+    if (!$found) {
+        jsonResponse(['success' => false, 'message' => 'Adjunto no encontrado'], 404);
+    }
+    
+    // Eliminar archivo físico
+    $fullPath = ROOT_PATH . '/' . $attachmentPath;
+    if (file_exists($fullPath)) {
+        unlink($fullPath);
+    }
+    
+    // Eliminar referencia del JSON
+    $result = $maintenanceManager->removeAttachment($maintenanceId, $attachmentPath);
+    jsonResponse($result);
+    break;
+```
+
+#### 11.5.7 Métodos en MaintenanceManager
+
+```php
+// includes/MaintenanceManager.php
+
+/**
+ * Agregar archivo adjunto al mantenimiento
+ */
+public function addAttachment(string $id, array $attachmentData): array
+{
+    $maintenance = $this->getById($id);
+    if (!$maintenance) {
+        return ['success' => false, 'message' => 'Mantenimiento no encontrado'];
+    }
+    
+    $attachments = $maintenance['attachments'] ?? [];
+    $attachments[] = $attachmentData;
+    
+    return $this->update($id, ['attachments' => $attachments]);
+}
+
+/**
+ * Eliminar archivo adjunto del mantenimiento
+ */
+public function removeAttachment(string $id, string $attachmentPath): array
+{
+    $maintenance = $this->getById($id);
+    if (!$maintenance) {
+        return ['success' => false, 'message' => 'Mantenimiento no encontrado'];
+    }
+    
+    $attachments = $maintenance['attachments'] ?? [];
+    $attachments = array_filter($attachments, fn($att) => $att['path'] !== $attachmentPath);
+    $attachments = array_values($attachments); // Re-indexar
+    
+    return $this->update($id, ['attachments' => $attachments]);
+}
+```
+
+#### 11.5.8 Métodos Middleware para Permisos de Adjuntos
+
+```php
+// includes/Middleware.php
+
+/**
+ * Verificar si puede editar mantenimiento (subir adjuntos)
+ */
+public static function canEditMaintenance(string $areaId, string $createdBy): bool
+{
+    $userRole = self::getUserRole();
+    $userId = self::getUserId();
+    
+    if (!$userRole || !$userId) return false;
+    
+    // Owner puede todo
+    if ($userRole === 'owner') return true;
+    
+    // Verificar acceso al área
+    if (!self::requireAreaAccess($areaId)) return false;
+    
+    // Admin puede editar cualquier mantenimiento de su área
+    if (self::isAreaAdmin($areaId)) return true;
+    
+    // Editor solo puede editar sus propios mantenimientos (si está habilitado)
+    // Verificar flag allow_editor_maintenance en settings.json
+    return $userId === $createdBy;
+}
+
+/**
+ * Verificar si puede eliminar adjuntos de mantenimiento
+ * Solo Owner, Primary Admin y Admin pueden eliminar
+ */
+public static function canDeleteAttachment(string $areaId): bool
+{
+    $userRole = self::getUserRole();
+    
+    if (!$userRole) return false;
+    if ($userRole === 'owner') return true;
+    
+    return self::isAreaAdmin($areaId);
+}
+```
+
+#### 11.5.9 UI: Sección de Adjuntos en Modal
+
+```html
+<!-- En maintenances.php - dentro del modal de edición -->
+<div class="mb-3">
+    <label class="form-label">Archivos Adjuntos</label>
+    
+    <!-- Lista de adjuntos existentes -->
+    <div id="attachmentsList" class="mb-2">
+        <!-- Se renderiza dinámicamente -->
+    </div>
+    
+    <!-- Subir nuevo adjunto -->
+    <div class="input-group">
+        <input type="file" class="form-control" id="attachmentInput" 
+               accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx">
+        <button type="button" class="btn btn-outline-primary" onclick="uploadAttachment()">
+            <i class="bi bi-upload"></i> Subir
+        </button>
+    </div>
+    <small class="text-muted">
+        Formatos: JPG, PNG, PDF, DOC, XLS. Máx. 5 MB por archivo. Límite: 10 archivos.
+    </small>
+</div>
+```
+
+```javascript
+// JavaScript para gestión de adjuntos
+function renderAttachments(attachments) {
+    const container = document.getElementById('attachmentsList');
+    if (!attachments || attachments.length === 0) {
+        container.innerHTML = '<p class="text-muted small">Sin archivos adjuntos</p>';
+        return;
+    }
+    
+    container.innerHTML = attachments.map(att => `
+        <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-1">
+            <div class="d-flex align-items-center">
+                <i class="bi ${getFileIcon(att.type)} me-2 text-primary"></i>
+                <a href="${baseUrl}/${att.path}" target="_blank" class="text-decoration-none">
+                    ${att.original_name}
+                </a>
+                <small class="text-muted ms-2">(${formatFileSize(att.size)})</small>
+            </div>
+            ${canDeleteAttachment ? `
+                <button type="button" class="btn btn-sm btn-outline-danger" 
+                        onclick="removeAttachment('${att.path}')">
+                    <i class="bi bi-trash"></i>
+                </button>
+            ` : ''}
+        </div>
+    `).join('');
+}
+
+function getFileIcon(mimeType) {
+    if (mimeType.startsWith('image/')) return 'bi-file-image';
+    if (mimeType === 'application/pdf') return 'bi-file-pdf';
+    if (mimeType.includes('word')) return 'bi-file-word';
+    if (mimeType.includes('excel') || mimeType.includes('spreadsheet')) return 'bi-file-excel';
+    return 'bi-file-earmark';
+}
+
+async function uploadAttachment() {
+    const input = document.getElementById('attachmentInput');
+    if (!input.files.length) {
+        showToast('Selecciona un archivo', 'warning');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('action', 'upload_attachment');
+    formData.append('maintenance_id', currentMaintenanceId);
+    formData.append('attachment', input.files[0]);
+    formData.append('csrf_token', csrfToken);
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        if (data.success) {
+            showToast('Archivo subido correctamente', 'success');
+            input.value = '';
+            loadMaintenanceDetails(currentMaintenanceId); // Recargar
+        } else {
+            showToast(data.message, 'danger');
+        }
+    } catch (error) {
+        showToast('Error al subir archivo', 'danger');
+    }
+}
+
+async function removeAttachment(path) {
+    if (!confirm('¿Eliminar este archivo?')) return;
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'remove_attachment',
+                maintenance_id: currentMaintenanceId,
+                attachment_path: path,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        if (data.success) {
+            showToast('Archivo eliminado', 'success');
+            loadMaintenanceDetails(currentMaintenanceId);
+        } else {
+            showToast(data.message, 'danger');
+        }
+    } catch (error) {
+        showToast('Error al eliminar archivo', 'danger');
+    }
+}
+```
+
+#### 11.5.10 Archivos a Crear/Modificar
+
+| Archivo | Cambio |
+|---------|--------|
+| `uploads/maintenances/.htaccess` | Crear con `Options -Indexes` para evitar listado de directorios |
+| `includes/MaintenanceManager.php` | Agregar métodos `addAttachment()` y `removeAttachment()` |
+| `includes/Middleware.php` | Agregar métodos `canEditMaintenance()` y `canDeleteAttachment()` |
+| `api/maintenances.php` | Agregar cases `upload_attachment` y `remove_attachment` |
+| `maintenances.php` | Agregar sección de adjuntos en modal y funciones JavaScript |
+
+### 11.6 Integraciones
 
 - **Dashboard:** gráfico de mantenimientos por estado y tarjeta de “Tareas pendientes”.
 - **VehicleManager:** bloqueo opcional de rentas cuando un vehículo está en `maintenance` (validar en `api/rentals.php`).
