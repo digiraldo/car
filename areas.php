@@ -451,6 +451,57 @@ require_once ROOT_PATH . '/views/layout/header.php';
 select[multiple] {
     min-height: 120px;
 }
+
+/* =====================================================
+   TEMA OSCURO / DARK MODE - Areas.php
+   ===================================================== */
+
+[data-bs-theme="dark"] .area-card {
+    border: 1px solid var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .area-card .card-body {
+    background-color: var(--bs-body-bg);
+}
+
+[data-bs-theme="dark"] .area-preview-card .card-body {
+    background-color: var(--bs-tertiary-bg);
+}
+
+[data-bs-theme="dark"] .color-swatch.active {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px var(--bs-body-bg), 0 0 0 4px #ffffff;
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+    color: var(--bs-body-color);
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary:hover {
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+[data-bs-theme="dark"] select[multiple] {
+    background-color: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+
+[data-bs-theme="dark"] select[multiple] option {
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+[data-bs-theme="dark"] .form-control-color {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .text-truncate-2 {
+    color: var(--bs-secondary-color);
+}
 </style>
 
 <script>

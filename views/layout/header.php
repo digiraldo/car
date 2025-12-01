@@ -451,6 +451,35 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
         [data-bs-theme="dark"] table.dataTable tbody tr:hover {
             background-color: var(--bs-tertiary-bg);
         }
+        
+        /* User dropdown en modo oscuro */
+        [data-bs-theme="dark"] .user-dropdown .dropdown-toggle {
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] .user-dropdown .text-muted {
+            color: var(--bs-secondary-color) !important;
+        }
+        
+        /* Avatar inicial en modo oscuro */
+        [data-bs-theme="dark"] .avatar-initial {
+            border: 2px solid var(--bs-border-color);
+        }
+        
+        /* Icono del tema en modo oscuro */
+        [data-bs-theme="dark"] .theme-toggle-btn .bi-moon-fill {
+            color: #a0cfff;
+        }
+        
+        /* Main wrapper en modo oscuro */
+        [data-bs-theme="dark"] .main-wrapper {
+            background-color: var(--bs-body-bg);
+        }
+        
+        /* Chevron del dropdown */
+        [data-bs-theme="dark"] .bi-chevron-down {
+            color: var(--bs-secondary-color) !important;
+        }
     </style>
 </head>
 <body>

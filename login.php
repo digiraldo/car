@@ -160,7 +160,7 @@ $flashMessages = getFlashMessages();
 $pageTitle = 'Iniciar Sesión';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -302,9 +302,116 @@ $pageTitle = 'Iniciar Sesión';
         .profile-image-upload .btn {
             margin: 0 2px;
         }
+        
+        /* =====================================================
+           TEMA OSCURO / DARK MODE - Login
+           ===================================================== */
+        
+        [data-bs-theme="dark"] body {
+            background: linear-gradient(135deg, #1a1d3a, #2d1f47);
+        }
+        
+        [data-bs-theme="dark"] .login-card {
+            background: var(--bs-body-bg);
+            border: 1px solid var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .login-body {
+            background: var(--bs-body-bg);
+        }
+        
+        [data-bs-theme="dark"] .form-label {
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] .input-group-text {
+            background-color: var(--bs-tertiary-bg);
+            border-color: var(--bs-border-color);
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] .form-control {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] .form-control::placeholder {
+            color: var(--bs-secondary-color);
+        }
+        
+        [data-bs-theme="dark"] .password-toggle:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
+        
+        [data-bs-theme="dark"] .profile-preview {
+            border-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .profile-preview:hover {
+            border-color: #8da9ff;
+        }
+        
+        [data-bs-theme="dark"] .modal-content {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .modal-header {
+            border-bottom-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .modal-footer {
+            border-top-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .alert-info {
+            background-color: rgba(23, 162, 184, 0.2);
+            color: #6edff6;
+            border-color: rgba(23, 162, 184, 0.3);
+        }
+        
+        /* Botón toggle tema */
+        .theme-toggle-login {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+        
+        .theme-toggle-login:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+        
+        [data-bs-theme="dark"] .theme-toggle-login {
+            background: rgba(0, 0, 0, 0.3);
+        }
+        
+        [data-bs-theme="dark"] .theme-toggle-login:hover {
+            background: rgba(0, 0, 0, 0.5);
+        }
     </style>
 </head>
 <body>
+    <!-- Botón toggle tema -->
+    <button class="theme-toggle-login" onclick="toggleTheme()" title="Cambiar tema">
+        <i class="bi bi-sun-fill" id="themeIconLight"></i>
+        <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
+    </button>
+    
     <div class="login-container">
         <!-- Mensajes Flash -->
         <?php foreach ($flashMessages as $flash): ?>
@@ -579,6 +686,54 @@ $pageTitle = 'Iniciar Sesión';
         preview.innerHTML = '<i class="bi bi-person-fill"></i>';
         removeBtn.classList.add('d-none');
     }
+    
+    // =====================================================
+    // TEMA CLARO/OSCURO - Bootstrap 5.3
+    // =====================================================
+    
+    function getCurrentTheme() {
+        return document.documentElement.getAttribute('data-bs-theme') || 'light';
+    }
+    
+    function setTheme(theme) {
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        const d = new Date();
+        d.setTime(d.getTime() + (365 * 24 * 60 * 60 * 1000));
+        document.cookie = `theme=${theme};expires=${d.toUTCString()};path=/`;
+        updateThemeIcons(theme);
+    }
+    
+    function toggleTheme() {
+        const currentTheme = getCurrentTheme();
+        const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+        setTheme(newTheme);
+    }
+    
+    function updateThemeIcons(theme) {
+        const lightIcon = document.getElementById('themeIconLight');
+        const darkIcon = document.getElementById('themeIconDark');
+        
+        if (lightIcon && darkIcon) {
+            if (theme === 'dark') {
+                lightIcon.classList.add('d-none');
+                darkIcon.classList.remove('d-none');
+            } else {
+                lightIcon.classList.remove('d-none');
+                darkIcon.classList.add('d-none');
+            }
+        }
+    }
+    
+    // Inicializar tema al cargar
+    document.addEventListener('DOMContentLoaded', function() {
+        const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+        if (themeCookie) {
+            const theme = themeCookie.split('=')[1];
+            updateThemeIcons(theme);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            setTheme('dark');
+        }
+    });
     </script>
 </body>
 </html>

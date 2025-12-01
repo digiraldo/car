@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['area_id'])) {
 $pageTitle = 'Seleccionar Área de Trabajo';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -121,9 +121,73 @@ $pageTitle = 'Seleccionar Área de Trabajo';
             border-radius: 2rem;
             display: inline-block;
         }
+        
+        /* =====================================================
+           TEMA OSCURO / DARK MODE - Select Area
+           ===================================================== */
+        
+        [data-bs-theme="dark"] body {
+            background: linear-gradient(135deg, #1a1d3a, #2d1f47);
+        }
+        
+        [data-bs-theme="dark"] .area-body {
+            background: var(--bs-body-bg);
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] .area-card {
+            border: 1px solid var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .text-muted {
+            color: var(--bs-secondary-color) !important;
+        }
+        
+        [data-bs-theme="dark"] .btn-outline-light:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Botón toggle tema */
+        .theme-toggle-area {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+        
+        .theme-toggle-area:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+        
+        [data-bs-theme="dark"] .theme-toggle-area {
+            background: rgba(0, 0, 0, 0.3);
+        }
+        
+        [data-bs-theme="dark"] .theme-toggle-area:hover {
+            background: rgba(0, 0, 0, 0.5);
+        }
     </style>
 </head>
 <body>
+    <!-- Botón toggle tema -->
+    <button class="theme-toggle-area" onclick="toggleTheme()" title="Cambiar tema">
+        <i class="bi bi-sun-fill" id="themeIconLight"></i>
+        <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
+    </button>
+    
     <div class="container">
         <div class="text-center text-white mb-5 welcome-text">
             <h1 class="display-5 fw-bold">
@@ -278,6 +342,54 @@ $pageTitle = 'Seleccionar Área de Trabajo';
             });
         });
     }
+    
+    // =====================================================
+    // TEMA CLARO/OSCURO - Bootstrap 5.3
+    // =====================================================
+    
+    function getCurrentTheme() {
+        return document.documentElement.getAttribute('data-bs-theme') || 'light';
+    }
+    
+    function setTheme(theme) {
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        const d = new Date();
+        d.setTime(d.getTime() + (365 * 24 * 60 * 60 * 1000));
+        document.cookie = `theme=${theme};expires=${d.toUTCString()};path=/`;
+        updateThemeIcons(theme);
+    }
+    
+    function toggleTheme() {
+        const currentTheme = getCurrentTheme();
+        const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+        setTheme(newTheme);
+    }
+    
+    function updateThemeIcons(theme) {
+        const lightIcon = document.getElementById('themeIconLight');
+        const darkIcon = document.getElementById('themeIconDark');
+        
+        if (lightIcon && darkIcon) {
+            if (theme === 'dark') {
+                lightIcon.classList.add('d-none');
+                darkIcon.classList.remove('d-none');
+            } else {
+                lightIcon.classList.remove('d-none');
+                darkIcon.classList.add('d-none');
+            }
+        }
+    }
+    
+    // Inicializar tema al cargar
+    document.addEventListener('DOMContentLoaded', function() {
+        const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+        if (themeCookie) {
+            const theme = themeCookie.split('=')[1];
+            updateThemeIcons(theme);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            setTheme('dark');
+        }
+    });
     </script>
 </body>
 </html>
