@@ -4078,6 +4078,440 @@ case 'available_for_area':
 
 ---
 
+## Fase 9.14: Estados de Vehículos y Gestión de Baja/Transferencia
+
+### 9.14.1 Estados de Vehículos
+
+El sistema maneja los siguientes estados para vehículos:
+
+| Estado | Código | Descripción | Acciones Permitidas |
+|--------|--------|-------------|---------------------|
+| **Disponible** | `available` | Vehículo listo para uso | Crear rentas, programar mantenimientos |
+| **En Uso** | `rented` | Vehículo en una salida activa | Solo ver, registrar retorno |
+| **En Mantenimiento** | `maintenance` | Vehículo en taller/reparación | Solo ver, completar mantenimiento |
+| **No Disponible** | `unavailable` | Vehículo dado de baja o vendido | **Solo lectura de historial** |
+
+### 9.14.2 Estado "No Disponible" (Dado de Baja)
+
+#### Concepto
+
+Un vehículo marcado como **"No Disponible"** representa un activo que ya no forma parte de la flota operativa (vendido, siniestrado, obsoleto, etc.), pero cuyo historial debe conservarse para efectos de auditoría y reportes.
+
+#### Características
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    VEHÍCULO NO DISPONIBLE                                   │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ✅ Lo que SÍ puede hacer:                                                  │
+│  ─────────────────────────                                                  │
+│  • Ver en listado con badge "No Disponible" (color gris/rojo)              │
+│  • Consultar historial completo de rentas                                   │
+│  • Consultar historial completo de mantenimientos                           │
+│  • Incluir en reportes históricos                                           │
+│  • Exportar datos a CSV/PDF                                                 │
+│  • Ver fotos y documentación                                                │
+│                                                                              │
+│  ❌ Lo que NO puede hacer:                                                  │
+│  ─────────────────────────                                                  │
+│  • Crear nuevas rentas/salidas                                              │
+│  • Programar nuevos mantenimientos                                          │
+│  • Asignar a nuevas áreas                                                   │
+│  • Modificar datos del vehículo (excepto restaurar a disponible)           │
+│                                                                              │
+│  📋 Información adicional requerida al dar de baja:                         │
+│  ─────────────────────────────────────────────────────                      │
+│  • Motivo de baja: Venta | Siniestro | Obsolescencia | Otro                │
+│  • Fecha de baja                                                            │
+│  • Notas/Observaciones                                                      │
+│  • Kilometraje final                                                        │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### Implementación en vehicles.json
+
+```json
+{
+    "id": "vehicle_40e397",
+    "plate": "ABC-123",
+    "brand": "Toyota",
+    "model": "Hilux",
+    "year": 2020,
+    "status": "unavailable",
+    "area_id": "682c2695244f3",
+    "mileage": 125000,
+    "unavailable_info": {
+        "reason": "sold",
+        "reason_label": "Vendido",
+        "date": "2025-12-01",
+        "final_mileage": 125000,
+        "notes": "Vendido a tercero por renovación de flota",
+        "marked_by": "user_ba06a3",
+        "marked_at": "2025-12-01T10:30:00-05:00"
+    },
+    "active": true
+}
+```
+
+#### Motivos de Baja Predefinidos
+
+```php
+public static function getUnavailableReasons(): array
+{
+    return [
+        'sold' => 'Vendido',
+        'accident' => 'Siniestro/Accidente',
+        'obsolete' => 'Obsoleto/Fin de vida útil',
+        'donated' => 'Donado',
+        'transferred_external' => 'Transferido a otra organización',
+        'other' => 'Otro motivo'
+    ];
+}
+```
+
+#### Flujo de Dar de Baja
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    FLUJO: DAR DE BAJA VEHÍCULO                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  1. Usuario (Owner/Admin) hace clic en "Dar de Baja" en acciones            │
+│         │                                                                    │
+│         ▼                                                                    │
+│  2. Sistema valida que el vehículo NO tenga:                                │
+│     • Rentas activas (status = 'in_progress')                               │
+│     • Mantenimientos en progreso (status = 'in_progress')                   │
+│         │                                                                    │
+│         ▼ (Si tiene pendientes → Mostrar error)                             │
+│  3. Modal de confirmación con campos:                                       │
+│     ┌──────────────────────────────────────────────────────────────┐        │
+│     │  ⚠️ Dar de Baja: Toyota Hilux (ABC-123)                      │        │
+│     │                                                               │        │
+│     │  Motivo: [▼ Seleccionar motivo ]                             │        │
+│     │          • Vendido                                            │        │
+│     │          • Siniestro/Accidente                                │        │
+│     │          • Obsoleto                                           │        │
+│     │          • Otro                                               │        │
+│     │                                                               │        │
+│     │  Kilometraje final: [125000] km                               │        │
+│     │                                                               │        │
+│     │  Notas: [_________________________________]                   │        │
+│     │                                                               │        │
+│     │  ⚠️ Esta acción marcará el vehículo como no disponible.      │        │
+│     │  El historial se conservará pero no podrá registrar nuevas   │        │
+│     │  operaciones.                                                 │        │
+│     │                                                               │        │
+│     │  [Cancelar]                    [Confirmar Baja]               │        │
+│     └──────────────────────────────────────────────────────────────┘        │
+│         │                                                                    │
+│         ▼                                                                    │
+│  4. Sistema actualiza vehículo:                                             │
+│     • status = 'unavailable'                                                │
+│     • unavailable_info = { reason, date, notes, ... }                       │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### UI: Contador "No Disponibles" en Dashboard y Vehículos
+
+```html
+<!-- Tarjetas de estadísticas en vehicles.php y dashboard.php -->
+<div class="row g-3 mb-4">
+    <div class="col-md col-6">
+        <div class="card stat-card">
+            <div class="card-body text-center">
+                <i class="bi bi-car-front fs-2 text-primary"></i>
+                <h3 class="mb-0" id="totalVehicles">12</h3>
+                <small class="text-muted">Total</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md col-6">
+        <div class="card stat-card">
+            <div class="card-body text-center">
+                <i class="bi bi-check-circle fs-2 text-success"></i>
+                <h3 class="mb-0" id="availableVehicles">8</h3>
+                <small class="text-muted">Disponibles</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md col-6">
+        <div class="card stat-card">
+            <div class="card-body text-center">
+                <i class="bi bi-arrow-repeat fs-2 text-info"></i>
+                <h3 class="mb-0" id="rentedVehicles">2</h3>
+                <small class="text-muted">En Uso</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md col-6">
+        <div class="card stat-card">
+            <div class="card-body text-center">
+                <i class="bi bi-tools fs-2 text-warning"></i>
+                <h3 class="mb-0" id="maintenanceVehicles">1</h3>
+                <small class="text-muted">Mantenimiento</small>
+            </div>
+        </div>
+    </div>
+    <!-- NUEVO: No Disponibles -->
+    <div class="col-md col-6">
+        <div class="card stat-card">
+            <div class="card-body text-center">
+                <i class="bi bi-x-circle fs-2 text-secondary"></i>
+                <h3 class="mb-0" id="unavailableVehicles">1</h3>
+                <small class="text-muted">No Disponibles</small>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+#### Filtro en Tabla de Vehículos
+
+Agregar opción para mostrar/ocultar vehículos no disponibles:
+
+```html
+<!-- Filtro adicional en vehicles.php -->
+<div class="form-check form-switch mb-3">
+    <input class="form-check-input" type="checkbox" id="showUnavailable" checked>
+    <label class="form-check-label" for="showUnavailable">
+        Mostrar vehículos dados de baja
+    </label>
+</div>
+```
+
+#### Restaurar Vehículo (Reactivar)
+
+Solo Owner puede restaurar un vehículo dado de baja a estado "Disponible":
+
+```php
+case 'restore':
+    Middleware::requireRole('owner');
+    
+    $vehicleId = $input['id'] ?? '';
+    $vehicle = $vehicleManager->getById($vehicleId);
+    
+    if (!$vehicle || $vehicle['status'] !== 'unavailable') {
+        jsonResponse(['success' => false, 'message' => 'Vehículo no válido'], 400);
+    }
+    
+    // Restaurar a disponible y limpiar info de baja
+    $result = $vehicleManager->update($vehicleId, [
+        'status' => 'available',
+        'unavailable_info' => null
+    ]);
+    
+    jsonResponse($result);
+    break;
+```
+
+### 9.14.3 Transferencia de Vehículos entre Áreas
+
+#### Concepto
+
+Un vehículo puede ser **transferido** de un área a otra, conservando todo su historial. El historial permanece vinculado al vehículo (por `vehicle_id`), no al área.
+
+#### Reglas de Negocio
+
+1. **Solo Owner** puede transferir vehículos entre áreas (visión global del sistema).
+2. El vehículo debe estar en estado `available` (no puede transferirse si está en uso o mantenimiento).
+3. El historial de rentas y mantenimientos **se conserva** intacto.
+4. Se registra un log de la transferencia en el vehículo.
+
+#### Implementación
+
+```json
+// Estructura en vehicles.json
+{
+    "id": "vehicle_40e397",
+    "plate": "ABC-123",
+    "area_id": "682c2695244f4",
+    "transfer_history": [
+        {
+            "from_area_id": "682c2695244f3",
+            "from_area_name": "Centro Mateo",
+            "to_area_id": "682c2695244f4",
+            "to_area_name": "Hadime Raíces",
+            "transferred_by": "user_ba06a3",
+            "transferred_at": "2025-12-01T15:00:00-05:00",
+            "reason": "Reasignación por necesidades operativas"
+        }
+    ]
+}
+```
+
+#### Flujo de Transferencia
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    FLUJO: TRANSFERIR VEHÍCULO                               │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  1. Owner hace clic en "Transferir" en menú de acciones del vehículo       │
+│         │                                                                    │
+│         ▼                                                                    │
+│  2. Sistema valida:                                                         │
+│     • Usuario es Owner                                                      │
+│     • Vehículo está en estado 'available'                                   │
+│     • No tiene rentas activas                                               │
+│         │                                                                    │
+│         ▼                                                                    │
+│  3. Modal de transferencia:                                                 │
+│     ┌──────────────────────────────────────────────────────────────┐        │
+│     │  🚗 Transferir: Toyota Hilux (ABC-123)                       │        │
+│     │                                                               │        │
+│     │  Área actual: Centro Mateo                                    │        │
+│     │                                                               │        │
+│     │  Transferir a: [▼ Seleccionar área destino ]                 │        │
+│     │                • Hadime Raíces                                │        │
+│     │                • Hadime Más                                   │        │
+│     │                • Hadime Junior                                │        │
+│     │                                                               │        │
+│     │  Motivo (opcional): [_________________________]               │        │
+│     │                                                               │        │
+│     │  ℹ️ El historial de rentas y mantenimientos se conservará.   │        │
+│     │                                                               │        │
+│     │  [Cancelar]                    [Transferir Vehículo]          │        │
+│     └──────────────────────────────────────────────────────────────┘        │
+│         │                                                                    │
+│         ▼                                                                    │
+│  4. Sistema actualiza:                                                      │
+│     • vehicles.json: area_id = nueva área                                   │
+│     • vehicles.json: push a transfer_history                                │
+│     • areas.json: mover vehicle_id de área origen a área destino           │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### Endpoint API: transfer
+
+```php
+// api/vehicles.php
+case 'transfer':
+    // Solo Owner puede transferir
+    Middleware::requireRole('owner');
+    Middleware::requireCsrf($input);
+    
+    $vehicleId = $input['id'] ?? '';
+    $targetAreaId = $input['target_area_id'] ?? '';
+    $reason = trim($input['reason'] ?? '');
+    
+    // Validaciones
+    $vehicle = $vehicleManager->getById($vehicleId);
+    if (!$vehicle) {
+        jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+    }
+    
+    if ($vehicle['status'] !== 'available') {
+        jsonResponse(['success' => false, 'message' => 'Solo se pueden transferir vehículos disponibles'], 400);
+    }
+    
+    $targetArea = $areaManager->getById($targetAreaId);
+    if (!$targetArea) {
+        jsonResponse(['success' => false, 'message' => 'Área destino no encontrada'], 404);
+    }
+    
+    if ($vehicle['area_id'] === $targetAreaId) {
+        jsonResponse(['success' => false, 'message' => 'El vehículo ya está en esa área'], 400);
+    }
+    
+    // Obtener área origen
+    $sourceArea = $areaManager->getById($vehicle['area_id']);
+    
+    // Registrar transferencia
+    $transferRecord = [
+        'from_area_id' => $vehicle['area_id'],
+        'from_area_name' => $sourceArea['name'] ?? 'Desconocida',
+        'to_area_id' => $targetAreaId,
+        'to_area_name' => $targetArea['name'],
+        'transferred_by' => $_SESSION['user_id'],
+        'transferred_at' => date('c'),
+        'reason' => $reason
+    ];
+    
+    $transferHistory = $vehicle['transfer_history'] ?? [];
+    $transferHistory[] = $transferRecord;
+    
+    // Actualizar vehículo
+    $vehicleManager->update($vehicleId, [
+        'area_id' => $targetAreaId,
+        'transfer_history' => $transferHistory
+    ]);
+    
+    // Actualizar áreas (mover vehículo de una a otra)
+    $areaManager->unassignVehicle($vehicleId); // Remover de área origen
+    $areaManager->assignVehicle($targetAreaId, $vehicleId); // Agregar a área destino
+    
+    jsonResponse([
+        'success' => true, 
+        'message' => "Vehículo transferido a {$targetArea['name']}"
+    ]);
+    break;
+```
+
+#### Visualización del Historial de Transferencias
+
+En el modal de detalles del vehículo, mostrar sección de historial de transferencias:
+
+```html
+<!-- En modal de detalles de vehículo -->
+<?php if (!empty($vehicle['transfer_history'])): ?>
+<div class="mt-4">
+    <h6 class="fw-bold">
+        <i class="bi bi-arrow-left-right me-2"></i>Historial de Transferencias
+    </h6>
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>De</th>
+                    <th>A</th>
+                    <th>Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach (array_reverse($vehicle['transfer_history']) as $transfer): ?>
+                <tr>
+                    <td><?= date('d/m/Y', strtotime($transfer['transferred_at'])) ?></td>
+                    <td><?= htmlspecialchars($transfer['from_area_name']) ?></td>
+                    <td><?= htmlspecialchars($transfer['to_area_name']) ?></td>
+                    <td><?= htmlspecialchars($transfer['reason'] ?: '-') ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif; ?>
+```
+
+### 9.14.4 Permisos por Rol
+
+| Acción | Owner | Primary Admin | Admin | Editor |
+|--------|-------|---------------|-------|--------|
+| Ver vehículos no disponibles | ✅ | ✅ | ✅ | ✅ |
+| Dar de baja vehículo | ✅ | ✅ | ✅ | ❌ |
+| Restaurar vehículo | ✅ | ❌ | ❌ | ❌ |
+| Transferir vehículo entre áreas | ✅ | ❌ | ❌ | ❌ |
+| Ver historial de transferencias | ✅ | ✅ | ✅ | ✅ |
+
+### 9.14.5 Resumen de Cambios Necesarios
+
+| Archivo | Cambio |
+|---------|--------|
+| `vehicles.json` | Agregar campos `unavailable_info` y `transfer_history` |
+| `VehicleManager.php` | Agregar métodos `markUnavailable()`, `restore()`, `getUnavailableReasons()`, `getStats()` con contador de no disponibles |
+| `api/vehicles.php` | Agregar cases `mark_unavailable`, `restore`, `transfer` |
+| `vehicles.php` | Agregar tarjeta "No Disponibles", filtro checkbox, modal de baja, modal de transferencia |
+| `dashboard.php` | Agregar contador "No Disponibles" en estadísticas |
+| `AreaManager.php` | Verificar métodos `assignVehicle()`, `unassignVehicle()` |
+
+---
+
 ## Fase 10: Sistema de Rentas y Salidas de Vehículos
 
 ### 10.1 Objetivo
