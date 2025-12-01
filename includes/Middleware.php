@@ -830,4 +830,88 @@ class Middleware
         
         return true;
     }
+    
+    /**
+     * Verificar si el usuario puede gestionar rentas (crear, ver)
+     * Owner, Primary Admin, Admin, Editor pueden gestionar rentas
+     * @param string|null $areaId ID del área
+     * @return bool
+     */
+    public static function canManageRentals(?string $areaId = null): bool
+    {
+        return self::can('register_rentals', $areaId);
+    }
+    
+    /**
+     * Verificar si el usuario puede editar una renta
+     * Owner, Primary Admin, Admin pueden editar cualquier renta
+     * Editor solo puede editar sus propias rentas
+     * @param string $areaId ID del área de la renta
+     * @param string $createdBy ID del usuario que creó la renta
+     * @return bool
+     */
+    public static function canEditRental(string $areaId, string $createdBy): bool
+    {
+        $userRole = self::getUserRole();
+        $userId = self::getUserId();
+        
+        if (!$userRole || !$userId) {
+            return false;
+        }
+        
+        // Owner puede editar todo
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Verificar acceso al área
+        if (!self::requireAreaAccess($areaId)) {
+            return false;
+        }
+        
+        // Admin puede editar cualquier renta de su área
+        if (self::isAreaAdmin($areaId)) {
+            return true;
+        }
+        
+        // Editor solo puede editar sus propias rentas
+        return $userId === $createdBy;
+    }
+    
+    /**
+     * Verificar si el usuario puede hacer check-in de una renta
+     * Owner, Primary Admin, Admin pueden hacer check-in de cualquier renta
+     * Editor solo puede hacer check-in de sus propias rentas
+     * @param string $areaId ID del área de la renta
+     * @param string $createdBy ID del usuario que creó la renta
+     * @return bool
+     */
+    public static function canCheckinRental(string $areaId, string $createdBy): bool
+    {
+        // Misma lógica que editar
+        return self::canEditRental($areaId, $createdBy);
+    }
+    
+    /**
+     * Verificar si el usuario puede cancelar una renta
+     * Solo Owner, Primary Admin, Admin pueden cancelar rentas
+     * @param string $areaId ID del área de la renta
+     * @return bool
+     */
+    public static function canCancelRental(string $areaId): bool
+    {
+        $userRole = self::getUserRole();
+        
+        if (!$userRole) {
+            return false;
+        }
+        
+        // Owner puede cancelar cualquier renta
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Solo admins del área pueden cancelar
+        return self::isAreaAdmin($areaId);
+    }
 }

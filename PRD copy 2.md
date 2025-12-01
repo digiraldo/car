@@ -136,3 +136,7 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 
 
 
+- Agregar a la Fase 11: Sistema de Mantenimientos Preventivos y Correctivos, la opcion de subir archivos adjuntos (facturas, fotos, documentos) en cada registro de mantenimiento, y que estos archivos se guarden en la carpeta uploads/mantenimientos/ con un nombre unico relacionado al id del mantenimiento y que en el archivo maintenances.json se guarde la referencia a estos archivos.
+
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

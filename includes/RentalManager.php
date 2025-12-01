@@ -1,0 +1,575 @@
+<?php
+/**
+ * RentalManager.php - Gestión de Rentas/Salidas de Vehículos
+ * 
+ * Maneja las operaciones CRUD para las rentas del sistema.
+ * Cada renta está asociada a un vehículo y un área.
+ * 
+ * Estados de renta:
+ * - in_progress: Salida activa, vehículo en uso
+ * - returned: Vehículo devuelto, renta cerrada
+ * - cancelled: Renta cancelada
+ * - overdue: Renta vencida (tiempo estimado superado)
+ */
+
+class RentalManager
+{
+    private JsonHandler $jsonHandler;
+    private string $dataFile = 'rentals';
+    
+    /**
+     * Constructor
+     */
+    public function __construct()
+    {
+        $this->jsonHandler = new JsonHandler();
+        $this->jsonHandler->createIfNotExists($this->dataFile);
+    }
+    
+    /**
+     * Obtener estados de renta con etiquetas y colores
+     * @return array Estados disponibles
+     */
+    public static function getRentalStatuses(): array
+    {
+        return [
+            'in_progress' => [
+                'label' => 'En Progreso',
+                'color' => 'warning',
+                'icon' => 'car-front-fill'
+            ],
+            'returned' => [
+                'label' => 'Devuelto',
+                'color' => 'success',
+                'icon' => 'check-circle-fill'
+            ],
+            'cancelled' => [
+                'label' => 'Cancelado',
+                'color' => 'secondary',
+                'icon' => 'x-circle-fill'
+            ],
+            'overdue' => [
+                'label' => 'Vencido',
+                'color' => 'danger',
+                'icon' => 'exclamation-triangle-fill'
+            ]
+        ];
+    }
+    
+    /**
+     * Obtener niveles de combustible
+     * @return array Niveles disponibles
+     */
+    public static function getFuelLevels(): array
+    {
+        return [
+            'empty' => 'Vacío',
+            '1/4' => '1/4',
+            '1/2' => '1/2',
+            '3/4' => '3/4',
+            'full' => 'Lleno'
+        ];
+    }
+    
+    /**
+     * Obtener todas las rentas
+     * @param bool $onlyActive Solo rentas activas (no eliminadas)
+     * @return array Lista de rentas
+     */
+    public function getAll(bool $onlyActive = true): array
+    {
+        $rentals = $this->jsonHandler->read($this->dataFile) ?: [];
+        
+        if ($onlyActive) {
+            $rentals = array_filter($rentals, fn($r) => !($r['deleted'] ?? false));
+        }
+        
+        // Ordenar por fecha de salida descendente
+        usort($rentals, function($a, $b) {
+            return strtotime($b['departure_datetime'] ?? $b['created_at']) 
+                 - strtotime($a['departure_datetime'] ?? $a['created_at']);
+        });
+        
+        return array_values($rentals);
+    }
+    
+    /**
+     * Obtener renta por ID
+     * @param string $id ID de la renta
+     * @return array|null Datos de la renta o null
+     */
+    public function getById(string $id): ?array
+    {
+        $rental = $this->jsonHandler->findById($this->dataFile, $id);
+        
+        if ($rental && !($rental['deleted'] ?? false)) {
+            return $rental;
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Obtener rentas por vehículo
+     * @param string $vehicleId ID del vehículo
+     * @param string|null $status Filtrar por estado
+     * @return array Lista de rentas del vehículo
+     */
+    public function getByVehicle(string $vehicleId, ?string $status = null): array
+    {
+        $rentals = $this->getAll();
+        
+        $filtered = array_filter($rentals, function($r) use ($vehicleId, $status) {
+            if (($r['vehicle_id'] ?? '') !== $vehicleId) {
+                return false;
+            }
+            if ($status !== null && ($r['status'] ?? '') !== $status) {
+                return false;
+            }
+            return true;
+        });
+        
+        return array_values($filtered);
+    }
+    
+    /**
+     * Obtener rentas por área
+     * @param string $areaId ID del área
+     * @param string|null $status Filtrar por estado
+     * @return array Lista de rentas del área
+     */
+    public function getByArea(string $areaId, ?string $status = null): array
+    {
+        $rentals = $this->getAll();
+        
+        $filtered = array_filter($rentals, function($r) use ($areaId, $status) {
+            if (($r['area_id'] ?? '') !== $areaId) {
+                return false;
+            }
+            if ($status !== null && ($r['status'] ?? '') !== $status) {
+                return false;
+            }
+            return true;
+        });
+        
+        return array_values($filtered);
+    }
+    
+    /**
+     * Obtener rentas por múltiples IDs de vehículos
+     * @param array $vehicleIds IDs de vehículos
+     * @param string|null $status Filtrar por estado
+     * @return array Lista de rentas
+     */
+    public function getByVehicleIds(array $vehicleIds, ?string $status = null): array
+    {
+        $rentals = $this->getAll();
+        
+        $filtered = array_filter($rentals, function($r) use ($vehicleIds, $status) {
+            if (!in_array($r['vehicle_id'] ?? '', $vehicleIds)) {
+                return false;
+            }
+            if ($status !== null && ($r['status'] ?? '') !== $status) {
+                return false;
+            }
+            return true;
+        });
+        
+        return array_values($filtered);
+    }
+    
+    /**
+     * Verificar si un vehículo tiene una renta activa
+     * @param string $vehicleId ID del vehículo
+     * @return array|null Renta activa o null
+     */
+    public function getActiveRental(string $vehicleId): ?array
+    {
+        $rentals = $this->getByVehicle($vehicleId, 'in_progress');
+        return !empty($rentals) ? $rentals[0] : null;
+    }
+    
+    /**
+     * Crear nueva renta/salida
+     * @param array $data Datos de la renta
+     * @return array Resultado de la operación
+     */
+    public function create(array $data): array
+    {
+        // Validar campos requeridos
+        $required = ['vehicle_id', 'area_id', 'assigned_to', 'departure_datetime', 'departure_odometer'];
+        foreach ($required as $field) {
+            if (empty($data[$field])) {
+                return ['success' => false, 'message' => "El campo '{$field}' es requerido"];
+            }
+        }
+        
+        // Verificar que el vehículo existe y está disponible
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($data['vehicle_id']);
+        
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        if ($vehicle['status'] !== 'available') {
+            $statusLabels = VehicleManager::getVehicleStatuses();
+            $currentStatus = $statusLabels[$vehicle['status']]['label'] ?? $vehicle['status'];
+            return [
+                'success' => false, 
+                'message' => "El vehículo no está disponible. Estado actual: {$currentStatus}"
+            ];
+        }
+        
+        // Verificar que no tenga renta activa
+        $activeRental = $this->getActiveRental($data['vehicle_id']);
+        if ($activeRental) {
+            return ['success' => false, 'message' => 'El vehículo ya tiene una salida activa'];
+        }
+        
+        // Generar ID único
+        $id = 'rental_' . substr(uniqid(), -6);
+        
+        // Crear registro de renta
+        $rental = [
+            'id' => $id,
+            'vehicle_id' => $data['vehicle_id'],
+            'area_id' => $data['area_id'],
+            'created_by' => $data['created_by'] ?? $_SESSION['user_id'] ?? '',
+            'assigned_to' => trim($data['assigned_to']),
+            'purpose' => trim($data['purpose'] ?? ''),
+            'destination' => trim($data['destination'] ?? ''),
+            'departure_datetime' => $data['departure_datetime'],
+            'expected_return' => $data['expected_return'] ?? null,
+            'return_datetime' => null,
+            'departure_odometer' => (int) $data['departure_odometer'],
+            'return_odometer' => null,
+            'fuel_start' => $data['fuel_start'] ?? 'full',
+            'fuel_end' => null,
+            'vehicle_condition_start' => $data['vehicle_condition_start'] ?? 'good',
+            'vehicle_condition_end' => null,
+            'notes' => trim($data['notes'] ?? ''),
+            'return_notes' => null,
+            'status' => 'in_progress',
+            'created_at' => date('c'),
+            'updated_at' => date('c')
+        ];
+        
+        // Guardar renta
+        if ($this->jsonHandler->append($this->dataFile, $rental)) {
+            // Cambiar estado del vehículo a 'rented'
+            $vehicleManager->changeStatus($data['vehicle_id'], 'rented');
+            
+            return [
+                'success' => true,
+                'message' => 'Salida registrada exitosamente',
+                'rental' => $rental
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al guardar la salida'];
+    }
+    
+    /**
+     * Actualizar renta existente
+     * @param string $id ID de la renta
+     * @param array $data Datos a actualizar
+     * @return array Resultado de la operación
+     */
+    public function update(string $id, array $data): array
+    {
+        $rental = $this->getById($id);
+        
+        if (!$rental) {
+            return ['success' => false, 'message' => 'Renta no encontrada'];
+        }
+        
+        // Solo permitir edición si está en progreso
+        if ($rental['status'] !== 'in_progress') {
+            return ['success' => false, 'message' => 'Solo se pueden editar rentas en progreso'];
+        }
+        
+        // Campos editables
+        $editableFields = ['assigned_to', 'purpose', 'destination', 'expected_return', 'notes'];
+        $updates = [];
+        
+        foreach ($editableFields as $field) {
+            if (isset($data[$field])) {
+                $updates[$field] = is_string($data[$field]) ? trim($data[$field]) : $data[$field];
+            }
+        }
+        
+        if (empty($updates)) {
+            return ['success' => false, 'message' => 'No hay cambios para guardar'];
+        }
+        
+        $updates['updated_at'] = date('c');
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            return [
+                'success' => true,
+                'message' => 'Renta actualizada exitosamente',
+                'rental' => array_merge($rental, $updates)
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al actualizar la renta'];
+    }
+    
+    /**
+     * Registrar retorno de vehículo (check-in)
+     * @param string $id ID de la renta
+     * @param array $data Datos del retorno
+     * @return array Resultado de la operación
+     */
+    public function checkin(string $id, array $data): array
+    {
+        $rental = $this->getById($id);
+        
+        if (!$rental) {
+            return ['success' => false, 'message' => 'Renta no encontrada'];
+        }
+        
+        if ($rental['status'] !== 'in_progress') {
+            return ['success' => false, 'message' => 'Esta renta ya no está activa'];
+        }
+        
+        // Validar campos requeridos
+        if (empty($data['return_datetime'])) {
+            return ['success' => false, 'message' => 'La fecha/hora de retorno es requerida'];
+        }
+        
+        if (!isset($data['return_odometer']) || $data['return_odometer'] === '') {
+            return ['success' => false, 'message' => 'El kilometraje de retorno es requerido'];
+        }
+        
+        $returnOdometer = (int) $data['return_odometer'];
+        
+        // Validar que el kilometraje de retorno sea mayor o igual al de salida
+        if ($returnOdometer < $rental['departure_odometer']) {
+            return [
+                'success' => false, 
+                'message' => "El kilometraje de retorno ({$returnOdometer} km) no puede ser menor al de salida ({$rental['departure_odometer']} km)"
+            ];
+        }
+        
+        // Determinar estado del vehículo después del retorno
+        $vehicleStatus = 'available';
+        if (isset($data['needs_maintenance']) && $data['needs_maintenance']) {
+            $vehicleStatus = 'maintenance';
+        }
+        
+        // Actualizar renta
+        $updates = [
+            'return_datetime' => $data['return_datetime'],
+            'return_odometer' => $returnOdometer,
+            'fuel_end' => $data['fuel_end'] ?? null,
+            'vehicle_condition_end' => $data['vehicle_condition_end'] ?? 'good',
+            'return_notes' => trim($data['return_notes'] ?? ''),
+            'status' => 'returned',
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Actualizar vehículo: estado y kilometraje
+            $vehicleManager = new VehicleManager();
+            $vehicleManager->changeStatus($rental['vehicle_id'], $vehicleStatus);
+            $vehicleManager->updateMileage($rental['vehicle_id'], $returnOdometer);
+            
+            return [
+                'success' => true,
+                'message' => 'Retorno registrado exitosamente',
+                'rental' => array_merge($rental, $updates),
+                'vehicle_status' => $vehicleStatus
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al registrar el retorno'];
+    }
+    
+    /**
+     * Cancelar renta
+     * @param string $id ID de la renta
+     * @param string $reason Motivo de cancelación
+     * @return array Resultado de la operación
+     */
+    public function cancel(string $id, string $reason = ''): array
+    {
+        $rental = $this->getById($id);
+        
+        if (!$rental) {
+            return ['success' => false, 'message' => 'Renta no encontrada'];
+        }
+        
+        if ($rental['status'] !== 'in_progress') {
+            return ['success' => false, 'message' => 'Solo se pueden cancelar rentas en progreso'];
+        }
+        
+        $updates = [
+            'status' => 'cancelled',
+            'cancellation_reason' => trim($reason),
+            'cancelled_at' => date('c'),
+            'cancelled_by' => $_SESSION['user_id'] ?? '',
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Restaurar estado del vehículo a disponible
+            $vehicleManager = new VehicleManager();
+            $vehicleManager->changeStatus($rental['vehicle_id'], 'available');
+            
+            return [
+                'success' => true,
+                'message' => 'Renta cancelada exitosamente',
+                'rental' => array_merge($rental, $updates)
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al cancelar la renta'];
+    }
+    
+    /**
+     * Obtener estadísticas de rentas
+     * @param array $vehicleIds IDs de vehículos a considerar
+     * @return array Estadísticas
+     */
+    public function getStats(array $vehicleIds = []): array
+    {
+        $rentals = empty($vehicleIds) 
+            ? $this->getAll() 
+            : $this->getByVehicleIds($vehicleIds);
+        
+        $stats = [
+            'total' => count($rentals),
+            'in_progress' => 0,
+            'returned' => 0,
+            'cancelled' => 0,
+            'overdue' => 0,
+            'total_km' => 0,
+            'this_month' => 0
+        ];
+        
+        $currentMonth = date('Y-m');
+        
+        foreach ($rentals as $rental) {
+            $status = $rental['status'] ?? 'in_progress';
+            if (isset($stats[$status])) {
+                $stats[$status]++;
+            }
+            
+            // Calcular kilómetros recorridos
+            if ($rental['return_odometer'] && $rental['departure_odometer']) {
+                $stats['total_km'] += ($rental['return_odometer'] - $rental['departure_odometer']);
+            }
+            
+            // Rentas de este mes
+            $rentalMonth = date('Y-m', strtotime($rental['departure_datetime'] ?? $rental['created_at']));
+            if ($rentalMonth === $currentMonth) {
+                $stats['this_month']++;
+            }
+        }
+        
+        return $stats;
+    }
+    
+    /**
+     * Verificar rentas vencidas y marcarlas
+     * @return int Número de rentas marcadas como vencidas
+     */
+    public function checkOverdueRentals(): int
+    {
+        $rentals = $this->getAll();
+        $count = 0;
+        $now = time();
+        
+        foreach ($rentals as $rental) {
+            if ($rental['status'] !== 'in_progress') {
+                continue;
+            }
+            
+            // Verificar si tiene fecha de retorno esperada y ya pasó
+            if (!empty($rental['expected_return'])) {
+                $expectedTime = strtotime($rental['expected_return']);
+                if ($expectedTime && $now > $expectedTime) {
+                    $this->jsonHandler->update($this->dataFile, $rental['id'], [
+                        'status' => 'overdue',
+                        'updated_at' => date('c')
+                    ]);
+                    $count++;
+                }
+            }
+        }
+        
+        return $count;
+    }
+    
+    /**
+     * Obtener historial de rentas por vehículo para reportes
+     * @param string $vehicleId ID del vehículo
+     * @param string|null $startDate Fecha inicial (YYYY-MM-DD)
+     * @param string|null $endDate Fecha final (YYYY-MM-DD)
+     * @return array Lista de rentas con datos enriquecidos
+     */
+    public function getVehicleHistory(string $vehicleId, ?string $startDate = null, ?string $endDate = null): array
+    {
+        $rentals = $this->getByVehicle($vehicleId);
+        
+        // Filtrar por fecha si se proporcionan
+        if ($startDate || $endDate) {
+            $rentals = array_filter($rentals, function($r) use ($startDate, $endDate) {
+                $date = date('Y-m-d', strtotime($r['departure_datetime'] ?? $r['created_at']));
+                if ($startDate && $date < $startDate) return false;
+                if ($endDate && $date > $endDate) return false;
+                return true;
+            });
+        }
+        
+        // Enriquecer con datos calculados
+        return array_map(function($r) {
+            $r['km_traveled'] = 0;
+            if ($r['return_odometer'] && $r['departure_odometer']) {
+                $r['km_traveled'] = $r['return_odometer'] - $r['departure_odometer'];
+            }
+            
+            $r['duration_hours'] = null;
+            if ($r['return_datetime'] && $r['departure_datetime']) {
+                $diff = strtotime($r['return_datetime']) - strtotime($r['departure_datetime']);
+                $r['duration_hours'] = round($diff / 3600, 1);
+            }
+            
+            return $r;
+        }, array_values($rentals));
+    }
+    
+    /**
+     * Eliminar renta (soft delete)
+     * @param string $id ID de la renta
+     * @return array Resultado de la operación
+     */
+    public function delete(string $id): array
+    {
+        $rental = $this->getById($id);
+        
+        if (!$rental) {
+            return ['success' => false, 'message' => 'Renta no encontrada'];
+        }
+        
+        // No eliminar si está en progreso
+        if ($rental['status'] === 'in_progress') {
+            return ['success' => false, 'message' => 'No se puede eliminar una renta activa. Cancélela primero.'];
+        }
+        
+        $updates = [
+            'deleted' => true,
+            'deleted_at' => date('c'),
+            'deleted_by' => $_SESSION['user_id'] ?? '',
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            return ['success' => true, 'message' => 'Renta eliminada exitosamente'];
+        }
+        
+        return ['success' => false, 'message' => 'Error al eliminar la renta'];
+    }
+}
