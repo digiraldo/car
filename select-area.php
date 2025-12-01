@@ -1,9 +1,10 @@
 <?php
 /**
- * select-area.php - Selección de área de trabajo
+ * select-area.php - Selección de área de trabajo y vehículo
  * 
  * Esta página se muestra después del login para que el usuario
- * seleccione el área con la que desea trabajar.
+ * seleccione el área con la que desea trabajar y opcionalmente
+ * un vehículo específico para filtrar.
  * 
  * Utiliza el sistema RBAC (Middleware) para verificar permisos.
  */
@@ -18,10 +19,40 @@ $userRole = Middleware::getUserRole();
 $userId = Middleware::getUserId();
 $isOwner = Middleware::isOwner();
 
+// Verificar si ya hay un área seleccionada (para mostrar paso de vehículo)
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+$selectedArea = null;
+$areaVehicles = [];
+
+// Si hay área seleccionada, cargar sus vehículos
+if ($selectedAreaId) {
+    $areaManager = new AreaManager();
+    $selectedArea = $areaManager->getById($selectedAreaId);
+    
+    if ($selectedArea) {
+        // Cargar datos de los vehículos del área
+        $jsonHandler = new JsonHandler();
+        $allVehicles = $jsonHandler->read('vehicles') ?? [];
+        
+        foreach ($selectedArea['vehicles'] ?? [] as $vehicleId) {
+            foreach ($allVehicles as $v) {
+                if ($v['id'] === $vehicleId) {
+                    $areaVehicles[] = $v;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+// Determinar el paso actual (1: área, 2: vehículo)
+$currentStep = isset($_GET['step']) ? intval($_GET['step']) : 1;
+$showVehicleStep = ($currentStep === 2 && $selectedAreaId && count($areaVehicles) > 1);
+
 // Si solo tiene una área, seleccionarla automáticamente
-if (count($userAreas) === 1) {
+if (count($userAreas) === 1 && !$selectedAreaId) {
     $_SESSION['selected_area_id'] = $userAreas[0]['id'];
-    redirect(BASE_URL . '/dashboard.php');
+    redirect(BASE_URL . '/select-area.php?step=2');
 }
 
 // Si no tiene áreas asignadas y no es owner
@@ -33,6 +64,7 @@ if (empty($userAreas) && !$isOwner) {
 // Si es Owner y quiere ver todo
 if ($isOwner && isset($_GET['skip'])) {
     $_SESSION['selected_area_id'] = null; // Ver todas las áreas
+    $_SESSION['selected_vehicle_id'] = null;
     redirect(BASE_URL . '/dashboard.php');
 }
 
@@ -44,13 +76,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['area_id'])) {
     if (Middleware::requireAreaAccess($selectedAreaId)) {
         $_SESSION['selected_area_id'] = $selectedAreaId;
         $_SESSION['selected_vehicle_id'] = null; // Limpiar vehículo seleccionado
-        redirect(BASE_URL . '/dashboard.php');
+        redirect(BASE_URL . '/select-area.php?step=2');
     } else {
         setFlashMessage('error', 'No tienes acceso a esta área.');
     }
 }
 
-$pageTitle = 'Seleccionar Área de Trabajo';
+$pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de Trabajo';
 ?>
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
@@ -189,6 +221,89 @@ $pageTitle = 'Seleccionar Área de Trabajo';
     </button>
     
     <div class="container">
+        <?php if ($showVehicleStep): ?>
+        <!-- ===== PASO 2: SELECCIÓN DE VEHÍCULO ===== -->
+        <div class="text-center text-white mb-4 welcome-text">
+            <h1 class="display-5 fw-bold">
+                <i class="bi bi-car-front me-2"></i>Filtrar por Vehículo
+            </h1>
+            <p class="lead mb-2">
+                Área seleccionada: <strong><?= htmlspecialchars($selectedArea['name'] ?? 'Sin nombre') ?></strong>
+            </p>
+            <p class="mb-3 opacity-75">
+                Selecciona un vehículo para filtrar o continúa para ver todos los vehículos del área.
+            </p>
+            
+            <!-- Indicadores de paso -->
+            <div class="d-flex justify-content-center gap-2 mb-3">
+                <span class="badge bg-success"><i class="bi bi-check me-1"></i>1. Área</span>
+                <span class="badge bg-light text-dark">2. Vehículo</span>
+            </div>
+        </div>
+        
+        <!-- Opción para ver todos los vehículos -->
+        <div class="text-center mb-4">
+            <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-success btn-lg px-5">
+                <i class="bi bi-grid me-2"></i>Ver Todos los Vehículos (<?= count($areaVehicles) ?>)
+            </a>
+        </div>
+        
+        <div class="row g-4 justify-content-center">
+            <?php foreach ($areaVehicles as $vehicle): 
+                $statusColors = ['available' => '#28a745', 'rented' => '#ffc107', 'maintenance' => '#dc3545'];
+                $statusNames = ['available' => 'Disponible', 'rented' => 'En Uso', 'maintenance' => 'Mantenimiento'];
+                $status = $vehicle['status'] ?? 'available';
+            ?>
+            <div class="col-md-4 col-lg-3">
+                <div class="area-card card border-0 w-100" onclick="selectVehicle('<?= htmlspecialchars($vehicle['id']) ?>')" style="cursor: pointer;">
+                    <div class="area-header" style="background-color: <?= $statusColors[$status] ?? '#667eea' ?>">
+                        <?php if (!empty($vehicle['image']) && file_exists(ROOT_PATH . '/' . $vehicle['image'])): ?>
+                            <img src="<?= BASE_URL ?>/<?= htmlspecialchars($vehicle['image']) ?>" 
+                                 alt="<?= htmlspecialchars($vehicle['plate']) ?>" 
+                                 class="rounded mb-2"
+                                 width="80" height="60"
+                                 style="object-fit: cover; border: 2px solid rgba(255,255,255,0.3);">
+                        <?php else: ?>
+                            <i class="bi bi-car-front fs-1 mb-2"></i>
+                        <?php endif; ?>
+                        <h5 class="mb-0"><?= htmlspecialchars($vehicle['plate'] ?? 'Sin placa') ?></h5>
+                    </div>
+                    <div class="area-body">
+                        <p class="mb-1">
+                            <strong><?= htmlspecialchars(($vehicle['brand'] ?? '') . ' ' . ($vehicle['model'] ?? '')) ?></strong>
+                        </p>
+                        <p class="text-muted small mb-2">
+                            <?= htmlspecialchars($vehicle['year'] ?? '') ?>
+                            <?= !empty($vehicle['color']) ? ' • ' . htmlspecialchars($vehicle['color']) : '' ?>
+                        </p>
+                        <div class="d-flex justify-content-between align-items-center border-top pt-2 mt-2">
+                            <span class="badge" style="background-color: <?= $statusColors[$status] ?? '#667eea' ?>">
+                                <?= $statusNames[$status] ?? 'Desconocido' ?>
+                            </span>
+                            <?php if (!empty($vehicle['fuel_type'])): ?>
+                            <small class="text-muted">
+                                <i class="bi bi-fuel-pump me-1"></i><?= htmlspecialchars(ucfirst($vehicle['fuel_type'])) ?>
+                            </small>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        
+        <div class="text-center mt-4">
+            <a href="<?= BASE_URL ?>/select-area.php?step=1" class="btn btn-outline-light me-2">
+                <i class="bi bi-arrow-left me-2"></i>Cambiar Área
+            </a>
+            
+            <a href="<?= BASE_URL ?>/logout.php" class="btn btn-outline-light">
+                <i class="bi bi-box-arrow-left me-2"></i>Cerrar Sesión
+            </a>
+        </div>
+        
+        <?php else: ?>
+        <!-- ===== PASO 1: SELECCIÓN DE ÁREA ===== -->
         <div class="text-center text-white mb-5 welcome-text">
             <h1 class="display-5 fw-bold">
                 <i class="bi bi-building me-2"></i>Seleccionar Área de Trabajo
@@ -207,6 +322,12 @@ $pageTitle = 'Seleccionar Área de Trabajo';
                 echo $roleNames[$userRole] ?? 'Usuario';
                 ?>
             </span>
+            
+            <!-- Indicadores de paso -->
+            <div class="d-flex justify-content-center gap-2 mt-3">
+                <span class="badge bg-light text-dark">1. Área</span>
+                <span class="badge bg-secondary">2. Vehículo</span>
+            </div>
         </div>
         
         <?php if (!empty($userAreas)): ?>
@@ -278,6 +399,7 @@ $pageTitle = 'Seleccionar Área de Trabajo';
                 <i class="bi bi-box-arrow-left me-2"></i>Cerrar Sesión
             </a>
         </div>
+        <?php endif; ?>
         
         <p class="text-center text-white mt-5 mb-0 opacity-75">
             <small>
@@ -321,10 +443,59 @@ $pageTitle = 'Seleccionar Área de Trabajo';
         .then(response => response.json())
         .then(data => {
             if (data.success) {
+                // Redirigir al paso 2 (selección de vehículo) si hay más de 1 vehículo
+                // Si no, ir directamente al dashboard
+                window.location.href = '<?= BASE_URL ?>/select-area.php?step=2';
+            } else {
+                alert(data.message || 'Error al seleccionar el área');
+                // Restaurar cards
+                cards.forEach(card => {
+                    card.style.pointerEvents = 'auto';
+                    card.style.opacity = '1';
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión. Por favor, intenta de nuevo.');
+            // Restaurar cards
+            cards.forEach(card => {
+                card.style.pointerEvents = 'auto';
+                card.style.opacity = '1';
+            });
+        });
+    }
+    
+    /**
+     * Seleccionar vehículo específico usando la API de sesión
+     * @param {string} vehicleId ID del vehículo
+     */
+    function selectVehicle(vehicleId) {
+        // Mostrar indicador de carga
+        const cards = document.querySelectorAll('.area-card');
+        cards.forEach(card => {
+            card.style.pointerEvents = 'none';
+            card.style.opacity = '0.7';
+        });
+        
+        fetch('<?= BASE_URL ?>/api/session.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'set_vehicle',
+                vehicle_id: vehicleId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
                 // Redirigir al dashboard
                 window.location.href = '<?= BASE_URL ?>/dashboard.php';
             } else {
-                alert(data.message || 'Error al seleccionar el área');
+                alert(data.message || 'Error al seleccionar el vehículo');
                 // Restaurar cards
                 cards.forEach(card => {
                     card.style.pointerEvents = 'auto';

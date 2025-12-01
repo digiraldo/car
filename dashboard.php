@@ -50,6 +50,24 @@ $vehicles = array_filter($allVehicles, function($v) use ($accessibleVehicleIds) 
 });
 $vehicles = array_values($vehicles);
 
+// Si hay vehículo seleccionado, filtrar aún más
+$selectedVehicle = null;
+if ($selectedVehicleId) {
+    // Verificar que el vehículo pertenece a los accesibles
+    foreach ($vehicles as $v) {
+        if ($v['id'] === $selectedVehicleId) {
+            $selectedVehicle = $v;
+            break;
+        }
+    }
+    
+    if ($selectedVehicle) {
+        // Filtrar solo a ese vehículo
+        $vehicles = [$selectedVehicle];
+        $accessibleVehicleIds = [$selectedVehicleId];
+    }
+}
+
 // Filtrar rentas por vehículos accesibles
 $rentals = array_filter($allRentals, function($r) use ($accessibleVehicleIds) {
     return in_array($r['vehicle_id'] ?? '', $accessibleVehicleIds);
@@ -88,7 +106,17 @@ include ROOT_PATH . '/views/layout/header.php';
                 <i class="bi bi-speedometer2 me-2"></i>Dashboard
             </h1>
             <p class="text-muted mb-0">
-                <?php if ($selectedAreaId): ?>
+                <?php if ($selectedVehicle): ?>
+                    Vehículo: <strong><?= htmlspecialchars($selectedVehicle['plate'] ?? 'Sin placa') ?></strong>
+                    <span class="text-muted">
+                        (<?= htmlspecialchars(($selectedVehicle['brand'] ?? '') . ' ' . ($selectedVehicle['model'] ?? '')) ?>)
+                    </span>
+                    <a href="<?= BASE_URL ?>/api/session.php?action=clear_vehicle" 
+                       class="btn btn-sm btn-outline-secondary ms-2"
+                       onclick="event.preventDefault(); clearVehicleSelection(); return false;">
+                        <i class="bi bi-x-circle me-1"></i>Limpiar filtro
+                    </a>
+                <?php elseif ($selectedAreaId): ?>
                     Área: <strong><?= htmlspecialchars($selectedAreaName) ?></strong>
                 <?php else: ?>
                     Mostrando todas las áreas
@@ -281,5 +309,36 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 <?php endif; ?>
+
+<script>
+/**
+ * Limpiar la selección de vehículo
+ */
+function clearVehicleSelection() {
+    fetch('<?= BASE_URL ?>/api/session.php', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+            action: 'set_vehicle',
+            vehicle_id: ''
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.message || 'Error al limpiar la selección');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error de conexión');
+    });
+}
+</script>
 
 <?php include ROOT_PATH . '/views/layout/footer.php'; ?>

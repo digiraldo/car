@@ -157,6 +157,92 @@
         localStorage.setItem('sidebarCollapsed', isCollapsed);
     }
     
+    // =====================================================
+    // AREA/VEHICLE SELECTOR FUNCTIONS (Header Dropdown)
+    // =====================================================
+    
+    /**
+     * Seleccionar área rápidamente desde el dropdown del header
+     * @param {string|null} areaId - ID del área o null para "Todas las áreas"
+     */
+    function selectAreaQuick(areaId) {
+        // Mostrar indicador de carga en el botón
+        const btn = document.getElementById('areaSelectorDropdown');
+        const originalContent = btn.innerHTML;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cambiando...';
+        btn.disabled = true;
+        
+        fetch('<?= BASE_URL ?>/api/session.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'set_area',
+                area_id: areaId || ''
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Recargar la página para actualizar el contexto
+                window.location.reload();
+            } else {
+                alert(data.message || 'Error al cambiar el área');
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión. Por favor, intenta de nuevo.');
+            btn.innerHTML = originalContent;
+            btn.disabled = false;
+        });
+    }
+    
+    /**
+     * Seleccionar vehículo rápidamente desde el dropdown del header
+     * @param {string|null} vehicleId - ID del vehículo o null para "Todos los vehículos"
+     */
+    function selectVehicleQuick(vehicleId) {
+        // Mostrar indicador de carga en el botón
+        const btn = document.getElementById('areaSelectorDropdown');
+        const originalContent = btn.innerHTML;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cambiando...';
+        btn.disabled = true;
+        
+        fetch('<?= BASE_URL ?>/api/session.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'set_vehicle',
+                vehicle_id: vehicleId || ''
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Recargar la página para actualizar el contexto
+                window.location.reload();
+            } else {
+                alert(data.message || 'Error al cambiar el vehículo');
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión. Por favor, intenta de nuevo.');
+            btn.innerHTML = originalContent;
+            btn.disabled = false;
+        });
+    }
+    
     // Restaurar estado del sidebar y tema al cargar
     document.addEventListener('DOMContentLoaded', function() {
         // Inicializar tema

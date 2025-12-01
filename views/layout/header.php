@@ -23,6 +23,13 @@ $selectedAreaColor = $selectedArea ? ($selectedArea['color'] ?? '#667eea') : '#6
 // Obtener áreas del usuario para el menú
 $userAreas = Middleware::getUserAreas();
 
+// Cargar todos los vehículos para el selector (si hay área seleccionada)
+$allVehicles = [];
+if ($selectedAreaId) {
+    $jsonHandler = new JsonHandler();
+    $allVehicles = $jsonHandler->read('vehicles') ?? [];
+}
+
 // Nombres de roles
 $roleNames = [
     'owner' => 'Super Admin',
@@ -480,6 +487,85 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
         [data-bs-theme="dark"] .bi-chevron-down {
             color: var(--bs-secondary-color) !important;
         }
+        
+        /* =====================================================
+           SELECTOR DE ÁREA/VEHÍCULO - Header Dropdown
+           ===================================================== */
+        
+        .area-selector-menu {
+            padding: 0.5rem 0;
+        }
+        
+        .area-selector-menu .dropdown-header {
+            font-weight: 600;
+            color: var(--bs-secondary-color);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 0.5rem 1rem;
+            margin-top: 0.25rem;
+        }
+        
+        .area-selector-menu .dropdown-item {
+            padding: 0.5rem 1rem;
+            font-size: 0.875rem;
+        }
+        
+        .area-selector-menu .dropdown-item:hover,
+        .area-selector-menu .dropdown-item:focus {
+            background-color: var(--bs-tertiary-bg);
+        }
+        
+        .area-selector-menu .dropdown-item.active {
+            background-color: var(--bs-primary);
+            color: white;
+        }
+        
+        .area-selector-menu .dropdown-item.active .text-muted,
+        .area-selector-menu .dropdown-item.active .badge {
+            color: rgba(255, 255, 255, 0.8) !important;
+        }
+        
+        .area-selector-menu .area-color-dot,
+        .area-selector-menu .status-dot {
+            flex-shrink: 0;
+        }
+        
+        /* Indicador de área actual en el botón */
+        #areaSelectorDropdown .area-indicator {
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        
+        #areaSelectorDropdown .selector-text {
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        /* Modo oscuro para el selector */
+        [data-bs-theme="dark"] .area-selector-menu {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .area-selector-menu .dropdown-header {
+            color: var(--bs-secondary-color);
+        }
+        
+        [data-bs-theme="dark"] .area-selector-menu .dropdown-divider {
+            border-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] #areaSelectorDropdown {
+            border-color: var(--bs-border-color);
+            color: var(--bs-body-color);
+        }
+        
+        [data-bs-theme="dark"] #areaSelectorDropdown:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
     </style>
 </head>
 <body>
@@ -607,11 +693,114 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
                     <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
                 </button>
                 
-                <!-- Selector de área rápido -->
+                <!-- Selector de área/vehículo rápido (Dropdown) -->
                 <?php if ($isOwner || count($userAreas) > 1): ?>
-                <a href="<?= BASE_URL ?>/select-area.php" class="btn btn-outline-secondary btn-sm me-3 d-none d-md-inline-flex">
-                    <i class="bi bi-building me-1"></i>
-                    <span class="d-none d-lg-inline"><?= htmlspecialchars($selectedAreaName) ?></span>
+                <div class="dropdown me-2 d-none d-md-block" id="areaVehicleSelector">
+                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center" 
+                            type="button" 
+                            id="areaSelectorDropdown" 
+                            data-bs-toggle="dropdown" 
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <span class="area-indicator me-2" style="width: 10px; height: 10px; border-radius: 50%; background-color: <?= htmlspecialchars($selectedAreaColor) ?>;"></span>
+                        <span class="selector-text">
+                            <span class="area-name"><?= htmlspecialchars($selectedAreaName) ?></span>
+                            <?php 
+                            $selectedVehicle = null;
+                            if (!empty($_SESSION['selected_vehicle_id'])) {
+                                foreach ($allVehicles ?? [] as $v) {
+                                    if ($v['id'] === $_SESSION['selected_vehicle_id']) {
+                                        $selectedVehicle = $v;
+                                        break;
+                                    }
+                                }
+                            }
+                            if ($selectedVehicle): ?>
+                            <small class="text-muted ms-1">/ <?= htmlspecialchars($selectedVehicle['plate'] ?? 'Vehículo') ?></small>
+                            <?php endif; ?>
+                        </span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end area-selector-menu" style="min-width: 320px; max-height: 400px; overflow-y: auto;">
+                        <!-- Cabecera: Áreas -->
+                        <h6 class="dropdown-header">
+                            <i class="bi bi-building me-1"></i>Seleccionar Área
+                        </h6>
+                        
+                        <?php if ($isOwner): ?>
+                        <a class="dropdown-item <?= empty($selectedAreaId) ? 'active' : '' ?>" href="#" onclick="selectAreaQuick(null); return false;">
+                            <i class="bi bi-grid-3x3-gap me-2 text-muted"></i>
+                            <span>Todas las áreas</span>
+                        </a>
+                        <div class="dropdown-divider"></div>
+                        <?php endif; ?>
+                        
+                        <?php foreach ($userAreas as $area): ?>
+                        <a class="dropdown-item d-flex align-items-center <?= ($selectedAreaId === $area['id']) ? 'active' : '' ?>" 
+                           href="#" 
+                           onclick="selectAreaQuick('<?= htmlspecialchars($area['id']) ?>'); return false;">
+                            <span class="area-color-dot me-2" style="width: 10px; height: 10px; border-radius: 50%; background-color: <?= htmlspecialchars($area['color'] ?? '#667eea') ?>;"></span>
+                            <span class="flex-grow-1"><?= htmlspecialchars($area['name']) ?></span>
+                            <span class="badge bg-secondary ms-2"><?= count($area['vehicles'] ?? []) ?></span>
+                        </a>
+                        <?php endforeach; ?>
+                        
+                        <?php if ($selectedAreaId && $selectedArea && !empty($selectedArea['vehicles'])): ?>
+                        <div class="dropdown-divider"></div>
+                        
+                        <!-- Cabecera: Vehículos del área -->
+                        <h6 class="dropdown-header">
+                            <i class="bi bi-car-front me-1"></i>Filtrar por Vehículo
+                        </h6>
+                        
+                        <a class="dropdown-item <?= empty($_SESSION['selected_vehicle_id']) ? 'active' : '' ?>" href="#" onclick="selectVehicleQuick(null); return false;">
+                            <i class="bi bi-collection me-2 text-muted"></i>
+                            <span>Todos los vehículos</span>
+                        </a>
+                        
+                        <?php 
+                        // Cargar datos de vehículos si no están disponibles
+                        if (!isset($allVehicles)) {
+                            $jsonHandler = new JsonHandler();
+                            $allVehicles = $jsonHandler->read('vehicles') ?? [];
+                        }
+                        
+                        foreach ($selectedArea['vehicles'] as $vehicleId): 
+                            $vehicle = null;
+                            foreach ($allVehicles as $v) {
+                                if ($v['id'] === $vehicleId) {
+                                    $vehicle = $v;
+                                    break;
+                                }
+                            }
+                            if ($vehicle):
+                                $statusColors = ['available' => 'success', 'rented' => 'warning', 'maintenance' => 'danger'];
+                                $statusColor = $statusColors[$vehicle['status'] ?? 'available'] ?? 'secondary';
+                        ?>
+                        <a class="dropdown-item d-flex align-items-center <?= ($_SESSION['selected_vehicle_id'] ?? '') === $vehicleId ? 'active' : '' ?>" 
+                           href="#" 
+                           onclick="selectVehicleQuick('<?= htmlspecialchars($vehicleId) ?>'); return false;">
+                            <span class="status-dot me-2" style="width: 8px; height: 8px; border-radius: 50%; background-color: var(--bs-<?= $statusColor ?>);"></span>
+                            <span class="flex-grow-1">
+                                <strong><?= htmlspecialchars($vehicle['plate'] ?? 'Sin placa') ?></strong>
+                                <small class="text-muted d-block"><?= htmlspecialchars(($vehicle['brand'] ?? '') . ' ' . ($vehicle['model'] ?? '')) ?></small>
+                            </span>
+                        </a>
+                        <?php 
+                            endif;
+                        endforeach; 
+                        ?>
+                        <?php endif; ?>
+                        
+                        <div class="dropdown-divider"></div>
+                        <a class="dropdown-item text-center" href="<?= BASE_URL ?>/select-area.php">
+                            <i class="bi bi-gear me-1"></i>Gestionar selección
+                        </a>
+                    </div>
+                </div>
+                
+                <!-- Versión móvil: Solo icono -->
+                <a href="<?= BASE_URL ?>/select-area.php" class="btn btn-outline-secondary btn-sm me-2 d-md-none">
+                    <i class="bi bi-building"></i>
                 </a>
                 <?php endif; ?>
                 
