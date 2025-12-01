@@ -387,10 +387,20 @@ class VehicleManager
      */
     public function changeStatus(string $id, string $status): array
     {
-        $validStatuses = ['available', 'rented', 'maintenance'];
+        $validStatuses = ['available', 'rented', 'maintenance', 'unavailable'];
         
         if (!in_array($status, $validStatuses)) {
             return ['success' => false, 'message' => 'Estado no válido'];
+        }
+        
+        // Para cambiar a unavailable usar markUnavailable() en su lugar
+        if ($status === 'unavailable') {
+            return ['success' => false, 'message' => 'Use la función de dar de baja para cambiar a no disponible'];
+        }
+        
+        $vehicle = $this->getById($id);
+        if ($vehicle && $vehicle['status'] === 'unavailable') {
+            return ['success' => false, 'message' => 'Este vehículo está dado de baja. Use la función de restaurar primero.'];
         }
         
         return $this->update($id, ['status' => $status]);
@@ -493,6 +503,7 @@ class VehicleManager
             'available' => 0,
             'rented' => 0,
             'maintenance' => 0,
+            'unavailable' => 0,
             'by_type' => [],
             'by_fuel' => [],
             'total_mileage' => 0
@@ -602,7 +613,213 @@ class VehicleManager
         return [
             'available' => ['label' => 'Disponible', 'color' => 'success', 'icon' => 'check-circle'],
             'rented' => ['label' => 'En Uso', 'color' => 'warning', 'icon' => 'key'],
-            'maintenance' => ['label' => 'Mantenimiento', 'color' => 'danger', 'icon' => 'tools']
+            'maintenance' => ['label' => 'Mantenimiento', 'color' => 'danger', 'icon' => 'tools'],
+            'unavailable' => ['label' => 'No Disponible', 'color' => 'secondary', 'icon' => 'x-circle']
         ];
+    }
+    
+    /**
+     * Obtener motivos de baja disponibles
+     * @return array Lista de motivos
+     */
+    public static function getUnavailableReasons(): array
+    {
+        return [
+            'sold' => 'Vendido',
+            'accident' => 'Siniestro/Accidente',
+            'obsolete' => 'Obsoleto/Fin de vida útil',
+            'donated' => 'Donado',
+            'transferred_external' => 'Transferido a otra organización',
+            'other' => 'Otro motivo'
+        ];
+    }
+    
+    /**
+     * Marcar vehículo como no disponible (dar de baja)
+     * @param string $id ID del vehículo
+     * @param string $reason Motivo de baja
+     * @param string $notes Notas adicionales
+     * @param int|null $finalMileage Kilometraje final (opcional)
+     * @param string $markedBy ID del usuario que da de baja
+     * @return array Resultado de la operación
+     */
+    public function markUnavailable(string $id, string $reason, string $notes = '', ?int $finalMileage = null, string $markedBy = ''): array
+    {
+        $vehicle = $this->getById($id);
+        
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        // Verificar que no esté en uso o mantenimiento activo
+        if ($vehicle['status'] === 'rented') {
+            return ['success' => false, 'message' => 'No se puede dar de baja un vehículo que está en uso'];
+        }
+        
+        if ($vehicle['status'] === 'maintenance') {
+            return ['success' => false, 'message' => 'No se puede dar de baja un vehículo en mantenimiento. Primero complete el mantenimiento.'];
+        }
+        
+        // Validar motivo
+        $validReasons = array_keys(self::getUnavailableReasons());
+        if (!in_array($reason, $validReasons)) {
+            return ['success' => false, 'message' => 'Motivo de baja no válido'];
+        }
+        
+        // Preparar información de baja
+        $unavailableInfo = [
+            'reason' => $reason,
+            'reason_label' => self::getUnavailableReasons()[$reason],
+            'date' => date('Y-m-d'),
+            'final_mileage' => $finalMileage ?? $vehicle['mileage'] ?? 0,
+            'notes' => trim($notes),
+            'marked_by' => $markedBy,
+            'marked_at' => date('c')
+        ];
+        
+        // Actualizar vehículo
+        $updates = [
+            'status' => 'unavailable',
+            'unavailable_info' => $unavailableInfo,
+            'updated_at' => date('c')
+        ];
+        
+        // Actualizar kilometraje final si se proporcionó
+        if ($finalMileage !== null && $finalMileage >= ($vehicle['mileage'] ?? 0)) {
+            $updates['mileage'] = $finalMileage;
+        }
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            return [
+                'success' => true, 
+                'message' => 'Vehículo dado de baja exitosamente',
+                'vehicle_id' => $id
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al dar de baja el vehículo'];
+    }
+    
+    /**
+     * Restaurar vehículo dado de baja
+     * @param string $id ID del vehículo
+     * @return array Resultado de la operación
+     */
+    public function restore(string $id): array
+    {
+        $vehicle = $this->getById($id);
+        
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        if ($vehicle['status'] !== 'unavailable') {
+            return ['success' => false, 'message' => 'El vehículo no está dado de baja'];
+        }
+        
+        // Restaurar a disponible y limpiar información de baja
+        $updates = [
+            'status' => 'available',
+            'unavailable_info' => null,
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            return [
+                'success' => true, 
+                'message' => 'Vehículo restaurado exitosamente',
+                'vehicle_id' => $id
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al restaurar el vehículo'];
+    }
+    
+    /**
+     * Transferir vehículo a otra área
+     * @param string $id ID del vehículo
+     * @param string $targetAreaId ID del área destino
+     * @param string $reason Motivo de la transferencia
+     * @param string $transferredBy ID del usuario que realiza la transferencia
+     * @return array Resultado de la operación
+     */
+    public function transfer(string $id, string $targetAreaId, string $reason = '', string $transferredBy = ''): array
+    {
+        $vehicle = $this->getById($id);
+        
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        // Solo se pueden transferir vehículos disponibles
+        if ($vehicle['status'] !== 'available') {
+            $statusLabels = self::getVehicleStatuses();
+            $currentStatus = $statusLabels[$vehicle['status']]['label'] ?? $vehicle['status'];
+            return [
+                'success' => false, 
+                'message' => "Solo se pueden transferir vehículos disponibles. Estado actual: {$currentStatus}"
+            ];
+        }
+        
+        $areaManager = new AreaManager();
+        
+        // Verificar área destino
+        $targetArea = $areaManager->getById($targetAreaId);
+        if (!$targetArea) {
+            return ['success' => false, 'message' => 'Área destino no encontrada'];
+        }
+        
+        // Verificar que no sea la misma área
+        $sourceAreaId = $vehicle['area_id'] ?? null;
+        if ($sourceAreaId === $targetAreaId) {
+            return ['success' => false, 'message' => 'El vehículo ya está en esa área'];
+        }
+        
+        // Obtener información del área origen
+        $sourceArea = $sourceAreaId ? $areaManager->getById($sourceAreaId) : null;
+        $sourceAreaName = $sourceArea ? $sourceArea['name'] : 'Sin asignar';
+        $sourceAreaColor = $sourceArea ? ($sourceArea['color'] ?? '#6c757d') : '#6c757d';
+        
+        // Crear registro de transferencia
+        $transferRecord = [
+            'from_area_id' => $sourceAreaId,
+            'from_area_name' => $sourceAreaName,
+            'from_area_color' => $sourceAreaColor,
+            'to_area_id' => $targetAreaId,
+            'to_area_name' => $targetArea['name'],
+            'to_area_color' => $targetArea['color'] ?? '#6c757d',
+            'transferred_by' => $transferredBy,
+            'transferred_at' => date('c'),
+            'reason' => trim($reason)
+        ];
+        
+        // Obtener historial existente o crear nuevo
+        $transferHistory = $vehicle['transfer_history'] ?? [];
+        $transferHistory[] = $transferRecord;
+        
+        // Actualizar vehículo
+        $updates = [
+            'area_id' => $targetAreaId,
+            'transfer_history' => $transferHistory,
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Actualizar asignaciones en áreas
+            if ($sourceAreaId) {
+                $areaManager->unassignVehicle($id);
+            }
+            $areaManager->assignVehicle($targetAreaId, $id);
+            
+            return [
+                'success' => true, 
+                'message' => "Vehículo transferido a {$targetArea['name']}",
+                'vehicle_id' => $id,
+                'from_area' => $sourceAreaName,
+                'to_area' => $targetArea['name']
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al transferir el vehículo'];
     }
 }

@@ -503,6 +503,129 @@ switch ($action) {
         break;
     
     // =========================================================================
+    // MARCAR VEHÍCULO COMO NO DISPONIBLE (DAR DE BAJA)
+    // =========================================================================
+    case 'mark_unavailable':
+        // Verificar CSRF
+        Middleware::requireCsrf($input);
+        
+        $id = $input['id'] ?? '';
+        $reason = $input['reason'] ?? '';
+        $notes = $input['notes'] ?? '';
+        $finalMileage = isset($input['final_mileage']) ? (int)$input['final_mileage'] : null;
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        if (empty($reason)) {
+            jsonResponse(['success' => false, 'message' => 'Motivo de baja requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Solo Owner o Admin del área pueden dar de baja
+        if (!$isOwner) {
+            $vehicleAreaId = $vehicle['area_id'] ?? null;
+            if (!$vehicleAreaId || !Middleware::isAreaAdmin($vehicleAreaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para dar de baja este vehículo'], 403);
+            }
+        }
+        
+        $result = $vehicleManager->markUnavailable($id, $reason, $notes, $finalMileage, $userId);
+        
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // RESTAURAR VEHÍCULO DADO DE BAJA
+    // =========================================================================
+    case 'restore':
+        // Solo Owner puede restaurar vehículos
+        if (!$isOwner) {
+            jsonResponse(['success' => false, 'message' => 'Solo el propietario puede restaurar vehículos dados de baja'], 403);
+        }
+        
+        // Verificar CSRF
+        Middleware::requireCsrf($input);
+        
+        $id = $input['id'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        if ($vehicle['status'] !== 'unavailable') {
+            jsonResponse(['success' => false, 'message' => 'El vehículo no está dado de baja'], 400);
+        }
+        
+        $result = $vehicleManager->restore($id);
+        
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // TRANSFERIR VEHÍCULO A OTRA ÁREA
+    // =========================================================================
+    case 'transfer':
+        // Solo Owner puede transferir vehículos entre áreas
+        if (!$isOwner) {
+            jsonResponse(['success' => false, 'message' => 'Solo el propietario puede transferir vehículos entre áreas'], 403);
+        }
+        
+        // Verificar CSRF
+        Middleware::requireCsrf($input);
+        
+        $id = $input['id'] ?? '';
+        $targetAreaId = $input['target_area_id'] ?? '';
+        $reason = $input['reason'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        if (empty($targetAreaId)) {
+            jsonResponse(['success' => false, 'message' => 'Área destino requerida'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        $targetArea = $areaManager->getById($targetAreaId);
+        
+        if (!$targetArea) {
+            jsonResponse(['success' => false, 'message' => 'Área destino no encontrada'], 404);
+        }
+        
+        $result = $vehicleManager->transfer($id, $targetAreaId, $reason, $userId);
+        
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // OBTENER MOTIVOS DE BAJA DISPONIBLES
+    // =========================================================================
+    case 'unavailable_reasons':
+        jsonResponse([
+            'success' => true,
+            'reasons' => VehicleManager::getUnavailableReasons()
+        ]);
+        break;
+    
+    // =========================================================================
     // ACCIÓN NO VÁLIDA
     // =========================================================================
     default:

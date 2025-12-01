@@ -232,7 +232,7 @@ include ROOT_PATH . '/views/layout/header.php';
     
     <!-- Tarjetas de estadísticas -->
     <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body text-center">
                     <div class="h2 mb-0 text-primary"><?= $stats['total'] ?></div>
@@ -240,7 +240,7 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body text-center">
                     <div class="h2 mb-0 text-success"><?= $stats['available'] ?></div>
@@ -248,7 +248,7 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body text-center">
                     <div class="h2 mb-0 text-warning"><?= $stats['rented'] ?></div>
@@ -256,11 +256,19 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body text-center">
                     <div class="h2 mb-0 text-danger"><?= $stats['maintenance'] ?></div>
                     <small class="text-muted">Mantenimiento</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="h2 mb-0 text-secondary"><?= $stats['unavailable'] ?? 0 ?></div>
+                    <small class="text-muted">No Disponibles</small>
                 </div>
             </div>
         </div>
@@ -282,6 +290,9 @@ include ROOT_PATH . '/views/layout/header.php';
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-danger filter-btn" data-status="maintenance">
                     <i class="bi bi-tools me-1"></i>Mantenimiento
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary filter-btn" data-status="unavailable">
+                    <i class="bi bi-x-circle me-1"></i>No Disponibles
                 </button>
             </div>
         </div>
@@ -375,19 +386,49 @@ include ROOT_PATH . '/views/layout/header.php';
                                             title="Ver detalles">
                                         <i class="bi bi-eye"></i>
                                     </button>
-                                    <?php if ($canEdit): ?>
+                                    <?php if ($canEdit && $vehicle['status'] !== 'unavailable'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" 
                                             onclick="editVehicle('<?= htmlspecialchars($vehicle['id']) ?>')"
                                             title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <?php endif; ?>
-                                    <?php if ($canDelete): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" 
-                                            onclick="deleteVehicle('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
-                                            title="Eliminar">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                    
+                                    <?php if ($vehicle['status'] === 'unavailable'): ?>
+                                        <?php if ($isOwner): ?>
+                                        <!-- Restaurar - Solo Owner -->
+                                        <button type="button" class="btn btn-sm btn-outline-success" 
+                                                onclick="openRestoreModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?> (<?= htmlspecialchars($vehicle['plate']) ?>)', <?= htmlspecialchars(json_encode($vehicle['unavailable_info'] ?? [])) ?>)"
+                                                title="Restaurar vehículo">
+                                            <i class="bi bi-arrow-counterclockwise"></i>
+                                        </button>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <?php if ($canDelete && $vehicle['status'] === 'available'): ?>
+                                        <!-- Dar de Baja -->
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                                onclick="openUnavailableModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?> (<?= htmlspecialchars($vehicle['plate']) ?>)', <?= (int)($vehicle['mileage'] ?? 0) ?>)"
+                                                title="Dar de baja">
+                                            <i class="bi bi-x-circle"></i>
+                                        </button>
+                                        <?php endif; ?>
+                                        
+                                        <?php if ($isOwner && $vehicle['status'] === 'available'): ?>
+                                        <!-- Transferir - Solo Owner -->
+                                        <button type="button" class="btn btn-sm btn-outline-info" 
+                                                onclick="openTransferModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['area_id'] ?? '') ?>', '<?= htmlspecialchars($vehicle['area_name'] ?? 'Sin asignar') ?>', '<?= htmlspecialchars($vehicle['area_color'] ?? '#6c757d') ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>')"
+                                                title="Transferir a otra área">
+                                            <i class="bi bi-arrow-left-right"></i>
+                                        </button>
+                                        <?php endif; ?>
+                                        
+                                        <?php if ($canDelete): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                onclick="deleteVehicle('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
+                                                title="Eliminar">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -654,10 +695,163 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
+<!-- Modal Dar de Baja Vehículo -->
+<div class="modal fade" id="unavailableModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-x-circle me-2"></i>Dar de Baja Vehículo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    <strong>Atención:</strong> El vehículo <strong id="unavailableVehicleName"></strong> será marcado como no disponible.
+                </div>
+                
+                <div class="mb-3">
+                    <label for="unavailableReason" class="form-label">Motivo de baja <span class="text-danger">*</span></label>
+                    <select class="form-select" id="unavailableReason" required>
+                        <option value="">Seleccionar motivo...</option>
+                        <?php foreach (VehicleManager::getUnavailableReasons() as $value => $label): ?>
+                        <option value="<?= $value ?>"><?= $label ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="unavailableMileage" class="form-label">Kilometraje final</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" id="unavailableMileage" min="0" placeholder="Kilometraje actual">
+                        <span class="input-group-text">km</span>
+                    </div>
+                    <small class="text-muted">Se usará el kilometraje actual si no se especifica</small>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="unavailableNotes" class="form-label">Notas / Observaciones</label>
+                    <textarea class="form-control" id="unavailableNotes" rows="3" placeholder="Información adicional sobre la baja..."></textarea>
+                </div>
+                
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    <strong>Nota:</strong> El historial del vehículo se conservará pero no podrá registrar nuevas operaciones. Solo el propietario puede restaurar vehículos dados de baja.
+                </div>
+                
+                <input type="hidden" id="unavailableVehicleId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" onclick="confirmMarkUnavailable()">
+                    <i class="bi bi-x-circle me-1"></i>Confirmar Baja
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Restaurar Vehículo -->
+<div class="modal fade" id="restoreModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-arrow-counterclockwise me-2"></i>Restaurar Vehículo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center">
+                <i class="bi bi-arrow-counterclockwise text-success" style="font-size: 4rem;"></i>
+                <h5 class="mt-3">¿Restaurar vehículo?</h5>
+                <p class="text-muted mb-2">
+                    El vehículo <strong id="restoreVehicleName"></strong> será restaurado y estará disponible nuevamente.
+                </p>
+                <div id="restoreUnavailableInfo" class="text-start bg-light p-3 rounded small">
+                    <!-- Info de baja se llena dinámicamente -->
+                </div>
+                <input type="hidden" id="restoreVehicleId">
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" onclick="confirmRestore()">
+                    <i class="bi bi-check-lg me-1"></i>Restaurar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Transferir Vehículo -->
+<div class="modal fade" id="transferModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-arrow-left-right me-2"></i>Transferir Vehículo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center mb-4">
+                    <div id="transferVehiclePhoto" class="bg-secondary rounded me-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px; overflow: hidden;">
+                        <i class="bi bi-car-front text-white fs-4"></i>
+                    </div>
+                    <div>
+                        <h6 class="mb-0" id="transferVehicleName"></h6>
+                        <span class="badge bg-dark" id="transferVehiclePlate"></span>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Área actual:</label>
+                    <div class="d-flex align-items-center">
+                        <span class="badge me-2" id="transferCurrentAreaBadge" style="width: 16px; height: 16px;"></span>
+                        <span id="transferCurrentAreaName">Sin asignar</span>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="transferTargetArea" class="form-label fw-bold">Transferir a: <span class="text-danger">*</span></label>
+                    <select class="form-select" id="transferTargetArea" required>
+                        <option value="">Seleccionar área destino...</option>
+                        <?php foreach ($areaManager->getAll(true) as $area): ?>
+                        <option value="<?= htmlspecialchars($area['id']) ?>" data-color="<?= htmlspecialchars($area['color'] ?? '#667eea') ?>">
+                            <?= htmlspecialchars($area['name']) ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="transferReason" class="form-label">Motivo (opcional)</label>
+                    <textarea class="form-control" id="transferReason" rows="2" placeholder="Razón de la transferencia..."></textarea>
+                </div>
+                
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    El historial de rentas y mantenimientos se conservará intacto.
+                </div>
+                
+                <input type="hidden" id="transferVehicleId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="confirmTransfer()">
+                    <i class="bi bi-arrow-left-right me-1"></i>Transferir
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 // Variables globales
 const baseUrl = '<?= BASE_URL ?>';
 const csrfToken = '<?= generateCsrfToken() ?>';
+const isOwner = <?= $isOwner ? 'true' : 'false' ?>;
+const canDelete = <?= $canDelete ? 'true' : 'false' ?>;
 let vehicleTable = null;
 let currentVehicleId = null;
 
@@ -693,8 +887,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (status === 'all') {
                     vehicleTable.search('').columns().search('').draw();
                 } else {
-                    vehicleTable.columns(3).search(status === 'available' ? 'Disponible' : 
-                                                   status === 'rented' ? 'En Uso' : 'Mantenimiento').draw();
+                    const statusLabels = {
+                        'available': 'Disponible',
+                        'rented': 'En Uso',
+                        'maintenance': 'Mantenimiento',
+                        'unavailable': 'No Disponible'
+                    };
+                    vehicleTable.columns(3).search(statusLabels[status] || status).draw();
                 }
             }
         });
@@ -892,6 +1091,72 @@ function viewVehicle(id) {
                     </div>
                     ` : ''}
                     
+                    ${v.status === 'unavailable' && v.unavailable_info ? `
+                    <div class="mt-3 pt-3 border-top">
+                        <h6 class="text-danger">
+                            <i class="bi bi-exclamation-triangle me-2"></i>Información de Baja
+                        </h6>
+                        <div class="alert alert-secondary mb-0">
+                            <table class="table table-sm table-borderless mb-0">
+                                <tr>
+                                    <th width="35%">Motivo:</th>
+                                    <td><span class="badge bg-danger">${v.unavailable_info.reason_label || v.unavailable_info.reason}</span></td>
+                                </tr>
+                                <tr>
+                                    <th>Fecha de Baja:</th>
+                                    <td>${v.unavailable_info.date || 'N/A'}</td>
+                                </tr>
+                                ${v.unavailable_info.final_mileage ? `
+                                <tr>
+                                    <th>Km Final:</th>
+                                    <td>${Number(v.unavailable_info.final_mileage).toLocaleString()} km</td>
+                                </tr>
+                                ` : ''}
+                                ${v.unavailable_info.notes ? `
+                                <tr>
+                                    <th>Observaciones:</th>
+                                    <td>${v.unavailable_info.notes}</td>
+                                </tr>
+                                ` : ''}
+                                <tr>
+                                    <th>Registrado:</th>
+                                    <td><small class="text-muted">${formatDate(v.unavailable_info.marked_at)}</small></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                    ` : ''}
+                    
+                    ${v.transfer_history && v.transfer_history.length > 0 ? `
+                    <div class="mt-3 pt-3 border-top">
+                        <h6 class="text-info">
+                            <i class="bi bi-arrow-left-right me-2"></i>Historial de Transferencias
+                        </h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Desde</th>
+                                        <th>Hacia</th>
+                                        <th>Motivo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${v.transfer_history.map(t => `
+                                        <tr>
+                                            <td><small>${formatDate(t.transferred_at)}</small></td>
+                                            <td><span class="badge" style="background-color: ${t.from_area_color || '#6c757d'}">${t.from_area_name}</span></td>
+                                            <td><span class="badge" style="background-color: ${t.to_area_color || '#6c757d'}">${t.to_area_name}</span></td>
+                                            <td><small>${t.reason || '-'}</small></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    ` : ''}
+                    
                     <div class="mt-3 pt-3 border-top">
                         <small class="text-muted">
                             Creado: ${formatDate(v.created_at)} | 
@@ -900,13 +1165,18 @@ function viewVehicle(id) {
                     </div>
                 `;
                 
-                // Configurar botón de editar
+                // Configurar botón de editar (ocultar si está no disponible)
                 const editBtn = document.getElementById('editFromViewBtn');
                 if (editBtn) {
-                    editBtn.onclick = () => {
-                        bootstrap.Modal.getInstance(document.getElementById('viewVehicleModal')).hide();
-                        editVehicle(id);
-                    };
+                    if (v.status === 'unavailable') {
+                        editBtn.style.display = 'none';
+                    } else {
+                        editBtn.style.display = '';
+                        editBtn.onclick = () => {
+                            bootstrap.Modal.getInstance(document.getElementById('viewVehicleModal')).hide();
+                            editVehicle(id);
+                        };
+                    }
                 }
                 
                 // Abrir modal
@@ -1365,6 +1635,214 @@ function formatDate(dateStr) {
         hour: '2-digit',
         minute: '2-digit'
     });
+}
+
+// =============================================
+// FUNCIONES PARA DAR DE BAJA / RESTAURAR / TRANSFERIR
+// =============================================
+
+/**
+ * Abrir modal para dar de baja vehículo
+ */
+function openUnavailableModal(vehicleId, vehicleName, currentMileage) {
+    document.getElementById('unavailableVehicleId').value = vehicleId;
+    document.getElementById('unavailableVehicleName').textContent = vehicleName;
+    document.getElementById('unavailableMileage').value = currentMileage;
+    document.getElementById('unavailableMileage').min = currentMileage;
+    document.getElementById('unavailableReason').value = '';
+    document.getElementById('unavailableNotes').value = '';
+    
+    const modal = new bootstrap.Modal(document.getElementById('unavailableModal'));
+    modal.show();
+}
+
+/**
+ * Confirmar dar de baja vehículo
+ */
+async function confirmMarkUnavailable() {
+    const vehicleId = document.getElementById('unavailableVehicleId').value;
+    const reason = document.getElementById('unavailableReason').value;
+    const mileage = document.getElementById('unavailableMileage').value;
+    const notes = document.getElementById('unavailableNotes').value;
+    
+    if (!reason) {
+        showAlert('error', 'Debes seleccionar un motivo de baja');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'mark_unavailable',
+                id: vehicleId,
+                reason: reason,
+                final_mileage: mileage ? parseInt(mileage) : null,
+                notes: notes,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        bootstrap.Modal.getInstance(document.getElementById('unavailableModal')).hide();
+        
+        if (data.success) {
+            showAlert('success', data.message);
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert('error', data.message || 'Error al dar de baja el vehículo');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('error', 'Error de conexión');
+    }
+}
+
+/**
+ * Abrir modal para restaurar vehículo
+ */
+function openRestoreModal(vehicleId, vehicleName, unavailableInfo) {
+    document.getElementById('restoreVehicleId').value = vehicleId;
+    document.getElementById('restoreVehicleName').textContent = vehicleName;
+    
+    // Mostrar información de la baja
+    const infoContainer = document.getElementById('restoreUnavailableInfo');
+    if (unavailableInfo && Object.keys(unavailableInfo).length > 0) {
+        infoContainer.innerHTML = `
+            <p class="mb-1"><strong>Motivo de baja:</strong> ${unavailableInfo.reason_label || unavailableInfo.reason}</p>
+            <p class="mb-1"><strong>Fecha:</strong> ${unavailableInfo.date || 'N/A'}</p>
+            ${unavailableInfo.final_mileage ? `<p class="mb-1"><strong>Kilometraje final:</strong> ${Number(unavailableInfo.final_mileage).toLocaleString()} km</p>` : ''}
+            ${unavailableInfo.notes ? `<p class="mb-0"><strong>Notas:</strong> ${unavailableInfo.notes}</p>` : ''}
+        `;
+        infoContainer.style.display = 'block';
+    } else {
+        infoContainer.style.display = 'none';
+    }
+    
+    const modal = new bootstrap.Modal(document.getElementById('restoreModal'));
+    modal.show();
+}
+
+/**
+ * Confirmar restaurar vehículo
+ */
+async function confirmRestore() {
+    const vehicleId = document.getElementById('restoreVehicleId').value;
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'restore',
+                id: vehicleId,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        bootstrap.Modal.getInstance(document.getElementById('restoreModal')).hide();
+        
+        if (data.success) {
+            showAlert('success', data.message);
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert('error', data.message || 'Error al restaurar el vehículo');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('error', 'Error de conexión');
+    }
+}
+
+/**
+ * Abrir modal para transferir vehículo
+ */
+function openTransferModal(vehicleId, vehicleName, plate, currentAreaId, currentAreaName, currentAreaColor, photoPath) {
+    document.getElementById('transferVehicleId').value = vehicleId;
+    document.getElementById('transferVehicleName').textContent = vehicleName;
+    document.getElementById('transferVehiclePlate').textContent = plate;
+    document.getElementById('transferCurrentAreaName').textContent = currentAreaName || 'Sin asignar';
+    document.getElementById('transferCurrentAreaBadge').style.backgroundColor = currentAreaColor || '#6c757d';
+    document.getElementById('transferTargetArea').value = '';
+    document.getElementById('transferReason').value = '';
+    
+    // Foto del vehículo
+    const photoContainer = document.getElementById('transferVehiclePhoto');
+    if (photoPath) {
+        photoContainer.innerHTML = `<img src="${baseUrl}/${photoPath}" alt="${vehicleName}" style="width: 100%; height: 100%; object-fit: cover;">`;
+    } else {
+        photoContainer.innerHTML = '<i class="bi bi-car-front text-white fs-4"></i>';
+    }
+    
+    // Ocultar área actual del selector
+    const targetSelect = document.getElementById('transferTargetArea');
+    for (let option of targetSelect.options) {
+        if (option.value === currentAreaId) {
+            option.disabled = true;
+            option.style.display = 'none';
+        } else {
+            option.disabled = false;
+            option.style.display = '';
+        }
+    }
+    
+    const modal = new bootstrap.Modal(document.getElementById('transferModal'));
+    modal.show();
+}
+
+/**
+ * Confirmar transferir vehículo
+ */
+async function confirmTransfer() {
+    const vehicleId = document.getElementById('transferVehicleId').value;
+    const targetAreaId = document.getElementById('transferTargetArea').value;
+    const reason = document.getElementById('transferReason').value;
+    
+    if (!targetAreaId) {
+        showAlert('error', 'Debes seleccionar un área destino');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'transfer',
+                id: vehicleId,
+                target_area_id: targetAreaId,
+                reason: reason,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        bootstrap.Modal.getInstance(document.getElementById('transferModal')).hide();
+        
+        if (data.success) {
+            showAlert('success', data.message);
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert('error', data.message || 'Error al transferir el vehículo');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('error', 'Error de conexión');
+    }
 }
 </script>
 
