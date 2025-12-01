@@ -1968,6 +1968,42 @@ Bootstrap 5.3 proporciona variables CSS que se adaptan automáticamente al tema:
 ]
 ```
 
+### 6.2 Gestión de Fotos de Vehículos
+
+La funcionalidad de fotos permite subir, visualizar y eliminar imágenes asociadas a cada vehículo.
+
+#### Características
+
+- **Subida múltiple**: Permite seleccionar y subir varias fotos a la vez
+- **Drag & Drop**: Zona de arrastre para facilitar la carga de imágenes
+- **Vista previa**: Visualización instantánea antes de guardar
+- **Validaciones**: 
+  - Tamaño máximo: 2MB por imagen
+  - Formatos permitidos: JPG, PNG, GIF, WebP
+- **Galería**: Visualización de fotos en modal de detalles
+- **Eliminación**: Posibilidad de eliminar fotos existentes
+
+#### Endpoints API
+
+| Endpoint | Método | Descripción |
+|----------|--------|-------------|
+| `api/vehicles.php?action=upload_photo` | POST | Subir foto (FormData con `photo`, `id`, `csrf_token`) |
+| `api/vehicles.php?action=remove_photo` | POST | Eliminar foto (`id`, `photo_path`, `csrf_token`) |
+
+#### Almacenamiento
+
+Las fotos se almacenan en: `uploads/vehicles/`
+- Nomenclatura: `{vehicle_id}_{unique_id}.{extension}`
+- La ruta relativa se guarda en el array `photos` del vehículo
+
+#### Interfaz de Usuario
+
+El modal de crear/editar vehículo incluye una sección "Fotos del Vehículo" con:
+
+1. **Fotos existentes** (solo en edición): Muestra las fotos actuales con opción de eliminar
+2. **Zona de carga**: Área de drag & drop con input de archivos múltiple
+3. **Vista previa**: Grid con las imágenes seleccionadas antes de subir
+
 ---
 
 ## Fase 7: API de Sesión para Área/Vehículo Seleccionado

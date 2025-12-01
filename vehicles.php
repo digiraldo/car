@@ -113,6 +113,95 @@ include ROOT_PATH . '/views/layout/header.php';
 .modal-body::-webkit-scrollbar-thumb:hover {
     background: var(--bs-secondary, #6c757d);
 }
+
+/* Zona de subida de fotos */
+.upload-zone {
+    border-color: var(--bs-secondary) !important;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+.upload-zone:hover,
+.upload-zone.drag-over {
+    border-color: var(--bs-primary) !important;
+    background: rgba(var(--bs-primary-rgb), 0.1);
+}
+
+.upload-zone.drag-over {
+    transform: scale(1.02);
+}
+
+/* Vista previa de fotos */
+.photo-preview-item {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0.5rem;
+}
+
+.photo-preview-item img {
+    width: 100%;
+    height: 100px;
+    object-fit: cover;
+    transition: transform 0.3s;
+}
+
+.photo-preview-item:hover img {
+    transform: scale(1.05);
+}
+
+.photo-preview-item .photo-remove-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.photo-preview-item:hover .photo-remove-btn {
+    opacity: 1;
+}
+
+/* Fotos existentes */
+.existing-photo-item {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    border: 2px solid var(--bs-border-color);
+}
+
+.existing-photo-item img {
+    width: 100%;
+    height: 100px;
+    object-fit: cover;
+}
+
+.existing-photo-item .photo-delete-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.existing-photo-item:hover .photo-delete-btn {
+    opacity: 1;
+}
+
+.existing-photo-item.deleting {
+    opacity: 0.5;
+    pointer-events: none;
+}
 </style>
 
 <div class="container-fluid py-4">
@@ -444,6 +533,47 @@ include ROOT_PATH . '/views/layout/header.php';
                         </div>
                     </div>
                     
+                    <!-- Fotos del Vehículo -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-12">
+                            <h6 class="text-primary mb-3">
+                                <i class="bi bi-camera me-2"></i>Fotos del Vehículo
+                            </h6>
+                        </div>
+                        
+                        <!-- Contenedor de fotos existentes (solo visible en edición) -->
+                        <div class="col-12" id="existingPhotosContainer" style="display: none;">
+                            <label class="form-label">Fotos Actuales</label>
+                            <div class="row g-2" id="existingPhotosGrid">
+                                <!-- Se llenará dinámicamente -->
+                            </div>
+                        </div>
+                        
+                        <!-- Subir nuevas fotos -->
+                        <div class="col-12">
+                            <label for="vehiclePhotos" class="form-label">
+                                <span id="photoLabelText">Agregar Fotos</span>
+                                <small class="text-muted ms-2">(Máx. 2MB por imagen, formatos: JPG, PNG, GIF, WebP)</small>
+                            </label>
+                            <div class="upload-zone p-4 border border-2 border-dashed rounded text-center" 
+                                 id="uploadZone" style="cursor: pointer; transition: all 0.3s;">
+                                <input type="file" class="d-none" id="vehiclePhotos" name="photos[]" 
+                                       multiple accept="image/jpeg,image/png,image/gif,image/webp">
+                                <i class="bi bi-cloud-upload fs-1 text-muted mb-2 d-block"></i>
+                                <p class="mb-1 text-muted">Arrastra las imágenes aquí o haz clic para seleccionar</p>
+                                <small class="text-muted">Puedes seleccionar múltiples imágenes</small>
+                            </div>
+                        </div>
+                        
+                        <!-- Vista previa de nuevas fotos -->
+                        <div class="col-12" id="photoPreviewContainer" style="display: none;">
+                            <label class="form-label">Vista Previa</label>
+                            <div class="row g-2" id="photoPreviewGrid">
+                                <!-- Se llenará dinámicamente -->
+                            </div>
+                        </div>
+                    </div>
+                    
                     <!-- Notas -->
                     <div class="row g-3">
                         <div class="col-12">
@@ -591,6 +721,11 @@ function openCreateModal() {
     if (selectedAreaId && areaSelect) {
         areaSelect.value = selectedAreaId;
     }
+    
+    // Limpiar fotos
+    clearPhotoPreview();
+    hideExistingPhotos();
+    document.getElementById('photoLabelText').textContent = 'Agregar Fotos';
 }
 
 /**
@@ -598,6 +733,9 @@ function openCreateModal() {
  */
 function editVehicle(id) {
     currentVehicleId = id;
+    
+    // Limpiar fotos antes de cargar
+    clearPhotoPreview();
     
     // Cargar datos del vehículo
     fetch(`${baseUrl}/api/vehicles.php?action=get&id=${id}`)
@@ -624,6 +762,15 @@ function editVehicle(id) {
                 document.getElementById('modalTitle').textContent = 'Editar Vehículo';
                 document.getElementById('submitBtnText').textContent = 'Actualizar';
                 document.querySelector('#vehicleModal input[name="csrf_token"]').value = csrfToken;
+                
+                // Mostrar fotos existentes
+                if (v.photos && v.photos.length > 0) {
+                    showExistingPhotos(v.photos);
+                    document.getElementById('photoLabelText').textContent = 'Agregar Más Fotos';
+                } else {
+                    hideExistingPhotos();
+                    document.getElementById('photoLabelText').textContent = 'Agregar Fotos';
+                }
                 
                 // Abrir modal
                 const modal = new bootstrap.Modal(document.getElementById('vehicleModal'));
@@ -820,7 +967,7 @@ function deleteVehicle(id, plate) {
 /**
  * Manejar envío del formulario
  */
-function handleFormSubmit(e) {
+async function handleFormSubmit(e) {
     e.preventDefault();
     
     const form = e.target;
@@ -854,33 +1001,45 @@ function handleFormSubmit(e) {
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando...';
     
-    fetch(`${baseUrl}/api/vehicles.php`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest'
-        },
-        body: JSON.stringify(data)
-    })
-    .then(response => response.json())
-    .then(result => {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = `<i class="bi bi-check-circle me-1"></i><span id="submitBtnText">${isEdit ? 'Actualizar' : 'Guardar'}</span>`;
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify(data)
+        });
+        
+        const result = await response.json();
         
         if (result.success) {
+            // Obtener el ID del vehículo (nuevo o existente)
+            const vehicleId = result.vehicle?.id || data.id;
+            
+            // Subir fotos si hay fotos seleccionadas
+            if (selectedFiles.length > 0 && vehicleId) {
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Subiendo fotos...';
+                await uploadPhotos(vehicleId);
+            }
+            
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `<i class="bi bi-check-circle me-1"></i><span id="submitBtnText">${isEdit ? 'Actualizar' : 'Guardar'}</span>`;
+            
             bootstrap.Modal.getInstance(document.getElementById('vehicleModal')).hide();
             showAlert('success', result.message);
             setTimeout(() => location.reload(), 1500);
         } else {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `<i class="bi bi-check-circle me-1"></i><span id="submitBtnText">${isEdit ? 'Actualizar' : 'Guardar'}</span>`;
             showAlert('error', result.message || 'Error al guardar');
         }
-    })
-    .catch(error => {
+    } catch (error) {
         console.error('Error:', error);
         submitBtn.disabled = false;
         submitBtn.innerHTML = `<i class="bi bi-check-circle me-1"></i><span id="submitBtnText">${isEdit ? 'Actualizar' : 'Guardar'}</span>`;
         showAlert('error', 'Error de conexión');
-    });
+    }
 }
 
 /**
@@ -906,6 +1065,292 @@ function showAlert(type, message) {
         }
     }, 5000);
 }
+
+// =============================================
+// FUNCIONES DE GESTIÓN DE FOTOS
+// =============================================
+
+// Variables para fotos
+let selectedFiles = [];
+const maxFileSize = 2 * 1024 * 1024; // 2MB
+const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+/**
+ * Inicializar zona de subida de fotos
+ */
+function initPhotoUpload() {
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('vehiclePhotos');
+    
+    if (!uploadZone || !fileInput) return;
+    
+    // Click para abrir selector de archivos
+    uploadZone.addEventListener('click', () => fileInput.click());
+    
+    // Drag and drop
+    uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('drag-over');
+    });
+    
+    uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('drag-over');
+    });
+    
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('drag-over');
+        handleFiles(e.dataTransfer.files);
+    });
+    
+    // Selección de archivos
+    fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+    });
+}
+
+/**
+ * Procesar archivos seleccionados
+ */
+function handleFiles(files) {
+    for (let file of files) {
+        // Validar tipo
+        if (!allowedTypes.includes(file.type)) {
+            showAlert('error', `El archivo "${file.name}" no es una imagen válida`);
+            continue;
+        }
+        
+        // Validar tamaño
+        if (file.size > maxFileSize) {
+            showAlert('error', `El archivo "${file.name}" excede el tamaño máximo de 2MB`);
+            continue;
+        }
+        
+        // Añadir a la lista
+        selectedFiles.push(file);
+        addPhotoPreview(file);
+    }
+    
+    // Mostrar contenedor de vista previa
+    if (selectedFiles.length > 0) {
+        document.getElementById('photoPreviewContainer').style.display = 'block';
+    }
+}
+
+/**
+ * Añadir vista previa de una foto
+ */
+function addPhotoPreview(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const previewGrid = document.getElementById('photoPreviewGrid');
+        const index = selectedFiles.indexOf(file);
+        
+        const photoItem = document.createElement('div');
+        photoItem.className = 'col-4 col-md-3 col-lg-2';
+        photoItem.innerHTML = `
+            <div class="photo-preview-item" data-index="${index}">
+                <img src="${e.target.result}" alt="Vista previa" class="img-fluid">
+                <button type="button" class="btn btn-danger btn-sm photo-remove-btn" 
+                        onclick="removePreviewPhoto(${index})" title="Eliminar">
+                    <i class="bi bi-x"></i>
+                </button>
+            </div>
+        `;
+        previewGrid.appendChild(photoItem);
+    };
+    reader.readAsDataURL(file);
+}
+
+/**
+ * Eliminar foto de la vista previa
+ */
+function removePreviewPhoto(index) {
+    selectedFiles.splice(index, 1);
+    rebuildPhotoPreview();
+}
+
+/**
+ * Reconstruir vista previa de fotos
+ */
+function rebuildPhotoPreview() {
+    const previewGrid = document.getElementById('photoPreviewGrid');
+    previewGrid.innerHTML = '';
+    
+    if (selectedFiles.length === 0) {
+        document.getElementById('photoPreviewContainer').style.display = 'none';
+        return;
+    }
+    
+    selectedFiles.forEach((file, index) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const photoItem = document.createElement('div');
+            photoItem.className = 'col-4 col-md-3 col-lg-2';
+            photoItem.innerHTML = `
+                <div class="photo-preview-item" data-index="${index}">
+                    <img src="${e.target.result}" alt="Vista previa" class="img-fluid">
+                    <button type="button" class="btn btn-danger btn-sm photo-remove-btn" 
+                            onclick="removePreviewPhoto(${index})" title="Eliminar">
+                        <i class="bi bi-x"></i>
+                    </button>
+                </div>
+            `;
+            previewGrid.appendChild(photoItem);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+/**
+ * Limpiar vista previa de fotos
+ */
+function clearPhotoPreview() {
+    selectedFiles = [];
+    document.getElementById('photoPreviewGrid').innerHTML = '';
+    document.getElementById('photoPreviewContainer').style.display = 'none';
+    document.getElementById('vehiclePhotos').value = '';
+}
+
+/**
+ * Mostrar fotos existentes del vehículo
+ */
+function showExistingPhotos(photos) {
+    const container = document.getElementById('existingPhotosContainer');
+    const grid = document.getElementById('existingPhotosGrid');
+    
+    if (!photos || photos.length === 0) {
+        container.style.display = 'none';
+        return;
+    }
+    
+    grid.innerHTML = '';
+    
+    photos.forEach((photo, index) => {
+        const photoItem = document.createElement('div');
+        photoItem.className = 'col-4 col-md-3 col-lg-2';
+        photoItem.innerHTML = `
+            <div class="existing-photo-item" data-photo="${photo}">
+                <img src="${baseUrl}/${photo}" alt="Foto del vehículo" class="img-fluid" 
+                     onclick="window.open('${baseUrl}/${photo}', '_blank')" style="cursor: pointer;">
+                <button type="button" class="btn btn-danger btn-sm photo-delete-btn" 
+                        onclick="deleteExistingPhoto('${photo}')" title="Eliminar foto">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        `;
+        grid.appendChild(photoItem);
+    });
+    
+    container.style.display = 'block';
+}
+
+/**
+ * Ocultar fotos existentes
+ */
+function hideExistingPhotos() {
+    document.getElementById('existingPhotosContainer').style.display = 'none';
+    document.getElementById('existingPhotosGrid').innerHTML = '';
+}
+
+/**
+ * Eliminar foto existente del servidor
+ */
+function deleteExistingPhoto(photoPath) {
+    if (!confirm('¿Estás seguro de eliminar esta foto?')) return;
+    
+    const photoItem = document.querySelector(`.existing-photo-item[data-photo="${photoPath}"]`);
+    if (photoItem) {
+        photoItem.classList.add('deleting');
+    }
+    
+    fetch(`${baseUrl}/api/vehicles.php`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+            action: 'remove_photo',
+            id: currentVehicleId,
+            photo_path: photoPath,
+            csrf_token: csrfToken
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Foto eliminada correctamente');
+            // Eliminar el elemento del DOM
+            if (photoItem) {
+                photoItem.parentElement.remove();
+            }
+            // Verificar si quedan fotos
+            const grid = document.getElementById('existingPhotosGrid');
+            if (grid.children.length === 0) {
+                hideExistingPhotos();
+                document.getElementById('photoLabelText').textContent = 'Agregar Fotos';
+            }
+        } else {
+            if (photoItem) {
+                photoItem.classList.remove('deleting');
+            }
+            showAlert('error', data.message || 'Error al eliminar la foto');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        if (photoItem) {
+            photoItem.classList.remove('deleting');
+        }
+        showAlert('error', 'Error de conexión');
+    });
+}
+
+/**
+ * Subir fotos seleccionadas al servidor
+ */
+async function uploadPhotos(vehicleId) {
+    if (selectedFiles.length === 0) return true;
+    
+    let allSuccess = true;
+    
+    for (let file of selectedFiles) {
+        const formData = new FormData();
+        formData.append('action', 'upload_photo');
+        formData.append('id', vehicleId);
+        formData.append('photo', file);
+        formData.append('csrf_token', csrfToken);
+        
+        try {
+            const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: formData
+            });
+            
+            const result = await response.json();
+            
+            if (!result.success) {
+                showAlert('error', `Error al subir ${file.name}: ${result.message}`);
+                allSuccess = false;
+            }
+        } catch (error) {
+            console.error('Error uploading photo:', error);
+            showAlert('error', `Error al subir ${file.name}`);
+            allSuccess = false;
+        }
+    }
+    
+    return allSuccess;
+}
+
+// Inicializar cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', function() {
+    initPhotoUpload();
+});
 
 /**
  * Formatear fecha

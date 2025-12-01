@@ -359,7 +359,7 @@ switch ($action) {
         Middleware::requireCsrf();
         
         $id = $input['id'] ?? '';
-        $photo = $input['photo'] ?? '';
+        $photo = $input['photo_path'] ?? $input['photo'] ?? '';
         
         if (empty($id) || empty($photo)) {
             jsonResponse(['success' => false, 'message' => 'ID y ruta de foto son requeridos'], 400);
