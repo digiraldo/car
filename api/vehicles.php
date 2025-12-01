@@ -1,0 +1,510 @@
+<?php
+/**
+ * api/vehicles.php - API REST para Gestión de Vehículos
+ * 
+ * Endpoints disponibles:
+ * - list: Listar vehículos (filtrados por área/permisos)
+ * - get: Obtener un vehículo por ID
+ * - create: Crear nuevo vehículo
+ * - update: Actualizar vehículo existente
+ * - delete: Eliminar vehículo
+ * - change_status: Cambiar estado del vehículo
+ * - upload_photo: Subir foto del vehículo
+ * - remove_photo: Eliminar foto del vehículo
+ * - stats: Obtener estadísticas
+ * - search: Buscar vehículos
+ * - types: Obtener tipos de vehículos
+ */
+require_once __DIR__ . '/../config.php';
+
+// Verificar autenticación
+Middleware::apiRequireAuth();
+
+// Obtener acción
+$input = json_decode(file_get_contents('php://input'), true) ?? [];
+$action = $input['action'] ?? $_GET['action'] ?? '';
+
+// Instanciar managers
+$vehicleManager = new VehicleManager();
+$areaManager = new AreaManager();
+
+// Obtener contexto del usuario
+$userId = Middleware::getUserId();
+$userRole = Middleware::getUserRole();
+$isOwner = Middleware::isOwner();
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+
+// Obtener IDs de vehículos accesibles para el usuario
+$accessibleVehicleIds = Middleware::getUserVehicleIds();
+
+switch ($action) {
+    // =========================================================================
+    // LISTAR VEHÍCULOS
+    // =========================================================================
+    case 'list':
+        $areaId = $input['area_id'] ?? $_GET['area_id'] ?? $selectedAreaId;
+        $status = $input['status'] ?? $_GET['status'] ?? null;
+        
+        // Obtener todos los vehículos
+        $vehicles = $vehicleManager->getAll();
+        
+        // Filtrar por área si es especificada o por áreas accesibles
+        if ($areaId) {
+            // Verificar acceso al área
+            if (!$isOwner && !Middleware::requireAreaAccess($areaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta área'], 403);
+            }
+            $vehicles = array_filter($vehicles, fn($v) => ($v['area_id'] ?? '') === $areaId);
+        } else if (!$isOwner) {
+            // Filtrar por vehículos accesibles
+            $vehicles = array_filter($vehicles, fn($v) => in_array($v['id'] ?? '', $accessibleVehicleIds));
+        }
+        
+        // Filtrar por estado si es especificado
+        if ($status) {
+            $vehicles = array_filter($vehicles, fn($v) => ($v['status'] ?? '') === $status);
+        }
+        
+        $vehicles = array_values($vehicles);
+        
+        // Añadir información del área a cada vehículo
+        foreach ($vehicles as &$vehicle) {
+            if (!empty($vehicle['area_id'])) {
+                $area = $areaManager->getById($vehicle['area_id']);
+                $vehicle['area_name'] = $area ? $area['name'] : 'Área desconocida';
+                $vehicle['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
+            } else {
+                $vehicle['area_name'] = 'Sin asignar';
+                $vehicle['area_color'] = '#6c757d';
+            }
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'vehicles' => $vehicles,
+            'total' => count($vehicles)
+        ]);
+        break;
+    
+    // =========================================================================
+    // OBTENER UN VEHÍCULO
+    // =========================================================================
+    case 'get':
+        $id = $input['id'] ?? $_GET['id'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar acceso
+        if (!$isOwner && !in_array($id, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        // Añadir información del área
+        if (!empty($vehicle['area_id'])) {
+            $area = $areaManager->getById($vehicle['area_id']);
+            $vehicle['area_name'] = $area ? $area['name'] : 'Área desconocida';
+            $vehicle['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
+        } else {
+            $vehicle['area_name'] = 'Sin asignar';
+            $vehicle['area_color'] = '#6c757d';
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'vehicle' => $vehicle
+        ]);
+        break;
+    
+    // =========================================================================
+    // CREAR VEHÍCULO
+    // =========================================================================
+    case 'create':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        // Solo Owner o Admin de área pueden crear vehículos
+        $areaId = $input['area_id'] ?? $selectedAreaId;
+        
+        if (!$isOwner) {
+            if (!$areaId) {
+                jsonResponse(['success' => false, 'message' => 'Debes especificar un área para el vehículo'], 400);
+            }
+            
+            if (!Middleware::isAreaAdmin($areaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para crear vehículos en esta área'], 403);
+            }
+        }
+        
+        // Preparar datos
+        $data = [
+            'plate' => $input['plate'] ?? '',
+            'brand' => $input['brand'] ?? '',
+            'model' => $input['model'] ?? '',
+            'year' => $input['year'] ?? date('Y'),
+            'color' => $input['color'] ?? '',
+            'type' => $input['type'] ?? 'sedan',
+            'vin' => $input['vin'] ?? '',
+            'mileage' => $input['mileage'] ?? 0,
+            'rate_per_km' => $input['rate_per_km'] ?? 0,
+            'fuel_type' => $input['fuel_type'] ?? 'gasoline',
+            'transmission' => $input['transmission'] ?? 'manual',
+            'area_id' => $areaId,
+            'notes' => $input['notes'] ?? ''
+        ];
+        
+        $result = $vehicleManager->create($data);
+        
+        jsonResponse($result, $result['success'] ? 201 : 400);
+        break;
+    
+    // =========================================================================
+    // ACTUALIZAR VEHÍCULO
+    // =========================================================================
+    case 'update':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $input['id'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar permisos (Owner o Admin del área del vehículo)
+        if (!$isOwner) {
+            $vehicleAreaId = $vehicle['area_id'] ?? null;
+            if (!$vehicleAreaId || !Middleware::isAreaAdmin($vehicleAreaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para editar este vehículo'], 403);
+            }
+        }
+        
+        // Preparar datos para actualización
+        $data = [];
+        
+        if (isset($input['plate'])) $data['plate'] = $input['plate'];
+        if (isset($input['brand'])) $data['brand'] = $input['brand'];
+        if (isset($input['model'])) $data['model'] = $input['model'];
+        if (isset($input['year'])) $data['year'] = $input['year'];
+        if (isset($input['color'])) $data['color'] = $input['color'];
+        if (isset($input['type'])) $data['type'] = $input['type'];
+        if (isset($input['vin'])) $data['vin'] = $input['vin'];
+        if (isset($input['mileage'])) $data['mileage'] = $input['mileage'];
+        if (isset($input['rate_per_km'])) $data['rate_per_km'] = $input['rate_per_km'];
+        if (isset($input['fuel_type'])) $data['fuel_type'] = $input['fuel_type'];
+        if (isset($input['transmission'])) $data['transmission'] = $input['transmission'];
+        if (isset($input['notes'])) $data['notes'] = $input['notes'];
+        
+        // Cambio de área (solo Owner o si tiene acceso a ambas áreas)
+        if (array_key_exists('area_id', $input)) {
+            $newAreaId = $input['area_id'];
+            if (!$isOwner && $newAreaId && !Middleware::isAreaAdmin($newAreaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para asignar a esta área'], 403);
+            }
+            $data['area_id'] = $newAreaId;
+        }
+        
+        $result = $vehicleManager->update($id, $data);
+        
+        jsonResponse($result);
+        break;
+    
+    // =========================================================================
+    // ELIMINAR VEHÍCULO
+    // =========================================================================
+    case 'delete':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $input['id'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar permisos
+        if (!$isOwner) {
+            $vehicleAreaId = $vehicle['area_id'] ?? null;
+            if (!$vehicleAreaId || !Middleware::isAreaAdmin($vehicleAreaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permisos para eliminar este vehículo'], 403);
+            }
+        }
+        
+        $result = $vehicleManager->delete($id);
+        
+        jsonResponse($result);
+        break;
+    
+    // =========================================================================
+    // CAMBIAR ESTADO DEL VEHÍCULO
+    // =========================================================================
+    case 'change_status':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $input['id'] ?? '';
+        $status = $input['status'] ?? '';
+        
+        if (empty($id) || empty($status)) {
+            jsonResponse(['success' => false, 'message' => 'ID y estado son requeridos'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar acceso (Editor puede cambiar estado, Admin puede todo)
+        if (!$isOwner && !Middleware::requireVehicleAccess($id, 'editor')) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para modificar este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->changeStatus($id, $status);
+        
+        jsonResponse($result);
+        break;
+    
+    // =========================================================================
+    // SUBIR FOTO
+    // =========================================================================
+    case 'upload_photo':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $_POST['id'] ?? '';
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar permisos
+        if (!$isOwner && !Middleware::requireVehicleAccess($id, 'admin')) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para modificar este vehículo'], 403);
+        }
+        
+        if (!isset($_FILES['photo']) || $_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['success' => false, 'message' => 'Error al subir la foto'], 400);
+        }
+        
+        $file = $_FILES['photo'];
+        $fileType = mime_content_type($file['tmp_name']);
+        $fileSize = $file['size'];
+        
+        // Validar tipo de archivo
+        if (!in_array($fileType, ALLOWED_IMAGE_TYPES)) {
+            jsonResponse(['success' => false, 'message' => 'Tipo de archivo no permitido. Use JPG, PNG, GIF o WebP'], 400);
+        }
+        
+        // Validar tamaño
+        if ($fileSize > MAX_UPLOAD_SIZE) {
+            jsonResponse(['success' => false, 'message' => 'El archivo es muy grande. Máximo 2MB'], 400);
+        }
+        
+        // Crear directorio si no existe
+        $uploadDir = UPLOADS_PATH . '/vehicles';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        
+        // Generar nombre único
+        $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
+        $filename = $id . '_' . uniqid() . '.' . $extension;
+        $destination = $uploadDir . '/' . $filename;
+        
+        if (move_uploaded_file($file['tmp_name'], $destination)) {
+            $photoPath = 'uploads/vehicles/' . $filename;
+            $result = $vehicleManager->addPhoto($id, $photoPath);
+            
+            if ($result['success']) {
+                $result['photo'] = $photoPath;
+            }
+            
+            jsonResponse($result);
+        }
+        
+        jsonResponse(['success' => false, 'message' => 'Error al guardar la foto'], 500);
+        break;
+    
+    // =========================================================================
+    // ELIMINAR FOTO
+    // =========================================================================
+    case 'remove_photo':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $input['id'] ?? '';
+        $photo = $input['photo'] ?? '';
+        
+        if (empty($id) || empty($photo)) {
+            jsonResponse(['success' => false, 'message' => 'ID y ruta de foto son requeridos'], 400);
+        }
+        
+        $vehicle = $vehicleManager->getById($id);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        // Verificar permisos
+        if (!$isOwner && !Middleware::requireVehicleAccess($id, 'admin')) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para modificar este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->removePhoto($id, $photo);
+        
+        jsonResponse($result);
+        break;
+    
+    // =========================================================================
+    // ESTADÍSTICAS
+    // =========================================================================
+    case 'stats':
+        $areaId = $input['area_id'] ?? $_GET['area_id'] ?? $selectedAreaId;
+        
+        // Determinar qué vehículos incluir
+        if ($areaId) {
+            if (!$isOwner && !Middleware::requireAreaAccess($areaId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta área'], 403);
+            }
+            $vehicleIds = $areaManager->getVehicleIds($areaId);
+        } else if (!$isOwner) {
+            $vehicleIds = $accessibleVehicleIds;
+        } else {
+            $vehicleIds = null; // Owner ve todo
+        }
+        
+        $stats = $vehicleManager->getStats($vehicleIds);
+        
+        jsonResponse([
+            'success' => true,
+            'stats' => $stats
+        ]);
+        break;
+    
+    // =========================================================================
+    // BUSCAR
+    // =========================================================================
+    case 'search':
+        $query = $input['query'] ?? $_GET['query'] ?? '';
+        
+        if (empty($query)) {
+            jsonResponse(['success' => false, 'message' => 'Término de búsqueda requerido'], 400);
+        }
+        
+        // Buscar en vehículos accesibles
+        $vehicleIds = $isOwner ? null : $accessibleVehicleIds;
+        $vehicles = $vehicleManager->search($query, $vehicleIds);
+        
+        // Añadir información del área
+        foreach ($vehicles as &$vehicle) {
+            if (!empty($vehicle['area_id'])) {
+                $area = $areaManager->getById($vehicle['area_id']);
+                $vehicle['area_name'] = $area ? $area['name'] : 'Área desconocida';
+                $vehicle['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
+            } else {
+                $vehicle['area_name'] = 'Sin asignar';
+                $vehicle['area_color'] = '#6c757d';
+            }
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'vehicles' => $vehicles,
+            'total' => count($vehicles)
+        ]);
+        break;
+    
+    // =========================================================================
+    // OBTENER TIPOS Y OPCIONES
+    // =========================================================================
+    case 'types':
+        jsonResponse([
+            'success' => true,
+            'types' => VehicleManager::getVehicleTypes(),
+            'fuel_types' => VehicleManager::getFuelTypes(),
+            'transmission_types' => VehicleManager::getTransmissionTypes(),
+            'statuses' => VehicleManager::getVehicleStatuses()
+        ]);
+        break;
+    
+    // =========================================================================
+    // OBTENER ÁREAS DISPONIBLES PARA ASIGNACIÓN
+    // =========================================================================
+    case 'available_areas':
+        $areas = $isOwner ? $areaManager->getAll(true) : Middleware::getUserAdminAreas();
+        
+        $areasSimple = array_map(function($area) {
+            return [
+                'id' => $area['id'],
+                'name' => $area['name'],
+                'color' => $area['color'] ?? '#667eea',
+                'vehicles_count' => count($area['vehicles'] ?? [])
+            ];
+        }, $areas);
+        
+        jsonResponse([
+            'success' => true,
+            'areas' => array_values($areasSimple)
+        ]);
+        break;
+    
+    // =========================================================================
+    // ACTUALIZAR KILOMETRAJE
+    // =========================================================================
+    case 'update_mileage':
+        // Verificar CSRF
+        Middleware::requireCsrf();
+        
+        $id = $input['id'] ?? '';
+        $mileage = $input['mileage'] ?? 0;
+        
+        if (empty($id)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        if (!is_numeric($mileage) || $mileage < 0) {
+            jsonResponse(['success' => false, 'message' => 'Kilometraje inválido'], 400);
+        }
+        
+        // Verificar acceso
+        if (!$isOwner && !Middleware::requireVehicleAccess($id, 'editor')) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para modificar este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->updateMileage($id, (int)$mileage);
+        
+        jsonResponse($result);
+        break;
+    
+    // =========================================================================
+    // ACCIÓN NO VÁLIDA
+    // =========================================================================
+    default:
+        jsonResponse(['success' => false, 'message' => 'Acción no válida'], 400);
+}
