@@ -20,9 +20,9 @@ require_once __DIR__ . '/../config.php';
 // Verificar autenticación
 Middleware::apiRequireAuth();
 
-// Obtener acción
+// Obtener acción (puede venir de JSON, GET o POST para FormData)
 $input = json_decode(file_get_contents('php://input'), true) ?? [];
-$action = $input['action'] ?? $_GET['action'] ?? '';
+$action = $input['action'] ?? $_GET['action'] ?? $_POST['action'] ?? '';
 
 // Instanciar managers
 $vehicleManager = new VehicleManager();
