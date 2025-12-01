@@ -88,6 +88,7 @@ $totalVehicles = count($vehicles);
 $availableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'available'));
 $rentedVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'rented'));
 $maintenanceVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'maintenance'));
+$unavailableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'unavailable'));
 
 $activeRentals = count(array_filter($rentals, fn($r) => !isset($r['return_date']) || empty($r['return_date'])));
 $pendingMaintenances = count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'pending'));
@@ -131,13 +132,13 @@ include ROOT_PATH . '/views/layout/header.php';
         <?php endif; ?>
     </div>
     
-    <!-- Tarjetas de estadísticas -->
-    <div class="row g-4 mb-4">
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+    <!-- Tarjetas de estadísticas de vehículos (5 columnas) -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #667eea, #764ba2);">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <p class="stat-label mb-1">Total Vehículos</p>
+                        <p class="stat-label mb-1">Total</p>
                         <h2 class="stat-value mb-0"><?= $totalVehicles ?></h2>
                     </div>
                     <i class="bi bi-car-front stat-icon"></i>
@@ -145,8 +146,8 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
         </div>
         
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card" style="background: linear-gradient(135deg, #28a745, #20c997);">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #28a745, #20c997);">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <p class="stat-label mb-1">Disponibles</p>
@@ -157,8 +158,8 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
         </div>
         
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <p class="stat-label mb-1">En Uso</p>
@@ -169,14 +170,26 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
         </div>
         
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card" style="background: linear-gradient(135deg, #dc3545, #c82333);">
+        <div class="col-6 col-md-6 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #17a2b8, #138496);">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <p class="stat-label mb-1">En Mantenimiento</p>
+                        <p class="stat-label mb-1">Mantenimiento</p>
                         <h2 class="stat-value mb-0"><?= $maintenanceVehicles ?></h2>
                     </div>
                     <i class="bi bi-tools stat-icon"></i>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-6 col-md-6 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #6c757d, #495057);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">No Disponibles</p>
+                        <h2 class="stat-value mb-0"><?= $unavailableVehicles ?></h2>
+                    </div>
+                    <i class="bi bi-x-circle stat-icon"></i>
                 </div>
             </div>
         </div>
@@ -289,10 +302,10 @@ document.addEventListener('DOMContentLoaded', function() {
     new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Disponibles', 'En Uso', 'Mantenimiento'],
+            labels: ['Disponibles', 'En Uso', 'Mantenimiento', 'No Disponibles'],
             datasets: [{
-                data: [<?= $availableVehicles ?>, <?= $rentedVehicles ?>, <?= $maintenanceVehicles ?>],
-                backgroundColor: ['#28a745', '#ffc107', '#dc3545'],
+                data: [<?= $availableVehicles ?>, <?= $rentedVehicles ?>, <?= $maintenanceVehicles ?>, <?= $unavailableVehicles ?>],
+                backgroundColor: ['#28a745', '#ffc107', '#17a2b8', '#6c757d'],
                 borderWidth: 0
             }]
         },
