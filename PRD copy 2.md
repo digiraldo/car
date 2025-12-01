@@ -111,6 +111,7 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 
 
 - Quiero que cuando doy click en Nuevo Usuario, me muestre el listado de los usuarios ya creados con su imagen de perfil, nombre, nombre de usuario de el archivo users.json pero no mostrar el usuario o usuarios Owner, para que pueda seleccionar uno de ellos y asignarle un rol y un area, en lugar de crear un usuario nuevo desde cero, si no existe el usuario entonces crear el usuario nuevo desde cero.
+- Si soy clik en editar usuario, me muestre solo el modal de edicion como esta.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
