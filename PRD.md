@@ -3537,6 +3537,57 @@ if (!in_array($role, $allowedRoles)) {
 }
 ```
 
+#### 9.12.7 Visualización Contextual en Tabla de Usuarios
+
+La tabla de usuarios debe mostrar información contextual según el rol del usuario que la visualiza:
+
+##### Columna "Rol" - Comportamiento por Visor:
+| Visor | Qué se muestra |
+|-------|----------------|
+| **Owner** | Rol global del usuario (`$user['role']`) |
+| **Primary Admin** | Rol contextual del usuario en el área actual seleccionada |
+| **Admin** | Rol contextual del usuario en el área actual seleccionada |
+
+##### Columna "Áreas Asignadas" - Comportamiento por Visor:
+| Visor | Qué se muestra |
+|-------|----------------|
+| **Owner** | Todas las áreas del usuario con sus roles (PA/A/E) |
+| **Primary Admin** | Solo el área actual seleccionada |
+| **Admin** | Solo el área actual seleccionada |
+
+##### Lista de Usuarios Visibles - Por Visor:
+| Visor | Usuarios que ve |
+|-------|-----------------|
+| **Owner** | Todos los usuarios del sistema |
+| **Primary Admin** | Admin, Editor del área actual + **sí mismo** |
+| **Admin** | Editor del área actual + **sí mismo** |
+
+**IMPORTANTE**: El usuario que inició sesión debe aparecer siempre en su propia lista con el badge "Tú".
+
+##### Implementación en `users.php`:
+
+```php
+// Obtener rol contextual para mostrar en columna
+if (!$isOwner && $selectedAreaId) {
+    // Para PA/Admin: mostrar rol en el área actual
+    $displayRole = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+} else {
+    // Para Owner: mostrar rol global
+    $displayRole = $user['role'];
+}
+
+// Incluir al usuario actual en la lista
+$currentUserId = $_SESSION['user_id'];
+foreach ($allUsers as $user) {
+    // Siempre incluir al usuario que inició sesión
+    if ($user['id'] === $currentUserId) {
+        $users[] = $user;
+        continue;
+    }
+    // ... resto del filtrado por permisos
+}
+```
+
 ---
 
 ## Notas Técnicas Importantes

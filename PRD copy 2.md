@@ -101,3 +101,17 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
     - El usuario Editor, no pueda ni ver y acceder a usuarios.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+
+- En la tabla de usuarios en los roles de Owner, admin ppal y admin, las columnas de Rol y Áreas Asignadas, deben mostrar el rol contextual y las áreas asignadas de acuerdo al rol contextual, no el rol general del usuario.
+- En la tabla de usuarios en los roles de admin ppal y admin, no muestra el usuario que iniciò seccion como si lo muestra el usuario Owner con un badget con el texto Tú.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+- Quiero que cuando doy click en Nuevo Usuario, me muestre el listado de los usuarios ya creados con su imagen de perfil, nombre, nombre de usuario de el archivo users.json pero no mostrar el usuario o usuarios Owner, para que pueda seleccionar uno de ellos y asignarle un rol y un area, en lugar de crear un usuario nuevo desde cero, si no existe el usuario entonces crear el usuario nuevo desde cero.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+- en el Modal de Nuevo Usuario o Editar Usuario en el input de Rol, cambiamelo por algo donde si lo marco ese usuario va a ser tambien otro Ownwer que va por encima de los demas roles.

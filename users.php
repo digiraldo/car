@@ -60,6 +60,7 @@ if ($isOwner) {
     // Filtrar usuarios: solo los que pertenecen al área actual
     $allUsers = $authManager->getAllUsers(true);
     $users = [];
+    $currentUserId = $_SESSION['user_id'] ?? null;
     
     foreach ($allUsers as $user) {
         // NO mostrar owners a nadie que no sea owner
@@ -69,18 +70,24 @@ if ($isOwner) {
         
         // Si es Admin, no mostrar Primary Admins ni otros Admins
         if ($contextualRole === 'admin') {
-            // Admin solo puede ver Editors
+            // Admin solo puede ver Editors y a sí mismo
             if ($selectedAreaId) {
                 $area = $areaManager->getById($selectedAreaId);
-                if ($area && in_array($user['id'], $area['editors'] ?? [])) {
+                // Incluir a sí mismo siempre
+                if ($user['id'] === $currentUserId) {
+                    $users[] = $user;
+                } elseif ($area && in_array($user['id'], $area['editors'] ?? [])) {
                     $users[] = $user;
                 }
             }
         } else {
-            // Primary Admin puede ver Admin y Editor de su área
+            // Primary Admin puede ver Admin, Editor de su área y a sí mismo
             if ($selectedAreaId) {
                 $area = $areaManager->getById($selectedAreaId);
-                if ($area && (
+                // Incluir a sí mismo siempre
+                if ($user['id'] === $currentUserId) {
+                    $users[] = $user;
+                } elseif ($area && (
                     in_array($user['id'], $area['admins'] ?? []) ||
                     in_array($user['id'], $area['editors'] ?? [])
                 )) {
@@ -263,21 +270,40 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td>
                                 <?php
+                                // Determinar qué rol mostrar según el contexto
+                                // Para Owner: mostrar rol global del usuario
+                                // Para PA/Admin: mostrar rol contextual en el área actual
+                                $displayRole = $user['role']; // Por defecto el rol global
+                                
+                                if (!$isOwner && $selectedAreaId) {
+                                    // Obtener el rol del usuario en el área actual
+                                    $userRoleInArea = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+                                    if ($userRoleInArea) {
+                                        $displayRole = $userRoleInArea;
+                                    }
+                                }
+                                
                                 $roleBadges = [
                                     'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
+                                    'primary_admin' => ['bg' => 'purple', 'icon' => 'shield-lock-fill', 'text' => 'Admin Ppal'],
                                     'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin'],
                                     'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
                                 ];
-                                $badge = $roleBadges[$user['role']] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($user['role'])];
+                                $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole)];
                                 ?>
-                                <span class="badge bg-<?= $badge['bg'] ?>">
+                                <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
                                     <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                 </span>
                             </td>
                             <td>
                                 <?php 
                                 $userAreasList = $userAreas[$user['id']] ?? [];
-                                if (empty($userAreasList) && $user['role'] !== 'owner'): 
+                                
+                                // Para Owner: mostrar todas las áreas del usuario
+                                // Para PA/Admin: mostrar solo el área actual seleccionada
+                                if ($isOwner): 
+                                    // Comportamiento para Owner: todas las áreas
+                                    if (empty($userAreasList) && $user['role'] !== 'owner'): 
                                 ?>
                                     <span class="text-muted small">Sin áreas asignadas</span>
                                 <?php elseif ($user['role'] === 'owner'): ?>
@@ -300,6 +326,22 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                             <span class="badge bg-secondary">+<?= count($userAreasList) - 3 ?> más</span>
                                         <?php endif; ?>
                                     </div>
+                                <?php endif; ?>
+                                <?php else: 
+                                    // Comportamiento para PA/Admin: solo área actual
+                                    $currentAreaName = '';
+                                    $currentAreaColor = '';
+                                    foreach ($areas as $area) {
+                                        if ($area['id'] === $selectedAreaId) {
+                                            $currentAreaName = $area['name'];
+                                            $currentAreaColor = $area['color'];
+                                            break;
+                                        }
+                                    }
+                                ?>
+                                    <span class="badge" style="background-color: <?= htmlspecialchars($currentAreaColor) ?>;">
+                                        <?= htmlspecialchars($currentAreaName) ?>
+                                    </span>
                                 <?php endif; ?>
                             </td>
                             <td>
