@@ -3610,7 +3610,26 @@ foreach ($allUsers as $user) {
 
 ### Errores Comunes a Evitar
 
-1. **Verificar acceso antes de mostrar datos**:
+1. **Conflicto de nombres de variables con header.php**:
+   ```php
+   // ❌ INCORRECTO - $userAreas se sobrescribe en header.php
+   $userAreas = [];
+   foreach ($areas as $area) {
+       // construir mapa...
+   }
+   require_once ROOT_PATH . '/views/layout/header.php'; // ¡Sobrescribe $userAreas!
+   
+   // ✅ CORRECTO - usar nombre único para evitar conflicto
+   $userAreasMap = [];  // Nombre diferente
+   foreach ($areas as $area) {
+       // construir mapa...
+   }
+   require_once ROOT_PATH . '/views/layout/header.php'; // $userAreasMap no se afecta
+   ```
+   
+   > **Nota**: `views/layout/header.php` define `$userAreas = Middleware::getUserAreas()` para el menú de áreas. Cualquier variable con el mismo nombre será sobrescrita.
+
+2. **Verificar acceso antes de mostrar datos**:
    ```php
    // ❌ INCORRECTO - muestra todos los vehículos
    $vehicles = $vehicleManager->getAll();
@@ -3620,7 +3639,7 @@ foreach ($allUsers as $user) {
    $vehicles = $vehicleManager->getByIds($vehicleIds);
    ```
 
-2. **Siempre verificar permisos en APIs**:
+3. **Siempre verificar permisos en APIs**:
    ```php
    // En api/vehicles.php
    case 'delete':
@@ -3633,7 +3652,7 @@ foreach ($allUsers as $user) {
        // ... proceder con eliminación
    ```
 
-3. **Filtrar datos en reportes según área seleccionada**:
+4. **Filtrar datos en reportes según área seleccionada**:
    ```php
    $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
    $selectedVehicleId = $_SESSION['selected_vehicle_id'] ?? null;

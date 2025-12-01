@@ -99,28 +99,28 @@ if ($isOwner) {
 }
 
 // Crear mapa de áreas por usuario (incluir primary_admins)
-$userAreas = [];
+$userAreasMap = [];
 foreach ($areas as $area) {
     // Primary Admins
     foreach ($area['primary_admins'] ?? [] as $userId) {
-        if (!isset($userAreas[$userId])) {
-            $userAreas[$userId] = [];
+        if (!isset($userAreasMap[$userId])) {
+            $userAreasMap[$userId] = [];
         }
-        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin', 'color' => $area['color']];
+        $userAreasMap[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin', 'color' => $area['color']];
     }
     // Admins
     foreach ($area['admins'] ?? [] as $userId) {
-        if (!isset($userAreas[$userId])) {
-            $userAreas[$userId] = [];
+        if (!isset($userAreasMap[$userId])) {
+            $userAreasMap[$userId] = [];
         }
-        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color']];
+        $userAreasMap[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color']];
     }
     // Editors
     foreach ($area['editors'] ?? [] as $userId) {
-        if (!isset($userAreas[$userId])) {
-            $userAreas[$userId] = [];
+        if (!isset($userAreasMap[$userId])) {
+            $userAreasMap[$userId] = [];
         }
-        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color']];
+        $userAreasMap[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color']];
     }
 }
 
@@ -271,7 +271,7 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <td>
                                 <?php
                                 // Determinar qué rol(es) mostrar según el contexto
-                                $userAreasList = $userAreas[$user['id']] ?? [];
+                                $userAreasList = $userAreasMap[$user['id']] ?? [];
                                 
                                 $roleBadges = [
                                     'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],

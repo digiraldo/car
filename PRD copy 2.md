@@ -110,7 +110,12 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
+- El problema persiste, iniciando seccion con usuario `Owner`, el cual se llama `Propietario` con id: `user_ba06a3` del archivo `data\users.json`, solo el usuario `Propietario` con el badge `Tú`, muestra en la columna  `Rol: Owner` y en la columna `Áreas Asignadas: Todas las áreas`. En los demas usuarios muestra lo siguiente:
 
+    - En columna Rol: Sin roles asignados
+    - En columna Áreas Asignadas: Sin áreas asignadas
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
 
@@ -126,3 +131,7 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 - en el Modal de Nuevo Usuario o Editar Usuario en el input de Rol, cambiamelo por algo donde si lo marco ese usuario va a ser tambien otro Ownwer que va por encima de los demas roles.
+- 
+
+
+
