@@ -19,6 +19,34 @@ $userRole = Middleware::getUserRole();
 $userId = Middleware::getUserId();
 $isOwner = Middleware::isOwner();
 
+// Determinar el paso actual (1: área, 2: vehículo)
+$currentStep = isset($_GET['step']) ? intval($_GET['step']) : 1;
+
+// Si el usuario quiere cambiar de área (paso 1), limpiar la selección actual
+if ($currentStep === 1 && isset($_GET['change'])) {
+    $_SESSION['selected_area_id'] = null;
+    $_SESSION['selected_vehicle_id'] = null;
+}
+
+// Si no tiene áreas asignadas y no es owner
+if (empty($userAreas) && !$isOwner) {
+    setFlashMessage('warning', 'No tienes áreas asignadas. Contacta al administrador.');
+    redirect(BASE_URL . '/dashboard.php');
+}
+
+// Si es Owner y quiere ver todo
+if ($isOwner && isset($_GET['skip'])) {
+    $_SESSION['selected_area_id'] = null; // Ver todas las áreas
+    $_SESSION['selected_vehicle_id'] = null;
+    redirect(BASE_URL . '/dashboard.php');
+}
+
+// Si solo tiene una área, seleccionarla automáticamente
+if (count($userAreas) === 1 && empty($_SESSION['selected_area_id'])) {
+    $_SESSION['selected_area_id'] = $userAreas[0]['id'];
+    redirect(BASE_URL . '/select-area.php?step=2');
+}
+
 // Verificar si ya hay un área seleccionada (para mostrar paso de vehículo)
 $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
 $selectedArea = null;
@@ -45,36 +73,23 @@ if ($selectedAreaId) {
     }
 }
 
-// Determinar el paso actual (1: área, 2: vehículo)
-$currentStep = isset($_GET['step']) ? intval($_GET['step']) : 1;
+// Si estamos en paso 2 y el área tiene 0 o 1 vehículos, ir directo al dashboard
+if ($currentStep === 2 && $selectedAreaId) {
+    if (count($areaVehicles) <= 1) {
+        // No necesita seleccionar vehículo, ir directo al dashboard
+        redirect(BASE_URL . '/dashboard.php');
+    }
+}
+
 $showVehicleStep = ($currentStep === 2 && $selectedAreaId && count($areaVehicles) > 1);
-
-// Si solo tiene una área, seleccionarla automáticamente
-if (count($userAreas) === 1 && !$selectedAreaId) {
-    $_SESSION['selected_area_id'] = $userAreas[0]['id'];
-    redirect(BASE_URL . '/select-area.php?step=2');
-}
-
-// Si no tiene áreas asignadas y no es owner
-if (empty($userAreas) && !$isOwner) {
-    setFlashMessage('warning', 'No tienes áreas asignadas. Contacta al administrador.');
-    redirect(BASE_URL . '/dashboard.php');
-}
-
-// Si es Owner y quiere ver todo
-if ($isOwner && isset($_GET['skip'])) {
-    $_SESSION['selected_area_id'] = null; // Ver todas las áreas
-    $_SESSION['selected_vehicle_id'] = null;
-    redirect(BASE_URL . '/dashboard.php');
-}
 
 // Procesar selección de área (POST tradicional como fallback)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['area_id'])) {
-    $selectedAreaId = $_POST['area_id'];
+    $postAreaId = $_POST['area_id'];
     
     // Verificar acceso usando Middleware
-    if (Middleware::requireAreaAccess($selectedAreaId)) {
-        $_SESSION['selected_area_id'] = $selectedAreaId;
+    if (Middleware::requireAreaAccess($postAreaId)) {
+        $_SESSION['selected_area_id'] = $postAreaId;
         $_SESSION['selected_vehicle_id'] = null; // Limpiar vehículo seleccionado
         redirect(BASE_URL . '/select-area.php?step=2');
     } else {
@@ -293,7 +308,7 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
         </div>
         
         <div class="text-center mt-4">
-            <a href="<?= BASE_URL ?>/select-area.php?step=1" class="btn btn-outline-light me-2">
+            <a href="<?= BASE_URL ?>/select-area.php?step=1&change=1" class="btn btn-outline-light me-2">
                 <i class="bi bi-arrow-left me-2"></i>Cambiar Área
             </a>
             
