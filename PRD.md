@@ -1434,6 +1434,232 @@ class AreaManager
 
 ---
 
+## Fase 4.5: Sidebar Responsivo con Scroll y Modo Colapsado
+
+### 4.5.1 Características del Sidebar
+
+El sidebar del sistema incluye las siguientes características avanzadas:
+
+| Característica | Descripción |
+|----------------|-------------|
+| **Scroll automático** | Cuando hay muchos elementos de menú, aparece scroll vertical con estilizado personalizado |
+| **Modo colapsado** | Botón para colapsar a solo iconos (70px) manteniendo funcionalidad con tooltips |
+| **Persistencia** | El estado colapsado/expandido se guarda en localStorage |
+| **Responsivo móvil** | En pantallas pequeñas usa overlay y botón hamburguesa |
+| **Tooltips** | En modo colapsado, muestra nombre del menú al pasar el cursor |
+
+### 4.5.2 Estructura del Sidebar
+
+```html
+<aside class="sidebar" id="sidebar">
+    <!-- Cabecera con logo/icono y nombre del área -->
+    <div class="sidebar-brand">
+        <!-- Logo del área o icono predeterminado -->
+        <img src="..." class="rounded-circle" width="80" height="80">
+        <h4>CarTracker</h4>
+        <small>Nombre del Área</small>
+        <a href="..." class="website-link">Sitio Web</a>
+    </div>
+    
+    <!-- Contenedor scrollable del menú -->
+    <div class="sidebar-menu-container">
+        <ul class="sidebar-menu">
+            <li><a href="..." data-tooltip="Dashboard"><i class="bi bi-..."></i><span>Dashboard</span></a></li>
+            <!-- ... más elementos -->
+        </ul>
+    </div>
+    
+    <!-- Botón de colapsar (solo desktop) -->
+    <div class="sidebar-footer">
+        <button class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()">
+            <i class="bi bi-chevron-double-left"></i>
+            <span>Colapsar menú</span>
+        </button>
+    </div>
+</aside>
+```
+
+### 4.5.3 CSS del Sidebar
+
+```css
+:root {
+    --sidebar-width: 280px;
+    --sidebar-collapsed-width: 70px;
+    --sidebar-transition: all 0.3s ease;
+}
+
+/* Sidebar base */
+.sidebar {
+    width: var(--sidebar-width);
+    height: 100vh;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    transition: var(--sidebar-transition);
+}
+
+/* Sidebar colapsado */
+.sidebar.collapsed {
+    width: var(--sidebar-collapsed-width);
+}
+
+.sidebar.collapsed .sidebar-brand h4,
+.sidebar.collapsed .sidebar-brand small,
+.sidebar.collapsed .sidebar-menu span,
+.sidebar.collapsed .sidebar-section-title {
+    opacity: 0;
+    visibility: hidden;
+    width: 0;
+}
+
+.sidebar.collapsed .sidebar-menu a {
+    justify-content: center;
+}
+
+.sidebar.collapsed .sidebar-menu i {
+    margin-right: 0;
+}
+
+/* Tooltips en modo colapsado */
+.sidebar.collapsed .sidebar-menu a::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    background: #333;
+    color: white;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.375rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.sidebar.collapsed .sidebar-menu a:hover::after {
+    opacity: 1;
+}
+
+/* Contenedor scrollable */
+.sidebar-menu-container {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.3) transparent;
+}
+
+.sidebar-menu-container::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-menu-container::-webkit-scrollbar-thumb {
+    background-color: rgba(255,255,255,0.3);
+    border-radius: 3px;
+}
+
+/* Botón de toggle */
+.sidebar-footer {
+    padding: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.sidebar-toggle-btn {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    border-radius: 0.5rem;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+}
+
+.sidebar.collapsed .sidebar-toggle-btn i {
+    transform: rotate(180deg);
+}
+
+/* Main content ajuste */
+.main-wrapper {
+    margin-left: var(--sidebar-width);
+    transition: var(--sidebar-transition);
+}
+
+body.sidebar-collapsed .main-wrapper {
+    margin-left: var(--sidebar-collapsed-width);
+}
+
+/* Responsive móvil */
+@media (max-width: 992px) {
+    .sidebar {
+        transform: translateX(-100%);
+        width: var(--sidebar-width) !important;
+    }
+    
+    .sidebar.show {
+        transform: translateX(0);
+    }
+    
+    .main-wrapper {
+        margin-left: 0 !important;
+    }
+    
+    .sidebar-footer {
+        display: none;
+    }
+}
+```
+
+### 4.5.4 JavaScript del Sidebar
+
+```javascript
+// Toggle sidebar mobile (show/hide)
+function toggleSidebarMobile() {
+    document.getElementById('sidebar').classList.toggle('show');
+    document.getElementById('sidebarOverlay').classList.toggle('show');
+}
+
+// Toggle sidebar collapse (desktop - solo iconos)
+function toggleSidebarCollapse() {
+    const sidebar = document.getElementById('sidebar');
+    const body = document.body;
+    
+    sidebar.classList.toggle('collapsed');
+    body.classList.toggle('sidebar-collapsed');
+    
+    // Guardar preferencia en localStorage
+    const isCollapsed = sidebar.classList.contains('collapsed');
+    localStorage.setItem('sidebarCollapsed', isCollapsed);
+}
+
+// Restaurar estado del sidebar al cargar
+document.addEventListener('DOMContentLoaded', function() {
+    const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
+    
+    if (isCollapsed && window.innerWidth > 992) {
+        document.getElementById('sidebar').classList.add('collapsed');
+        document.body.classList.add('sidebar-collapsed');
+    }
+});
+
+// Cerrar sidebar al hacer clic en overlay (mobile)
+document.getElementById('sidebarOverlay')?.addEventListener('click', function() {
+    document.getElementById('sidebar').classList.remove('show');
+    this.classList.remove('show');
+});
+```
+
+### 4.5.5 Comportamiento
+
+| Pantalla | Modo Normal | Modo Colapsado |
+|----------|-------------|----------------|
+| **Desktop (>992px)** | Sidebar 280px fijo | Sidebar 70px con solo iconos + tooltips |
+| **Tablet/Mobile (≤992px)** | Oculto con overlay | No aplica (siempre menú completo) |
+
+---
+
 ## Fase 5: Footer Personalizado
 
 ### 5.1 Implementación en footer.php

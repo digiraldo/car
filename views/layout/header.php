@@ -55,16 +55,108 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
     
     <style>
+        :root {
+            --sidebar-width: 280px;
+            --sidebar-collapsed-width: 70px;
+            --sidebar-transition: all 0.3s ease;
+        }
+        
         /* Sidebar styles */
         .sidebar {
-            width: 280px;
-            min-height: 100vh;
+            width: var(--sidebar-width);
+            height: 100vh;
             background: linear-gradient(180deg, <?= $selectedAreaColor ?>, <?= adjustBrightness($selectedAreaColor, -30) ?>);
             position: fixed;
             left: 0;
             top: 0;
             z-index: 1000;
-            transition: all 0.3s ease;
+            transition: var(--sidebar-transition);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        /* Sidebar colapsado */
+        .sidebar.collapsed {
+            width: var(--sidebar-collapsed-width);
+        }
+        
+        .sidebar.collapsed .sidebar-brand h4,
+        .sidebar.collapsed .sidebar-brand small,
+        .sidebar.collapsed .sidebar-brand .website-link,
+        .sidebar.collapsed .sidebar-menu span,
+        .sidebar.collapsed .sidebar-section-title,
+        .sidebar.collapsed .sidebar-divider {
+            opacity: 0;
+            visibility: hidden;
+            width: 0;
+            height: 0;
+            overflow: hidden;
+        }
+        
+        .sidebar.collapsed .sidebar-brand {
+            padding: 1rem 0.5rem;
+        }
+        
+        .sidebar.collapsed .sidebar-brand img,
+        .sidebar.collapsed .sidebar-brand i.bi-car-front {
+            width: 50px !important;
+            height: 50px !important;
+            font-size: 1.5rem;
+        }
+        
+        .sidebar.collapsed .sidebar-menu li {
+            margin: 0.25rem 0.5rem;
+        }
+        
+        .sidebar.collapsed .sidebar-menu a {
+            justify-content: center;
+            padding: 0.75rem;
+        }
+        
+        .sidebar.collapsed .sidebar-menu i {
+            margin-right: 0;
+            font-size: 1.25rem;
+        }
+        
+        .sidebar.collapsed .sidebar-toggle-btn {
+            justify-content: center;
+        }
+        
+        .sidebar.collapsed .sidebar-toggle-btn span {
+            display: none;
+        }
+        
+        .sidebar.collapsed .sidebar-toggle-btn i {
+            transform: rotate(180deg);
+        }
+        
+        /* Tooltips para modo colapsado */
+        .sidebar.collapsed .sidebar-menu a {
+            position: relative;
+        }
+        
+        .sidebar.collapsed .sidebar-menu a::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            left: calc(100% + 10px);
+            top: 50%;
+            transform: translateY(-50%);
+            background: #333;
+            color: white;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s, visibility 0.2s;
+            z-index: 1001;
+        }
+        
+        .sidebar.collapsed .sidebar-menu a:hover::after {
+            opacity: 1;
+            visibility: visible;
         }
         
         .sidebar-brand {
@@ -72,15 +164,45 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             color: white;
             text-align: center;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            flex-shrink: 0;
+            transition: var(--sidebar-transition);
         }
         
         .sidebar-brand h4 {
             margin-bottom: 0.25rem;
+            transition: var(--sidebar-transition);
         }
         
         .sidebar-brand small {
             opacity: 0.8;
             font-size: 0.75rem;
+            transition: var(--sidebar-transition);
+        }
+        
+        /* Contenedor scrollable del menú */
+        .sidebar-menu-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.3) transparent;
+        }
+        
+        .sidebar-menu-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .sidebar-menu-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .sidebar-menu-container::-webkit-scrollbar-thumb {
+            background-color: rgba(255,255,255,0.3);
+            border-radius: 3px;
+        }
+        
+        .sidebar-menu-container::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(255,255,255,0.5);
         }
         
         .sidebar-menu {
@@ -91,6 +213,7 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
         
         .sidebar-menu li {
             margin: 0.25rem 0.75rem;
+            transition: var(--sidebar-transition);
         }
         
         .sidebar-menu a {
@@ -101,6 +224,7 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             border-radius: 0.5rem;
             transition: all 0.2s ease;
             text-decoration: none;
+            white-space: nowrap;
         }
         
         .sidebar-menu a:hover,
@@ -118,11 +242,18 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             margin-right: 0.75rem;
             text-align: center;
             font-size: 1.1rem;
+            flex-shrink: 0;
+            transition: var(--sidebar-transition);
+        }
+        
+        .sidebar-menu span {
+            transition: var(--sidebar-transition);
         }
         
         .sidebar-divider {
             border-top: 1px solid rgba(255, 255, 255, 0.1);
             margin: 0.5rem 1rem;
+            transition: var(--sidebar-transition);
         }
         
         .sidebar-section-title {
@@ -131,14 +262,53 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             text-transform: uppercase;
             padding: 0.5rem 1.75rem;
             margin-top: 0.5rem;
+            transition: var(--sidebar-transition);
+            white-space: nowrap;
+        }
+        
+        /* Botón de toggle del sidebar (parte inferior) */
+        .sidebar-footer {
+            padding: 0.75rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            flex-shrink: 0;
+        }
+        
+        .sidebar-toggle-btn {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            border-radius: 0.5rem;
+            color: rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .sidebar-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+        
+        .sidebar-toggle-btn i {
+            font-size: 1.1rem;
+            margin-right: 0.75rem;
+            transition: transform 0.3s ease;
         }
         
         /* Main content */
         .main-wrapper {
-            margin-left: 280px;
+            margin-left: var(--sidebar-width);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            transition: var(--sidebar-transition);
+        }
+        
+        body.sidebar-collapsed .main-wrapper {
+            margin-left: var(--sidebar-collapsed-width);
         }
         
         /* Top navbar */
@@ -156,40 +326,57 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
         }
         
         /* Mobile menu toggle */
-        .sidebar-toggle {
+        .sidebar-toggle-mobile {
             display: none;
+        }
+        
+        /* Overlay mobile */
+        .sidebar-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+            display: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .sidebar-overlay.show {
+            display: block;
+            opacity: 1;
         }
         
         @media (max-width: 992px) {
             .sidebar {
                 transform: translateX(-100%);
+                width: var(--sidebar-width) !important;
             }
             
             .sidebar.show {
                 transform: translateX(0);
             }
             
+            .sidebar.collapsed {
+                width: var(--sidebar-width) !important;
+            }
+            
             .main-wrapper {
-                margin-left: 0;
+                margin-left: 0 !important;
             }
             
-            .sidebar-toggle {
+            body.sidebar-collapsed .main-wrapper {
+                margin-left: 0 !important;
+            }
+            
+            .sidebar-toggle-mobile {
                 display: block;
             }
             
-            .sidebar-overlay {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.5);
-                z-index: 999;
+            .sidebar-footer {
                 display: none;
-            }
-            
-            .sidebar-overlay.show {
-                display: block;
             }
         }
     </style>
@@ -218,76 +405,87 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
             <small><?= htmlspecialchars($selectedAreaName) ?></small>
             <?php if ($selectedArea && !empty($selectedArea['website'])): ?>
                 <a href="<?= htmlspecialchars($selectedArea['website']) ?>" target="_blank" 
-                   class="d-block mt-1 text-white-50 small" style="text-decoration: none;">
+                   class="d-block mt-1 text-white-50 small website-link" style="text-decoration: none;">
                     <i class="bi bi-globe me-1"></i>Sitio Web
                 </a>
             <?php endif; ?>
         </div>
         
-        <ul class="sidebar-menu">
-            <li>
-                <a href="<?= BASE_URL ?>/dashboard.php" class="<?= basename($_SERVER['PHP_SELF']) === 'dashboard.php' ? 'active' : '' ?>">
-                    <i class="bi bi-speedometer2"></i>
-                    <span>Dashboard</span>
-                </a>
-            </li>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/vehicles.php" class="<?= basename($_SERVER['PHP_SELF']) === 'vehicles.php' ? 'active' : '' ?>">
-                    <i class="bi bi-car-front"></i>
-                    <span>Vehículos</span>
-                </a>
-            </li>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/rentals.php" class="<?= basename($_SERVER['PHP_SELF']) === 'rentals.php' ? 'active' : '' ?>">
-                    <i class="bi bi-key"></i>
-                    <span>Salidas</span>
-                </a>
-            </li>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/maintenances.php" class="<?= basename($_SERVER['PHP_SELF']) === 'maintenances.php' ? 'active' : '' ?>">
-                    <i class="bi bi-tools"></i>
-                    <span>Mantenimiento</span>
-                </a>
-            </li>
-            
-            <?php if (Middleware::can('view_reports', $selectedAreaId)): ?>
-            <li>
-                <a href="<?= BASE_URL ?>/reports.php" class="<?= basename($_SERVER['PHP_SELF']) === 'reports.php' ? 'active' : '' ?>">
-                    <i class="bi bi-graph-up"></i>
-                    <span>Reportes</span>
-                </a>
-            </li>
-            <?php endif; ?>
-            
-            <?php if ($isOwner): ?>
-            <div class="sidebar-divider"></div>
-            <div class="sidebar-section-title">Administración</div>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/areas.php" class="<?= basename($_SERVER['PHP_SELF']) === 'areas.php' ? 'active' : '' ?>">
-                    <i class="bi bi-building"></i>
-                    <span>Áreas</span>
-                </a>
-            </li>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/users.php" class="<?= basename($_SERVER['PHP_SELF']) === 'users.php' ? 'active' : '' ?>">
-                    <i class="bi bi-people"></i>
-                    <span>Usuarios</span>
-                </a>
-            </li>
-            
-            <li>
-                <a href="<?= BASE_URL ?>/settings.php" class="<?= basename($_SERVER['PHP_SELF']) === 'settings.php' ? 'active' : '' ?>">
-                    <i class="bi bi-gear"></i>
-                    <span>Configuración</span>
-                </a>
-            </li>
-            <?php endif; ?>
-        </ul>
+        <!-- Contenedor scrollable del menú -->
+        <div class="sidebar-menu-container">
+            <ul class="sidebar-menu">
+                <li>
+                    <a href="<?= BASE_URL ?>/dashboard.php" class="<?= basename($_SERVER['PHP_SELF']) === 'dashboard.php' ? 'active' : '' ?>" data-tooltip="Dashboard">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/vehicles.php" class="<?= basename($_SERVER['PHP_SELF']) === 'vehicles.php' ? 'active' : '' ?>" data-tooltip="Vehículos">
+                        <i class="bi bi-car-front"></i>
+                        <span>Vehículos</span>
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/rentals.php" class="<?= basename($_SERVER['PHP_SELF']) === 'rentals.php' ? 'active' : '' ?>" data-tooltip="Salidas">
+                        <i class="bi bi-key"></i>
+                        <span>Salidas</span>
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/maintenances.php" class="<?= basename($_SERVER['PHP_SELF']) === 'maintenances.php' ? 'active' : '' ?>" data-tooltip="Mantenimiento">
+                        <i class="bi bi-tools"></i>
+                        <span>Mantenimiento</span>
+                    </a>
+                </li>
+                
+                <?php if (Middleware::can('view_reports', $selectedAreaId)): ?>
+                <li>
+                    <a href="<?= BASE_URL ?>/reports.php" class="<?= basename($_SERVER['PHP_SELF']) === 'reports.php' ? 'active' : '' ?>" data-tooltip="Reportes">
+                        <i class="bi bi-graph-up"></i>
+                        <span>Reportes</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                
+                <?php if ($isOwner): ?>
+                <div class="sidebar-divider"></div>
+                <div class="sidebar-section-title">Administración</div>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/areas.php" class="<?= basename($_SERVER['PHP_SELF']) === 'areas.php' ? 'active' : '' ?>" data-tooltip="Áreas">
+                        <i class="bi bi-building"></i>
+                        <span>Áreas</span>
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/users.php" class="<?= basename($_SERVER['PHP_SELF']) === 'users.php' ? 'active' : '' ?>" data-tooltip="Usuarios">
+                        <i class="bi bi-people"></i>
+                        <span>Usuarios</span>
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="<?= BASE_URL ?>/settings.php" class="<?= basename($_SERVER['PHP_SELF']) === 'settings.php' ? 'active' : '' ?>" data-tooltip="Configuración">
+                        <i class="bi bi-gear"></i>
+                        <span>Configuración</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+            </ul>
+        </div>
+        
+        <!-- Botón para colapsar/expandir sidebar (desktop) -->
+        <div class="sidebar-footer">
+            <button class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Colapsar menú">
+                <i class="bi bi-chevron-double-left"></i>
+                <span>Colapsar menú</span>
+            </button>
+        </div>
     </aside>
     
     <!-- Main Content Wrapper -->
@@ -295,7 +493,7 @@ $roleName = $roleNames[$userRole] ?? 'Usuario';
         <!-- Top Navbar -->
         <nav class="top-navbar d-flex justify-content-between align-items-center">
             <div class="d-flex align-items-center">
-                <button class="btn btn-link sidebar-toggle me-2 text-dark" onclick="toggleSidebar()">
+                <button class="btn btn-link sidebar-toggle-mobile me-2 text-dark" onclick="toggleSidebarMobile()">
                     <i class="bi bi-list fs-4"></i>
                 </button>
                 <h5 class="mb-0 d-none d-md-block"><?= htmlspecialchars($pageTitle) ?></h5>

@@ -33,22 +33,46 @@
     <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
     
     <script>
-    // Toggle sidebar (mobile)
-    function toggleSidebar() {
+    // Toggle sidebar mobile (show/hide)
+    function toggleSidebarMobile() {
         document.getElementById('sidebar').classList.toggle('show');
         document.getElementById('sidebarOverlay').classList.toggle('show');
     }
     
-    // Cerrar sidebar al hacer clic fuera (mobile)
-    document.addEventListener('click', function(e) {
+    // Toggle sidebar collapse (desktop - solo iconos)
+    function toggleSidebarCollapse() {
         const sidebar = document.getElementById('sidebar');
-        const toggleBtn = document.querySelector('.sidebar-toggle');
+        const body = document.body;
         
-        if (window.innerWidth <= 992) {
-            if (!sidebar.contains(e.target) && !toggleBtn.contains(e.target)) {
-                sidebar.classList.remove('show');
-                document.getElementById('sidebarOverlay').classList.remove('show');
-            }
+        sidebar.classList.toggle('collapsed');
+        body.classList.toggle('sidebar-collapsed');
+        
+        // Guardar preferencia en localStorage
+        const isCollapsed = sidebar.classList.contains('collapsed');
+        localStorage.setItem('sidebarCollapsed', isCollapsed);
+    }
+    
+    // Restaurar estado del sidebar al cargar
+    document.addEventListener('DOMContentLoaded', function() {
+        const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
+        
+        if (isCollapsed && window.innerWidth > 992) {
+            document.getElementById('sidebar').classList.add('collapsed');
+            document.body.classList.add('sidebar-collapsed');
+        }
+    });
+    
+    // Cerrar sidebar al hacer clic en overlay (mobile)
+    document.getElementById('sidebarOverlay')?.addEventListener('click', function() {
+        document.getElementById('sidebar').classList.remove('show');
+        this.classList.remove('show');
+    });
+    
+    // Cerrar sidebar mobile al cambiar a desktop
+    window.addEventListener('resize', function() {
+        if (window.innerWidth > 992) {
+            document.getElementById('sidebar').classList.remove('show');
+            document.getElementById('sidebarOverlay').classList.remove('show');
         }
     });
     </script>

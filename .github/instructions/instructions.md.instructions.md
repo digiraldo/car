@@ -1,7 +1,7 @@
 ---
 applyTo: '**'
 ---
-- Cuando finalice una fase, Feature, fix o cualquier otra tarea, realiza el respectivo git commit con un mensaje claro y descriptivo.
+- Cuando finalice una fase, Feature, fix o cualquier otra tarea, realiza el respectivo git commit con un mensaje claro pero corto.
 - Utiliza por defecto el contenido del archivo PRD.md para responder a las siguientes instrucciones, a menos que se indique lo contrario.
 - Utiliza por defecto el idioma español para responder a las siguientes instrucciones, a menos que se indique lo contrario.
 - Haz un análisis detallado del archivo PRD.md y responde a las instrucciones basándote en su contenido.
