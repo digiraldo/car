@@ -22,15 +22,24 @@ $users = $authManager->getAllUsers(true); // Incluir inactivos
 $areaManager = new AreaManager();
 $areas = $areaManager->getAll();
 
-// Crear mapa de áreas por usuario
+// Crear mapa de áreas por usuario (incluir primary_admins)
 $userAreas = [];
 foreach ($areas as $area) {
+    // Primary Admins
+    foreach ($area['primary_admins'] ?? [] as $userId) {
+        if (!isset($userAreas[$userId])) {
+            $userAreas[$userId] = [];
+        }
+        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin', 'color' => $area['color']];
+    }
+    // Admins
     foreach ($area['admins'] ?? [] as $userId) {
         if (!isset($userAreas[$userId])) {
             $userAreas[$userId] = [];
         }
         $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color']];
     }
+    // Editors
     foreach ($area['editors'] ?? [] as $userId) {
         if (!isset($userAreas[$userId])) {
             $userAreas[$userId] = [];
@@ -38,6 +47,15 @@ foreach ($areas as $area) {
         $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color']];
     }
 }
+
+// Crear arrays para JavaScript
+$areasForJs = array_map(function($area) {
+    return [
+        'id' => $area['id'],
+        'name' => $area['name'],
+        'color' => $area['color']
+    ];
+}, $areas);
 
 require_once ROOT_PATH . '/views/layout/header.php';
 ?>
@@ -183,7 +201,11 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                         <?php foreach (array_slice($userAreasList, 0, 3) as $area): ?>
                                             <span class="badge" style="background-color: <?= htmlspecialchars($area['color']) ?>;">
                                                 <?= htmlspecialchars($area['name']) ?>
-                                                <small>(<?= $area['role'] === 'admin' ? 'A' : 'E' ?>)</small>
+                                                <small>(<?php 
+                                                    if ($area['role'] === 'primary_admin') echo 'PA';
+                                                    elseif ($area['role'] === 'admin') echo 'A';
+                                                    else echo 'E';
+                                                ?>)</small>
                                             </span>
                                         <?php endforeach; ?>
                                         <?php if (count($userAreasList) > 3): ?>
@@ -396,9 +418,64 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <!-- Información de roles -->
                             <div class="alert alert-info small mb-0">
                                 <i class="bi bi-info-circle me-1"></i>
+                                <strong>Admin Principal:</strong> Gestiona usuarios y admins en sus áreas asignadas.<br>
                                 <strong>Admin:</strong> Gestiona vehículos, rentas y mantenimientos en sus áreas asignadas.<br>
                                 <strong>Editor:</strong> Registra salidas y mantenimientos en sus áreas asignadas.
                             </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Separador -->
+                    <hr class="my-4">
+                    
+                    <!-- Sección de Asignación de Áreas -->
+                    <div class="area-assignment-section" id="areaAssignmentSection">
+                        <h6 class="mb-3">
+                            <i class="bi bi-building me-2"></i>Asignación de Áreas
+                            <span class="badge bg-secondary ms-2" id="assignedAreasCount">0</span>
+                        </h6>
+                        <p class="text-muted small mb-3">
+                            Selecciona las áreas donde el usuario tendrá acceso y define su rol en cada una.
+                        </p>
+                        
+                        <div class="row g-2" id="areaAssignmentList">
+                            <?php foreach ($areas as $area): ?>
+                            <div class="col-md-6">
+                                <div class="card border area-assignment-card" data-area-id="<?= htmlspecialchars($area['id']) ?>">
+                                    <div class="card-body p-2">
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <div class="d-flex align-items-center">
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input area-checkbox" type="checkbox" 
+                                                           id="area_<?= htmlspecialchars($area['id']) ?>"
+                                                           data-area-id="<?= htmlspecialchars($area['id']) ?>"
+                                                           onchange="toggleAreaAssignment('<?= htmlspecialchars($area['id']) ?>')">
+                                                </div>
+                                                <span class="ms-2 d-flex align-items-center">
+                                                    <span class="badge me-2" style="background-color: <?= htmlspecialchars($area['color']) ?>; width: 12px; height: 12px;"></span>
+                                                    <label class="form-check-label mb-0" for="area_<?= htmlspecialchars($area['id']) ?>">
+                                                        <?= htmlspecialchars($area['name']) ?>
+                                                    </label>
+                                                </span>
+                                            </div>
+                                            <select class="form-select form-select-sm area-role-select" 
+                                                    id="role_<?= htmlspecialchars($area['id']) ?>"
+                                                    data-area-id="<?= htmlspecialchars($area['id']) ?>"
+                                                    style="width: auto; min-width: 130px;" disabled>
+                                                <option value="editor">Editor</option>
+                                                <option value="admin">Admin</option>
+                                                <option value="primary_admin">Admin Principal</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                        
+                        <div class="mt-3 small text-muted">
+                            <i class="bi bi-lightbulb me-1"></i>
+                            <strong>Nota:</strong> Los usuarios sin áreas asignadas no podrán acceder al sistema.
                         </div>
                     </div>
                 </div>
@@ -586,12 +663,40 @@ require_once ROOT_PATH . '/views/layout/header.php';
     border-color: rgba(13, 202, 240, 0.2);
     color: var(--bs-body-color);
 }
+
+/* Area assignment cards */
+.area-assignment-card {
+    transition: all 0.2s ease;
+}
+
+.area-assignment-card.selected {
+    border-color: var(--bs-primary) !important;
+    background-color: rgba(var(--bs-primary-rgb), 0.05);
+}
+
+.area-assignment-card:hover {
+    border-color: var(--bs-border-color);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+[data-bs-theme="dark"] .area-assignment-card.selected {
+    background-color: rgba(var(--bs-primary-rgb), 0.15);
+}
+
+.area-assignment-section {
+    display: none;
+}
+
+.area-assignment-section.show {
+    display: block;
+}
 </style>
 
 <script>
 // Variables globales
 const baseUrl = '<?= BASE_URL ?>';
 const csrfToken = '<?= generateCsrfToken() ?>';
+const allAreas = <?= json_encode(array_values($areasForJs)) ?>;
 let userModal, passwordModal, deactivateModal;
 let currentUserData = null;
 let imageToRemove = false;
@@ -733,6 +838,91 @@ function removeProfileImage() {
     imageToRemove = true;
 }
 
+// Toggle area assignment
+function toggleAreaAssignment(areaId) {
+    const checkbox = document.getElementById(`area_${areaId}`);
+    const roleSelect = document.getElementById(`role_${areaId}`);
+    const card = document.querySelector(`.area-assignment-card[data-area-id="${areaId}"]`);
+    
+    if (checkbox.checked) {
+        roleSelect.disabled = false;
+        card.classList.add('selected');
+    } else {
+        roleSelect.disabled = true;
+        roleSelect.value = 'editor';
+        card.classList.remove('selected');
+    }
+    
+    updateAssignedAreasCount();
+}
+
+// Update assigned areas count
+function updateAssignedAreasCount() {
+    const checkboxes = document.querySelectorAll('.area-checkbox:checked');
+    const countBadge = document.getElementById('assignedAreasCount');
+    countBadge.textContent = checkboxes.length;
+    
+    // Highlight badge if no areas selected
+    if (checkboxes.length === 0) {
+        countBadge.classList.remove('bg-secondary', 'bg-primary');
+        countBadge.classList.add('bg-warning');
+    } else {
+        countBadge.classList.remove('bg-secondary', 'bg-warning');
+        countBadge.classList.add('bg-primary');
+    }
+}
+
+// Get area assignments from form
+function getAreaAssignments() {
+    const assignments = [];
+    const checkboxes = document.querySelectorAll('.area-checkbox:checked');
+    
+    checkboxes.forEach(checkbox => {
+        const areaId = checkbox.dataset.areaId;
+        const roleSelect = document.getElementById(`role_${areaId}`);
+        assignments.push({
+            area_id: areaId,
+            role: roleSelect.value
+        });
+    });
+    
+    return assignments;
+}
+
+// Set area assignments in form
+function setAreaAssignments(userAreas) {
+    // Reset all checkboxes and selects
+    document.querySelectorAll('.area-checkbox').forEach(checkbox => {
+        checkbox.checked = false;
+        const areaId = checkbox.dataset.areaId;
+        const roleSelect = document.getElementById(`role_${areaId}`);
+        roleSelect.disabled = true;
+        roleSelect.value = 'editor';
+        document.querySelector(`.area-assignment-card[data-area-id="${areaId}"]`)?.classList.remove('selected');
+    });
+    
+    // Set assignments from user data
+    if (userAreas && Array.isArray(userAreas)) {
+        userAreas.forEach(assignment => {
+            const areaId = assignment.id || assignment.area_id;
+            const role = assignment.role;
+            
+            const checkbox = document.getElementById(`area_${areaId}`);
+            const roleSelect = document.getElementById(`role_${areaId}`);
+            const card = document.querySelector(`.area-assignment-card[data-area-id="${areaId}"]`);
+            
+            if (checkbox && roleSelect) {
+                checkbox.checked = true;
+                roleSelect.disabled = false;
+                roleSelect.value = role;
+                card?.classList.add('selected');
+            }
+        });
+    }
+    
+    updateAssignedAreasCount();
+}
+
 // Abrir modal para crear
 function openCreateModal() {
     currentUserData = null;
@@ -752,6 +942,10 @@ function openCreateModal() {
     // Resetear preview de imagen
     document.getElementById('profilePreview').innerHTML = '<i class="bi bi-person-fill"></i>';
     document.getElementById('removeImageBtn').classList.add('d-none');
+    
+    // Mostrar sección de áreas y resetear asignaciones
+    document.getElementById('areaAssignmentSection').classList.add('show');
+    setAreaAssignments([]);
     
     userModal.show();
 }
@@ -790,13 +984,17 @@ async function openEditModal(userId) {
         // Mostrar estado
         document.getElementById('userActiveContainer').classList.remove('d-none');
         
-        // Si es owner, no permitir cambiar username ni rol
+        // Si es owner, no permitir cambiar username ni rol, ocultar sección de áreas
         if (currentUserData.role === 'owner') {
             document.getElementById('username').readOnly = true;
             document.getElementById('role').disabled = true;
+            document.getElementById('areaAssignmentSection').classList.remove('show');
         } else {
             document.getElementById('username').readOnly = false;
             document.getElementById('role').disabled = false;
+            document.getElementById('areaAssignmentSection').classList.add('show');
+            // Cargar áreas asignadas
+            setAreaAssignments(currentUserData.assigned_areas || []);
         }
         
         // Imagen de perfil
@@ -822,6 +1020,7 @@ async function openEditModal(userId) {
 async function saveUser() {
     const action = document.getElementById('userAction').value;
     const userId = document.getElementById('userId').value;
+    const userRole = document.getElementById('role').value;
     
     // Validar contraseñas si es creación
     if (action === 'create') {
@@ -832,6 +1031,13 @@ async function saveUser() {
             showAlert('Las contraseñas no coinciden', 'danger');
             return;
         }
+    }
+    
+    // Validar que tenga al menos un área asignada (excepto si es owner)
+    const areaAssignments = getAreaAssignments();
+    if (userRole !== 'owner' && areaAssignments.length === 0) {
+        showAlert('Debes asignar al menos un área al usuario', 'warning');
+        return;
     }
     
     const saveBtn = document.getElementById('saveUserBtn');
@@ -848,7 +1054,8 @@ async function saveUser() {
             username: document.getElementById('username').value,
             email: document.getElementById('email').value,
             phone: document.getElementById('phone').value,
-            role: document.getElementById('role').value
+            role: userRole,
+            area_assignments: areaAssignments
         };
         
         if (action === 'create') {

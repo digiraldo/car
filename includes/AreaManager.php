@@ -66,7 +66,34 @@ class AreaManager
     }
     
     /**
-     * Obtener áreas donde el usuario es admin
+     * Obtener áreas donde el usuario es Admin Principal
+     * @param string $userId ID del usuario
+     * @return array Lista de áreas
+     */
+    public function getAreasAsPrimaryAdmin(string $userId): array
+    {
+        $areas = $this->getAll(true);
+        
+        return array_values(array_filter($areas, function($area) use ($userId) {
+            return in_array($userId, $area['primary_admins'] ?? []);
+        }));
+    }
+    
+    /**
+     * Verificar si el usuario es Admin Principal de un área
+     * @param string $areaId ID del área
+     * @param string $userId ID del usuario
+     * @return bool
+     */
+    public function isPrimaryAdmin(string $areaId, string $userId): bool
+    {
+        $area = $this->getById($areaId);
+        if (!$area) return false;
+        return in_array($userId, $area['primary_admins'] ?? []);
+    }
+    
+    /**
+     * Obtener áreas donde el usuario es admin (regular o principal)
      * @param string $userId ID del usuario
      * @return array Lista de áreas
      */
@@ -75,7 +102,8 @@ class AreaManager
         $areas = $this->getAll(true);
         
         return array_values(array_filter($areas, function($area) use ($userId) {
-            return in_array($userId, $area['admins'] ?? []);
+            return in_array($userId, $area['admins'] ?? []) ||
+                   in_array($userId, $area['primary_admins'] ?? []);
         }));
     }
     
@@ -94,7 +122,7 @@ class AreaManager
     }
     
     /**
-     * Obtener todas las áreas donde el usuario tiene acceso (admin o editor)
+     * Obtener todas las áreas donde el usuario tiene acceso (admin principal, admin o editor)
      * @param string $userId ID del usuario
      * @return array Lista de áreas
      */
@@ -103,7 +131,8 @@ class AreaManager
         $areas = $this->getAll(true);
         
         return array_values(array_filter($areas, function($area) use ($userId) {
-            return in_array($userId, $area['admins'] ?? []) || 
+            return in_array($userId, $area['primary_admins'] ?? []) ||
+                   in_array($userId, $area['admins'] ?? []) || 
                    in_array($userId, $area['editors'] ?? []);
         }));
     }
@@ -132,6 +161,7 @@ class AreaManager
             'id' => generateId('area'),
             'name' => trim($data['name']),
             'description' => trim($data['description'] ?? ''),
+            'primary_admins' => $data['primary_admins'] ?? [],
             'admins' => $data['admins'] ?? [],
             'editors' => $data['editors'] ?? [],
             'vehicles' => $data['vehicles'] ?? [],
@@ -187,6 +217,9 @@ class AreaManager
         }
         if (isset($data['description'])) {
             $updates['description'] = trim($data['description']);
+        }
+        if (isset($data['primary_admins'])) {
+            $updates['primary_admins'] = $data['primary_admins'];
         }
         if (isset($data['admins'])) {
             $updates['admins'] = $data['admins'];
@@ -329,7 +362,72 @@ class AreaManager
     }
     
     /**
-     * Agregar admin a un área
+     * Agregar Admin Principal a un área
+     * @param string $areaId ID del área
+     * @param string $userId ID del usuario
+     * @return array Resultado de la operación
+     */
+    public function addPrimaryAdmin(string $areaId, string $userId): array
+    {
+        $area = $this->getById($areaId);
+        
+        if (!$area) {
+            return ['success' => false, 'message' => 'Área no encontrada'];
+        }
+        
+        $primaryAdmins = $area['primary_admins'] ?? [];
+        
+        if (in_array($userId, $primaryAdmins)) {
+            return ['success' => true, 'message' => 'El usuario ya es Admin Principal del área'];
+        }
+        
+        $primaryAdmins[] = $userId;
+        
+        // Remover de admins regulares si estaba
+        $admins = array_diff($area['admins'] ?? [], [$userId]);
+        // Remover de editores si estaba
+        $editors = array_diff($area['editors'] ?? [], [$userId]);
+        
+        if ($this->jsonHandler->update($this->dataFile, $areaId, [
+            'primary_admins' => $primaryAdmins,
+            'admins' => array_values($admins),
+            'editors' => array_values($editors),
+            'updated_at' => date('c')
+        ])) {
+            return ['success' => true, 'message' => 'Admin Principal agregado al área'];
+        }
+        
+        return ['success' => false, 'message' => 'Error al agregar Admin Principal'];
+    }
+    
+    /**
+     * Remover Admin Principal de un área
+     * @param string $areaId ID del área
+     * @param string $userId ID del usuario
+     * @return array Resultado de la operación
+     */
+    public function removePrimaryAdmin(string $areaId, string $userId): array
+    {
+        $area = $this->getById($areaId);
+        
+        if (!$area) {
+            return ['success' => false, 'message' => 'Área no encontrada'];
+        }
+        
+        $primaryAdmins = array_diff($area['primary_admins'] ?? [], [$userId]);
+        
+        if ($this->jsonHandler->update($this->dataFile, $areaId, [
+            'primary_admins' => array_values($primaryAdmins),
+            'updated_at' => date('c')
+        ])) {
+            return ['success' => true, 'message' => 'Admin Principal removido del área'];
+        }
+        
+        return ['success' => false, 'message' => 'Error al remover Admin Principal'];
+    }
+    
+    /**
+     * Agregar admin regular a un área
      * @param string $areaId ID del área
      * @param string $userId ID del usuario
      * @return array Resultado de la operación
@@ -340,6 +438,11 @@ class AreaManager
         
         if (!$area) {
             return ['success' => false, 'message' => 'Área no encontrada'];
+        }
+        
+        // No agregar si ya es Admin Principal
+        if (in_array($userId, $area['primary_admins'] ?? [])) {
+            return ['success' => true, 'message' => 'El usuario ya es Admin Principal del área'];
         }
         
         $admins = $area['admins'] ?? [];
@@ -404,8 +507,9 @@ class AreaManager
             return ['success' => false, 'message' => 'Área no encontrada'];
         }
         
-        // No agregar si ya es admin
-        if (in_array($userId, $area['admins'] ?? [])) {
+        // No agregar si ya es Admin Principal o Admin
+        if (in_array($userId, $area['primary_admins'] ?? []) || 
+            in_array($userId, $area['admins'] ?? [])) {
             return ['success' => false, 'message' => 'El usuario ya es admin del área'];
         }
         
@@ -454,7 +558,7 @@ class AreaManager
     }
     
     /**
-     * Remover usuario de todas las áreas (admin y editor)
+     * Remover usuario de todas las áreas (admin principal, admin y editor)
      * @param string $userId ID del usuario
      * @return bool
      */
@@ -463,10 +567,12 @@ class AreaManager
         $areas = $this->getAll();
         
         foreach ($areas as $area) {
+            $primaryAdmins = array_diff($area['primary_admins'] ?? [], [$userId]);
             $admins = array_diff($area['admins'] ?? [], [$userId]);
             $editors = array_diff($area['editors'] ?? [], [$userId]);
             
             $this->jsonHandler->update($this->dataFile, $area['id'], [
+                'primary_admins' => array_values($primaryAdmins),
                 'admins' => array_values($admins),
                 'editors' => array_values($editors),
                 'updated_at' => date('c')
@@ -489,11 +595,16 @@ class AreaManager
             return [];
         }
         
+        $totalPrimaryAdmins = count($area['primary_admins'] ?? []);
+        $totalAdmins = count($area['admins'] ?? []);
+        $totalEditors = count($area['editors'] ?? []);
+        
         return [
             'total_vehicles' => count($area['vehicles'] ?? []),
-            'total_admins' => count($area['admins'] ?? []),
-            'total_editors' => count($area['editors'] ?? []),
-            'total_users' => count($area['admins'] ?? []) + count($area['editors'] ?? [])
+            'total_primary_admins' => $totalPrimaryAdmins,
+            'total_admins' => $totalAdmins,
+            'total_editors' => $totalEditors,
+            'total_users' => $totalPrimaryAdmins + $totalAdmins + $totalEditors
         ];
     }
     
@@ -523,7 +634,12 @@ class AreaManager
             return false;
         }
         
-        // Es admin
+        // Es Admin Principal
+        if (in_array($userId, $area['primary_admins'] ?? [])) {
+            return true;
+        }
+        
+        // Es admin regular
         if (in_array($userId, $area['admins'] ?? [])) {
             return true;
         }
@@ -534,5 +650,34 @@ class AreaManager
         }
         
         return false;
+    }
+    
+    /**
+     * Obtener el rol del usuario en un área específica
+     * @param string $areaId ID del área
+     * @param string $userId ID del usuario
+     * @return string|null 'primary_admin', 'admin', 'editor' o null
+     */
+    public function getUserRoleInArea(string $areaId, string $userId): ?string
+    {
+        $area = $this->getById($areaId);
+        
+        if (!$area) {
+            return null;
+        }
+        
+        if (in_array($userId, $area['primary_admins'] ?? [])) {
+            return 'primary_admin';
+        }
+        
+        if (in_array($userId, $area['admins'] ?? [])) {
+            return 'admin';
+        }
+        
+        if (in_array($userId, $area['editors'] ?? [])) {
+            return 'editor';
+        }
+        
+        return null;
     }
 }

@@ -60,6 +60,67 @@ class Middleware
     }
     
     /**
+     * Verificar si el usuario puede crear usuarios
+     * Owner siempre puede, Admin Principal puede crear para sus áreas
+     * @return bool
+     */
+    public static function canCreateUsers(): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        // Owner siempre puede
+        if (self::isOwner()) {
+            return true;
+        }
+        
+        // Admin Principal puede crear usuarios para sus áreas
+        $areaManager = new AreaManager();
+        $primaryAdminAreas = $areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']);
+        
+        return !empty($primaryAdminAreas);
+    }
+    
+    /**
+     * Verificar si el usuario es Admin Principal de un área específica
+     * @param string $areaId ID del área
+     * @return bool
+     */
+    public static function isPrimaryAdmin(string $areaId): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        if (self::isOwner()) {
+            return true;
+        }
+        
+        $areaManager = new AreaManager();
+        return $areaManager->isPrimaryAdmin($areaId, $_SESSION['user_id']);
+    }
+    
+    /**
+     * Obtener las áreas donde el usuario puede crear usuarios
+     * @return array Lista de áreas
+     */
+    public static function getAreasForUserCreation(): array
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return [];
+        }
+        
+        $areaManager = new AreaManager();
+        
+        if (self::isOwner()) {
+            return $areaManager->getAll(true);
+        }
+        
+        return array_values($areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']));
+    }
+    
+    /**
      * Verificar si el usuario tiene acceso a un área específica
      * @param string $areaId ID del área
      * @param string $requiredRole Rol mínimo requerido ('admin' o 'editor')
@@ -84,6 +145,11 @@ class Middleware
         
         if (!$area || !($area['active'] ?? true)) {
             return false;
+        }
+        
+        // Verificar si es Admin Principal del área
+        if (in_array($userId, $area['primary_admins'] ?? [])) {
+            return true;
         }
         
         // Verificar si es admin del área
@@ -122,7 +188,11 @@ class Middleware
             return false;
         }
         
-        return in_array($_SESSION['user_id'], $area['admins'] ?? []);
+        $userId = $_SESSION['user_id'];
+        
+        // Es Admin Principal o Admin regular
+        return in_array($userId, $area['primary_admins'] ?? []) ||
+               in_array($userId, $area['admins'] ?? []);
     }
     
     /**
@@ -183,6 +253,12 @@ class Middleware
         $accessibleAreas = [];
         
         foreach ($allAreas as $area) {
+            // Es Admin Principal del área
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                $accessibleAreas[] = $area;
+                continue;
+            }
+            
             // Es admin del área
             if (in_array($userId, $area['admins'] ?? [])) {
                 $accessibleAreas[] = $area;
@@ -430,11 +506,12 @@ class Middleware
         // Definir matriz de permisos
         $permissions = [
             'manage_areas' => ['owner'],
-            'create_users' => ['owner'],
+            'create_users' => ['owner'],  // Para crear cualquier usuario
+            'create_area_users' => ['owner', 'admin'],  // Para crear usuarios en áreas (admin = primary_admin)
             'manage_settings' => ['owner'],
             'create_backups' => ['owner'],
             'view_all_areas' => ['owner'],
-            'assign_users_to_area' => ['owner', 'admin'],
+            'assign_users_to_area' => ['owner', 'admin'],  // admin = primary_admin para su área
             'create_vehicles' => ['owner', 'admin'],
             'edit_vehicles' => ['owner', 'admin'],
             'delete_vehicles' => ['owner', 'admin'],
@@ -456,6 +533,13 @@ class Middleware
         // Verificar rol global
         if (!in_array($userRole, $allowedRoles)) {
             return false;
+        }
+        
+        // Verificaciones especiales para acciones que requieren ser Primary Admin
+        if ($action === 'create_area_users' || $action === 'assign_users_to_area') {
+            if ($userRole !== 'owner' && $areaId) {
+                return self::isPrimaryAdmin($areaId);
+            }
         }
         
         // Si se requiere verificar área específica

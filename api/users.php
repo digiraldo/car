@@ -53,13 +53,15 @@ switch ($action) {
         // Remover contraseña
         unset($user['password']);
         
-        // Agregar áreas asignadas
+        // Agregar áreas asignadas (incluir primary_admins)
         $areaManager = new AreaManager();
         $allAreas = $areaManager->getAll();
         $userAreas = [];
         
         foreach ($allAreas as $area) {
-            if (in_array($userId, $area['admins'] ?? [])) {
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin'];
+            } elseif (in_array($userId, $area['admins'] ?? [])) {
                 $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
             } elseif (in_array($userId, $area['editors'] ?? [])) {
                 $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
@@ -91,10 +93,12 @@ switch ($action) {
         foreach ($users as &$user) {
             unset($user['password']);
             
-            // Agregar áreas asignadas
+            // Agregar áreas asignadas (incluir primary_admins)
             $userAreas = [];
             foreach ($allAreas as $area) {
-                if (in_array($user['id'], $area['admins'] ?? [])) {
+                if (in_array($user['id'], $area['primary_admins'] ?? [])) {
+                    $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin'];
+                } elseif (in_array($user['id'], $area['admins'] ?? [])) {
                     $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
                 } elseif (in_array($user['id'], $area['editors'] ?? [])) {
                     $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
@@ -134,13 +138,15 @@ switch ($action) {
         // Remover contraseña
         unset($user['password']);
         
-        // Agregar áreas asignadas
+        // Agregar áreas asignadas (incluir primary_admins)
         $areaManager = new AreaManager();
         $allAreas = $areaManager->getAll();
         $userAreas = [];
         
         foreach ($allAreas as $area) {
-            if (in_array($userId, $area['admins'] ?? [])) {
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin'];
+            } elseif (in_array($userId, $area['admins'] ?? [])) {
                 $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
             } elseif (in_array($userId, $area['editors'] ?? [])) {
                 $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
@@ -231,6 +237,33 @@ switch ($action) {
         if ($result['success']) {
             // Remover contraseña de la respuesta
             unset($result['user']['password']);
+            
+            // Procesar asignaciones de áreas
+            $areaAssignments = $input['area_assignments'] ?? [];
+            if (!empty($areaAssignments)) {
+                $areaManager = new AreaManager();
+                $newUserId = $result['user']['id'];
+                
+                foreach ($areaAssignments as $assignment) {
+                    $areaId = $assignment['area_id'] ?? '';
+                    $areaRole = $assignment['role'] ?? 'editor';
+                    
+                    if (!empty($areaId)) {
+                        switch ($areaRole) {
+                            case 'primary_admin':
+                                $areaManager->addPrimaryAdmin($areaId, $newUserId);
+                                break;
+                            case 'admin':
+                                $areaManager->addAdmin($areaId, $newUserId);
+                                break;
+                            case 'editor':
+                            default:
+                                $areaManager->addEditor($areaId, $newUserId);
+                                break;
+                        }
+                    }
+                }
+            }
             
             jsonResponse([
                 'success' => true,
@@ -345,34 +378,88 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 400);
         }
         
-        if (empty($updateData)) {
-            jsonResponse(['success' => false, 'message' => 'No hay datos para actualizar'], 400);
-        }
+        // Procesar asignaciones de áreas (solo si es Owner y el usuario no es Owner)
+        $areaAssignments = $input['area_assignments'] ?? null;
+        $areasUpdated = false;
         
-        $result = $authManager->updateUser($userId, $updateData);
-        
-        if ($result['success']) {
-            $updatedUser = $authManager->getUserById($userId);
-            unset($updatedUser['password']);
+        if ($isOwner && $areaAssignments !== null && $user['role'] !== 'owner') {
+            $areaManager = new AreaManager();
             
-            // Actualizar datos de sesión si es el usuario actual
-            if ($isSelf) {
-                if (isset($updateData['full_name'])) {
-                    $_SESSION['full_name'] = $updateData['full_name'];
-                }
-                if (isset($updateData['email'])) {
-                    $_SESSION['email'] = $updateData['email'];
+            // Primero eliminar al usuario de todas las áreas
+            $areaManager->removeUserFromAllAreas($userId);
+            
+            // Luego agregar las nuevas asignaciones
+            foreach ($areaAssignments as $assignment) {
+                $areaId = $assignment['area_id'] ?? '';
+                $areaRole = $assignment['role'] ?? 'editor';
+                
+                if (!empty($areaId)) {
+                    switch ($areaRole) {
+                        case 'primary_admin':
+                            $areaManager->addPrimaryAdmin($areaId, $userId);
+                            break;
+                        case 'admin':
+                            $areaManager->addAdmin($areaId, $userId);
+                            break;
+                        case 'editor':
+                        default:
+                            $areaManager->addEditor($areaId, $userId);
+                            break;
+                    }
                 }
             }
             
-            jsonResponse([
-                'success' => true,
-                'message' => 'Usuario actualizado exitosamente',
-                'user' => $updatedUser
-            ]);
-        } else {
-            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+            $areasUpdated = true;
         }
+        
+        // Si solo se actualizaron áreas y no hay otros datos
+        if (empty($updateData) && !$areasUpdated) {
+            jsonResponse(['success' => false, 'message' => 'No hay datos para actualizar'], 400);
+        }
+        
+        // Si hay datos para actualizar en el usuario
+        if (!empty($updateData)) {
+            $result = $authManager->updateUser($userId, $updateData);
+            
+            if (!$result['success']) {
+                jsonResponse(['success' => false, 'message' => $result['message']], 400);
+            }
+        }
+        
+        $updatedUser = $authManager->getUserById($userId);
+        unset($updatedUser['password']);
+        
+        // Agregar áreas asignadas a la respuesta
+        $areaManager = $areaManager ?? new AreaManager();
+        $allAreas = $areaManager->getAll();
+        $userAreas = [];
+        
+        foreach ($allAreas as $area) {
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'primary_admin'];
+            } elseif (in_array($userId, $area['admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
+            } elseif (in_array($userId, $area['editors'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
+            }
+        }
+        $updatedUser['assigned_areas'] = $userAreas;
+        
+        // Actualizar datos de sesión si es el usuario actual
+        if ($isSelf) {
+            if (isset($updateData['full_name'])) {
+                $_SESSION['full_name'] = $updateData['full_name'];
+            }
+            if (isset($updateData['email'])) {
+                $_SESSION['email'] = $updateData['email'];
+            }
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'message' => 'Usuario actualizado exitosamente',
+            'user' => $updatedUser
+        ]);
         break;
     
     // ==========================================
@@ -416,17 +503,9 @@ switch ($action) {
                 @unlink(ROOT_PATH . '/' . $user['profile_image']);
             }
             
-            // Eliminar de todas las áreas
+            // Eliminar de todas las áreas (incluir primary_admins)
             $areaManager = new AreaManager();
-            $allAreas = $areaManager->getAll();
-            foreach ($allAreas as $area) {
-                $admins = array_diff($area['admins'] ?? [], [$userId]);
-                $editors = array_diff($area['editors'] ?? [], [$userId]);
-                $areaManager->update($area['id'], [
-                    'admins' => array_values($admins),
-                    'editors' => array_values($editors)
-                ]);
-            }
+            $areaManager->removeUserFromAllAreas($userId);
             
             $result = $authManager->deleteUser($userId, true);
         } else {

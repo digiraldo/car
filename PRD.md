@@ -2533,6 +2533,645 @@ $pageTitle = 'Seleccionar Área de Trabajo';
 
 ---
 
+## Fase 9: Rediseño del Sistema RBAC con Asignación de Áreas al Crear Usuario
+
+### 9.1 Problema Identificado
+
+El sistema RBAC actual presenta las siguientes inconsistencias:
+
+1. **Duplicación de roles**: El campo `role` en `users.json` (owner/admin/editor) no se sincroniza con los arrays `admins[]` y `editors[]` de `areas.json`
+2. **Usuarios huérfanos**: Al crear un usuario admin/editor, no se asigna a ningún área, quedando sin acceso
+3. **Falta de Admin Principal**: No existe concepto de administrador principal por área que pueda delegar
+4. **Creación de usuarios limitada**: Solo el Owner puede crear usuarios, pero un Admin de área debería poder crear usuarios para sus áreas
+
+### 9.2 Nuevo Diseño RBAC
+
+#### 9.2.1 Jerarquía de Roles
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    JERARQUÍA DE ROLES                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐                                           │
+│  │    OWNER     │ ← Super Administrador Global              │
+│  │  (Global)    │   • Acceso total a todas las áreas        │
+│  │              │   • Crear/eliminar áreas                  │
+│  │              │   • Crear cualquier tipo de usuario       │
+│  │              │   • Configuración del sistema             │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │ ADMIN PPAL   │ ← Administrador Principal del Área        │
+│  │  (por área)  │   • Gestión completa de su área          │
+│  │              │   • Crear usuarios admin/editor para      │
+│  │              │     SUS áreas asignadas                   │
+│  │              │   • Asignar admins/editores a su área     │
+│  │              │   • Un área puede tener 1+ admin ppal     │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │    ADMIN     │ ← Administrador del Área                  │
+│  │  (por área)  │   • Gestión de vehículos, rentas,        │
+│  │              │     mantenimientos en su área             │
+│  │              │   • NO puede crear usuarios               │
+│  │              │   • NO puede asignar otros admins         │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │   EDITOR     │ ← Editor del Área                         │
+│  │  (por área)  │   • Registrar salidas/entradas           │
+│  │              │   • Registrar mantenimientos              │
+│  │              │   • Solo lectura de vehículos             │
+│  └──────────────┘                                           │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.2.2 Nueva Estructura de users.json
+
+El campo `role` en `users.json` define el **nivel máximo de permisos** del usuario:
+
+```json
+[
+    {
+        "id": "user_ba06a3",
+        "username": "admin",
+        "email": "admin@example.com",
+        "password": "$2y$10$...",
+        "role": "owner",
+        "full_name": "Administrador Principal",
+        "phone": "",
+        "profile_image": "uploads/profiles/user_ba06a3.png",
+        "active": true,
+        "created_at": "2024-01-01T00:00:00",
+        "last_login": "2024-11-30T10:30:00",
+        "created_by": null
+    },
+    {
+        "id": "user_0da2d6",
+        "username": "didier",
+        "email": "didier@example.com",
+        "password": "$2y$10$...",
+        "role": "admin",
+        "full_name": "Didier Giraldo",
+        "phone": "+52 555 123 4567",
+        "profile_image": null,
+        "active": true,
+        "created_at": "2024-01-15T00:00:00",
+        "last_login": "2024-11-29T08:00:00",
+        "created_by": "user_ba06a3"
+    }
+]
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `role` | string | Nivel máximo de permisos: `owner`, `admin`, `editor` |
+| `created_by` | string\|null | ID del usuario que lo creó (null para owner inicial) |
+
+#### 9.2.3 Nueva Estructura de areas.json
+
+Se agrega el concepto de `primary_admins` (administradores principales):
+
+```json
+[
+    {
+        "id": "682c2695244f3",
+        "name": "Centro Mateo",
+        "description": "Nuestra meta es ver cientos de obreros...",
+        "primary_admins": ["user_0da2d6"],
+        "admins": ["user_abc123"],
+        "editors": ["user_xyz789"],
+        "color": "#000b29",
+        "logo": "uploads/areas/682c2695244f3.png",
+        "website": "https://www.centromateo.org",
+        "vehicles": ["vehicle_40e397"],
+        "created_at": "2024-01-01T00:00:00",
+        "updated_at": "2024-12-01T00:22:53-05:00",
+        "active": true
+    }
+]
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `primary_admins` | array | IDs de administradores principales (pueden crear usuarios) |
+| `admins` | array | IDs de administradores regulares (gestión del área) |
+| `editors` | array | IDs de editores (registro de operaciones) |
+
+#### 9.2.4 Matriz de Permisos Actualizada
+
+| Permiso | Owner | Admin Ppal (área) | Admin (área) | Editor (área) |
+|---------|-------|-------------------|--------------|---------------|
+| Gestionar todas las áreas | ✅ | ❌ | ❌ | ❌ |
+| Crear áreas | ✅ | ❌ | ❌ | ❌ |
+| Eliminar áreas | ✅ | ❌ | ❌ | ❌ |
+| Configuración sistema | ✅ | ❌ | ❌ | ❌ |
+| Backups | ✅ | ❌ | ❌ | ❌ |
+| **Crear usuarios (cualquier rol)** | ✅ | ❌ | ❌ | ❌ |
+| **Crear usuarios admin/editor** | ✅ | ✅ (su área) | ❌ | ❌ |
+| **Asignar usuarios a área** | ✅ | ✅ (su área) | ❌ | ❌ |
+| Gestionar vehículos | ✅ | ✅ | ✅ | ❌ |
+| Registrar rentas/salidas | ✅ | ✅ | ✅ | ✅ |
+| Check-in retornos | ✅ | ✅ | ✅ | ✅ |
+| Registrar mantenimientos | ✅ | ✅ | ✅ | ✅ |
+| Completar mantenimientos | ✅ | ✅ | ✅ | ❌ |
+| Ver reportes | ✅ | ✅ | ✅ | ❌ |
+
+### 9.3 Flujo de Creación de Usuario
+
+#### 9.3.1 Owner Crea Usuario
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│              OWNER CREA USUARIO                             │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  1. Abre modal "Nuevo Usuario"                              │
+│  2. Completa datos básicos (nombre, email, contraseña)      │
+│  3. Selecciona ROL: admin | editor                          │
+│     ↓                                                        │
+│  4. SI rol = admin o editor:                                │
+│     → Aparece selector de áreas (multi-select)              │
+│     → OPCIONAL: Marcar como "Admin Principal"               │
+│  5. Guarda usuario                                          │
+│     → Se crea en users.json con role asignado               │
+│     → Se agrega a arrays de áreas seleccionadas             │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.3.2 Admin Principal Crea Usuario
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│          ADMIN PRINCIPAL CREA USUARIO                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  1. Abre modal "Nuevo Usuario" (desde área de trabajo)      │
+│  2. Completa datos básicos                                  │
+│  3. Selecciona ROL: admin | editor                          │
+│     ↓                                                        │
+│  4. ÁREAS: Solo puede asignar a las áreas donde             │
+│     él es Admin Principal                                    │
+│  5. Guarda usuario                                          │
+│     → Se crea con created_by = ID del admin ppal            │
+│     → Se agrega a arrays de áreas seleccionadas             │
+│                                                              │
+│  RESTRICCIONES:                                              │
+│  ✗ No puede crear usuarios Owner                            │
+│  ✗ No puede asignar usuarios a áreas donde NO es            │
+│    Admin Principal                                           │
+│  ✗ No puede asignar a otros como Admin Principal            │
+│    (solo Owner puede hacerlo)                               │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 9.4 Modificaciones al Modal de Crear/Editar Usuario
+
+El modal de usuarios en `users.php` debe incluir:
+
+1. **Selector de Rol**: admin | editor
+2. **Selector de Áreas** (aparece cuando rol ≠ owner):
+   - Lista de áreas disponibles (según permisos del creador)
+   - Checkbox múltiple para seleccionar áreas
+   - Para cada área: indicar si es Admin Principal (solo Owner)
+
+```html
+<!-- Sección de Asignación de Áreas (visible cuando rol != owner) -->
+<div class="mb-3" id="areaAssignmentSection" style="display: none;">
+    <label class="form-label fw-bold">
+        <i class="bi bi-building me-1"></i>Asignar a Áreas <span class="text-danger">*</span>
+    </label>
+    <div class="alert alert-info small mb-2">
+        <i class="bi bi-info-circle me-1"></i>
+        Un usuario admin/editor debe estar asignado al menos a un área para poder acceder al sistema.
+    </div>
+    
+    <div class="area-assignment-list">
+        <!-- Generado dinámicamente -->
+        <?php foreach ($availableAreas as $area): ?>
+        <div class="form-check mb-2 p-3 border rounded area-assignment-item" 
+             style="border-left: 4px solid <?= $area['color'] ?> !important;">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <input class="form-check-input" type="checkbox" 
+                           name="assigned_areas[]" value="<?= $area['id'] ?>"
+                           id="area_<?= $area['id'] ?>">
+                    <label class="form-check-label fw-semibold" for="area_<?= $area['id'] ?>">
+                        <?= htmlspecialchars($area['name']) ?>
+                    </label>
+                    <br>
+                    <small class="text-muted"><?= htmlspecialchars($area['description']) ?></small>
+                </div>
+                
+                <!-- Checkbox Admin Principal (solo visible para Owner) -->
+                <?php if (Middleware::isOwner()): ?>
+                <div class="form-check form-switch ms-3" id="primaryAdmin_<?= $area['id'] ?>_container" style="display: none;">
+                    <input class="form-check-input" type="checkbox" 
+                           name="primary_admin_areas[]" value="<?= $area['id'] ?>"
+                           id="primaryAdmin_<?= $area['id'] ?>">
+                    <label class="form-check-label small" for="primaryAdmin_<?= $area['id'] ?>">
+                        Admin Principal
+                    </label>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+```
+
+### 9.5 Lógica JavaScript para el Modal
+
+```javascript
+// Mostrar/ocultar sección de áreas según el rol seleccionado
+document.getElementById('role')?.addEventListener('change', function() {
+    const areaSection = document.getElementById('areaAssignmentSection');
+    const selectedRole = this.value;
+    
+    if (selectedRole === 'admin' || selectedRole === 'editor') {
+        areaSection.style.display = 'block';
+    } else {
+        areaSection.style.display = 'none';
+    }
+    
+    // Actualizar visibilidad de checkboxes "Admin Principal"
+    updatePrimaryAdminVisibility(selectedRole);
+});
+
+// Mostrar checkbox de Admin Principal solo cuando se selecciona admin
+function updatePrimaryAdminVisibility(role) {
+    const primaryAdminContainers = document.querySelectorAll('[id^="primaryAdmin_"][id$="_container"]');
+    
+    primaryAdminContainers.forEach(container => {
+        const areaId = container.id.replace('primaryAdmin_', '').replace('_container', '');
+        const areaCheckbox = document.getElementById('area_' + areaId);
+        
+        if (role === 'admin' && areaCheckbox?.checked) {
+            container.style.display = 'block';
+        } else {
+            container.style.display = 'none';
+            // Desmarcar el checkbox de Admin Principal
+            document.getElementById('primaryAdmin_' + areaId).checked = false;
+        }
+    });
+}
+
+// Cuando se marca/desmarca un área, actualizar visibilidad de Admin Principal
+document.querySelectorAll('input[name="assigned_areas[]"]').forEach(checkbox => {
+    checkbox.addEventListener('change', function() {
+        const role = document.getElementById('role').value;
+        updatePrimaryAdminVisibility(role);
+    });
+});
+```
+
+### 9.6 Actualización de api/users.php (action: create)
+
+```php
+case 'create':
+    // Validar CSRF
+    Middleware::requireCsrf($input);
+    
+    // Determinar permisos del creador
+    $creatorId = $_SESSION['user_id'];
+    $creatorRole = $_SESSION['user_role'];
+    $isOwner = $creatorRole === 'owner';
+    
+    // Si es Admin Principal, solo puede crear admin/editor
+    if (!$isOwner) {
+        // Verificar que sea Admin Principal de al menos un área
+        $adminPrimaryAreas = $areaManager->getAreasAsPrimaryAdmin($creatorId);
+        if (empty($adminPrimaryAreas)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para crear usuarios'], 403);
+        }
+        
+        // Solo puede crear admin o editor
+        if (!in_array($input['role'], ['admin', 'editor'])) {
+            jsonResponse(['success' => false, 'message' => 'Solo puedes crear usuarios admin o editor'], 403);
+        }
+    }
+    
+    // Validar datos requeridos
+    $username = trim($input['username'] ?? '');
+    $email = trim($input['email'] ?? '');
+    $password = $input['password'] ?? '';
+    $role = $input['role'] ?? 'editor';
+    $assignedAreas = $input['assigned_areas'] ?? [];
+    $primaryAdminAreas = $input['primary_admin_areas'] ?? [];
+    
+    // Si el rol es admin o editor, debe tener al menos un área asignada
+    if (in_array($role, ['admin', 'editor']) && empty($assignedAreas)) {
+        jsonResponse(['success' => false, 'message' => 'Debes asignar al menos un área al usuario'], 400);
+    }
+    
+    // Si no es Owner, validar que solo asigne a sus áreas
+    if (!$isOwner) {
+        $allowedAreaIds = array_column($adminPrimaryAreas, 'id');
+        foreach ($assignedAreas as $areaId) {
+            if (!in_array($areaId, $allowedAreaIds)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permiso para asignar usuarios a esa área'], 403);
+            }
+        }
+        // Admin Principal no puede asignar otros como Admin Principal
+        $primaryAdminAreas = [];
+    }
+    
+    // Crear usuario
+    $userData = [
+        'username' => strtolower($username),
+        'email' => strtolower($email),
+        'password' => $password,
+        'role' => $role,
+        'full_name' => trim($input['full_name'] ?? ''),
+        'phone' => trim($input['phone'] ?? ''),
+        'created_by' => $creatorId
+    ];
+    
+    $result = $authManager->createUser($userData);
+    
+    if ($result['success']) {
+        $newUserId = $result['user']['id'];
+        
+        // Asignar usuario a las áreas seleccionadas
+        foreach ($assignedAreas as $areaId) {
+            $isPrimaryAdmin = in_array($areaId, $primaryAdminAreas);
+            
+            if ($role === 'admin') {
+                if ($isPrimaryAdmin) {
+                    $areaManager->addPrimaryAdmin($areaId, $newUserId);
+                } else {
+                    $areaManager->addAdmin($areaId, $newUserId);
+                }
+            } else {
+                $areaManager->addEditor($areaId, $newUserId);
+            }
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'message' => 'Usuario creado y asignado a las áreas exitosamente',
+            'user' => $result['user']
+        ]);
+    } else {
+        jsonResponse(['success' => false, 'message' => $result['message']], 400);
+    }
+    break;
+```
+
+### 9.7 Nuevos Métodos en AreaManager.php
+
+```php
+/**
+ * Obtener áreas donde el usuario es Admin Principal
+ * @param string $userId
+ * @return array
+ */
+public function getAreasAsPrimaryAdmin(string $userId): array
+{
+    $areas = $this->getAll();
+    return array_filter($areas, function($area) use ($userId) {
+        return in_array($userId, $area['primary_admins'] ?? []);
+    });
+}
+
+/**
+ * Verificar si el usuario es Admin Principal de un área
+ * @param string $areaId
+ * @param string $userId
+ * @return bool
+ */
+public function isPrimaryAdmin(string $areaId, string $userId): bool
+{
+    $area = $this->getById($areaId);
+    if (!$area) return false;
+    return in_array($userId, $area['primary_admins'] ?? []);
+}
+
+/**
+ * Agregar Admin Principal a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addPrimaryAdmin(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // Inicializar array si no existe
+            if (!isset($area['primary_admins'])) {
+                $area['primary_admins'] = [];
+            }
+            
+            // Agregar si no existe
+            if (!in_array($userId, $area['primary_admins'])) {
+                $area['primary_admins'][] = $userId;
+            }
+            
+            // Remover de admins regulares si está
+            $area['admins'] = array_values(array_diff($area['admins'] ?? [], [$userId]));
+            // Remover de editores si está
+            $area['editors'] = array_values(array_diff($area['editors'] ?? [], [$userId]));
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Admin Principal agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Admin Principal'];
+}
+
+/**
+ * Agregar Admin regular a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addAdmin(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // No agregar si ya es Admin Principal
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                return ['success' => true, 'message' => 'Usuario ya es Admin Principal'];
+            }
+            
+            if (!in_array($userId, $area['admins'] ?? [])) {
+                $area['admins'][] = $userId;
+            }
+            
+            // Remover de editores si está
+            $area['editors'] = array_values(array_diff($area['editors'] ?? [], [$userId]));
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Admin agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Admin'];
+}
+
+/**
+ * Agregar Editor a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addEditor(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // No agregar si ya es Admin
+            if (in_array($userId, $area['primary_admins'] ?? []) || 
+                in_array($userId, $area['admins'] ?? [])) {
+                return ['success' => true, 'message' => 'Usuario ya es Admin'];
+            }
+            
+            if (!in_array($userId, $area['editors'] ?? [])) {
+                $area['editors'][] = $userId;
+            }
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Editor agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Editor'];
+}
+```
+
+### 9.8 Actualización de Middleware.php
+
+```php
+/**
+ * Verificar si el usuario puede crear usuarios
+ * @return bool
+ */
+public static function canCreateUsers(): bool
+{
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+    
+    // Owner siempre puede
+    if (self::isOwner()) {
+        return true;
+    }
+    
+    // Admin Principal puede crear usuarios para sus áreas
+    $areaManager = new AreaManager();
+    $primaryAdminAreas = $areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']);
+    
+    return !empty($primaryAdminAreas);
+}
+
+/**
+ * Verificar si el usuario es Admin Principal de un área
+ * @param string $areaId
+ * @return bool
+ */
+public static function isPrimaryAdmin(string $areaId): bool
+{
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+    
+    if (self::isOwner()) {
+        return true;
+    }
+    
+    $areaManager = new AreaManager();
+    return $areaManager->isPrimaryAdmin($areaId, $_SESSION['user_id']);
+}
+
+/**
+ * Obtener las áreas donde el usuario puede crear usuarios
+ * @return array
+ */
+public static function getAreasForUserCreation(): array
+{
+    if (!isset($_SESSION['user_id'])) {
+        return [];
+    }
+    
+    if (self::isOwner()) {
+        $areaManager = new AreaManager();
+        return $areaManager->getAll();
+    }
+    
+    $areaManager = new AreaManager();
+    return array_values($areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']));
+}
+```
+
+### 9.9 Migración de Datos Existentes
+
+Script para agregar el campo `primary_admins` a las áreas existentes:
+
+```php
+<?php
+/**
+ * migrate_primary_admins.php
+ * Ejecutar una vez para agregar el campo primary_admins a las áreas
+ */
+require_once __DIR__ . '/config.php';
+
+$areaManager = new AreaManager();
+$areas = $areaManager->getAll();
+
+foreach ($areas as &$area) {
+    if (!isset($area['primary_admins'])) {
+        // Por defecto, los admins existentes se convierten en admins regulares
+        // El owner debe asignar manualmente los Admin Principales
+        $area['primary_admins'] = [];
+        $area['updated_at'] = date('c');
+    }
+}
+
+$jsonHandler = new JsonHandler();
+if ($jsonHandler->write('areas', $areas)) {
+    echo "Migración completada exitosamente\n";
+} else {
+    echo "Error en la migración\n";
+}
+```
+
+### 9.10 Resumen de Cambios
+
+| Archivo | Cambios |
+|---------|---------|
+| `data/areas.json` | Nuevo campo `primary_admins[]` |
+| `data/users.json` | Nuevo campo `created_by` |
+| `includes/AreaManager.php` | Métodos: `getAreasAsPrimaryAdmin()`, `isPrimaryAdmin()`, `addPrimaryAdmin()`, `addAdmin()`, `addEditor()` |
+| `includes/Middleware.php` | Métodos: `canCreateUsers()`, `isPrimaryAdmin()`, `getAreasForUserCreation()` |
+| `users.php` | Modal con selector de áreas y checkbox Admin Principal |
+| `api/users.php` | Lógica de creación con asignación de áreas |
+| `areas.php` | Mostrar distinción Admin Principal vs Admin regular |
+
+---
+
 ## Notas Técnicas Importantes
 
 ### Errores Comunes a Evitar
