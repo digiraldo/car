@@ -270,18 +270,8 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td>
                                 <?php
-                                // Determinar qué rol mostrar según el contexto
-                                // Para Owner: mostrar rol global del usuario
-                                // Para PA/Admin: mostrar rol contextual en el área actual
-                                $displayRole = $user['role']; // Por defecto el rol global
-                                
-                                if (!$isOwner && $selectedAreaId) {
-                                    // Obtener el rol del usuario en el área actual
-                                    $userRoleInArea = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
-                                    if ($userRoleInArea) {
-                                        $displayRole = $userRoleInArea;
-                                    }
-                                }
+                                // Determinar qué rol(es) mostrar según el contexto
+                                $userAreasList = $userAreas[$user['id']] ?? [];
                                 
                                 $roleBadges = [
                                     'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
@@ -289,20 +279,66 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin'],
                                     'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
                                 ];
-                                $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole)];
+                                
+                                if ($user['role'] === 'owner'):
+                                    // Usuario Owner: mostrar badge Owner
+                                    $badge = $roleBadges['owner'];
                                 ?>
-                                <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
-                                    <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
-                                </span>
+                                    <span class="badge bg-<?= $badge['bg'] ?>">
+                                        <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
+                                    </span>
+                                <?php elseif ($isOwner):
+                                    // Vista de Owner: mostrar TODOS los roles contextuales del usuario
+                                    if (empty($userAreasList)):
+                                ?>
+                                    <span class="text-muted small">Sin roles asignados</span>
+                                <?php else:
+                                    // Obtener roles únicos del usuario en todas sus áreas
+                                    $uniqueRoles = [];
+                                    foreach ($userAreasList as $areaInfo) {
+                                        $role = $areaInfo['role'];
+                                        if (!isset($uniqueRoles[$role])) {
+                                            $uniqueRoles[$role] = 0;
+                                        }
+                                        $uniqueRoles[$role]++;
+                                    }
+                                    // Ordenar por jerarquía: primary_admin > admin > editor
+                                    $roleOrder = ['primary_admin' => 1, 'admin' => 2, 'editor' => 3];
+                                    uksort($uniqueRoles, fn($a, $b) => ($roleOrder[$a] ?? 99) - ($roleOrder[$b] ?? 99));
+                                ?>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <?php foreach ($uniqueRoles as $role => $count): 
+                                            $badge = $roleBadges[$role] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($role)];
+                                        ?>
+                                            <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
+                                                <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
+                                                <?php if ($count > 1): ?><small>(<?= $count ?>)</small><?php endif; ?>
+                                            </span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php else:
+                                    // Vista de PA/Admin: mostrar rol contextual en el área actual
+                                    $displayRole = 'editor'; // Por defecto
+                                    if ($selectedAreaId) {
+                                        $userRoleInArea = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+                                        if ($userRoleInArea) {
+                                            $displayRole = $userRoleInArea;
+                                        }
+                                    }
+                                    $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole)];
+                                ?>
+                                    <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
+                                        <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <?php 
-                                $userAreasList = $userAreas[$user['id']] ?? [];
-                                
-                                // Para Owner: mostrar todas las áreas del usuario
+                                // Para Owner: mostrar todas las áreas del usuario con sus roles
                                 // Para PA/Admin: mostrar solo el área actual seleccionada
                                 if ($isOwner): 
-                                    // Comportamiento para Owner: todas las áreas
+                                    // Comportamiento para Owner: todas las áreas con roles contextuales
                                     if (empty($userAreasList) && $user['role'] !== 'owner'): 
                                 ?>
                                     <span class="text-muted small">Sin áreas asignadas</span>

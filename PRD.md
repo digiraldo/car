@@ -3544,9 +3544,11 @@ La tabla de usuarios debe mostrar información contextual según el rol del usua
 ##### Columna "Rol" - Comportamiento por Visor:
 | Visor | Qué se muestra |
 |-------|----------------|
-| **Owner** | Rol global del usuario (`$user['role']`) |
+| **Owner** | **Todos los roles contextuales** del usuario en sus áreas (ej: "Admin Ppal", "Admin (2)", "Editor") |
 | **Primary Admin** | Rol contextual del usuario en el área actual seleccionada |
 | **Admin** | Rol contextual del usuario en el área actual seleccionada |
+
+> **Nota**: Para Owner, si un usuario es Admin Principal en 1 área, Admin en 2 áreas y Editor en 1 área, se mostrarán badges: `Admin Ppal` `Admin (2)` `Editor`
 
 ##### Columna "Áreas Asignadas" - Comportamiento por Visor:
 | Visor | Qué se muestra |
@@ -3567,13 +3569,27 @@ La tabla de usuarios debe mostrar información contextual según el rol del usua
 ##### Implementación en `users.php`:
 
 ```php
-// Obtener rol contextual para mostrar en columna
-if (!$isOwner && $selectedAreaId) {
-    // Para PA/Admin: mostrar rol en el área actual
-    $displayRole = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+// Para la columna ROL:
+if ($user['role'] === 'owner') {
+    // Usuario Owner: mostrar badge Owner
+    echo '<span class="badge bg-danger">Owner</span>';
+} elseif ($isOwner) {
+    // Vista de Owner: mostrar TODOS los roles contextuales del usuario
+    $uniqueRoles = [];
+    foreach ($userAreasList as $areaInfo) {
+        $role = $areaInfo['role'];
+        $uniqueRoles[$role] = ($uniqueRoles[$role] ?? 0) + 1;
+    }
+    // Mostrar cada rol único con contador si > 1
+    foreach ($uniqueRoles as $role => $count) {
+        echo "<span class='badge'>{$roleLabels[$role]}";
+        if ($count > 1) echo " ({$count})";
+        echo "</span>";
+    }
 } else {
-    // Para Owner: mostrar rol global
-    $displayRole = $user['role'];
+    // Vista de PA/Admin: mostrar rol en el área actual
+    $displayRole = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+    echo "<span class='badge'>{$roleLabels[$displayRole]}</span>";
 }
 
 // Incluir al usuario actual en la lista

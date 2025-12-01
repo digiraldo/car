@@ -110,7 +110,17 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-- Quiero que cuando doy click en Nuevo Usuario, me muestre el listado de los usuarios ya creados con su imagen de perfil, nombre, nombre de usuario de el archivo users.json pero no mostrar el usuario o usuarios Owner, para que pueda seleccionar uno de ellos y asignarle un rol y un area, en lugar de crear un usuario nuevo desde cero, si no existe el usuario entonces crear el usuario nuevo desde cero.
+
+
+
+
+ 
+- En la tabla de usuarios en el rol de Owner, las columnas de Rol y Áreas Asignadas, deben mostrar todos los roles de el rol contextual y todas las áreas asignadas de acuerdo al rol contextual, no el rol general del usuario. Solo haz esto para el rol de Owner.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+- Quiero que cuando doy click en Nuevo Usuario, me muestre el listado de los usuarios ya creados con su imagen de perfil, nombre, nombre de usuario de el archivo users.json pero no mostrar el usuario o usuarios Owner, para que estos usuarios ecepto los owner, pueda seleccionar uno de ellos y asignarle un rol y un area, en lugar de crear un usuario nuevo desde cero, si no existe el usuario entonces crear el usuario nuevo desde cero.
 - Si soy clik en editar usuario, me muestre solo el modal de edicion como esta.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
