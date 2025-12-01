@@ -1,0 +1,1073 @@
+<?php
+/**
+ * users.php - Gestión de Usuarios
+ * 
+ * Página para administrar los usuarios del sistema.
+ * Solo accesible para usuarios con rol Owner.
+ */
+
+require_once __DIR__ . '/config.php';
+
+// Verificar autenticación y permisos
+Middleware::requireAuth();
+Middleware::requireRole('owner');
+
+$pageTitle = 'Gestión de Usuarios';
+
+// Obtener usuarios
+$authManager = new AuthManager();
+$users = $authManager->getAllUsers(true); // Incluir inactivos
+
+// Obtener áreas para mostrar asignaciones
+$areaManager = new AreaManager();
+$areas = $areaManager->getAll();
+
+// Crear mapa de áreas por usuario
+$userAreas = [];
+foreach ($areas as $area) {
+    foreach ($area['admins'] ?? [] as $userId) {
+        if (!isset($userAreas[$userId])) {
+            $userAreas[$userId] = [];
+        }
+        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color']];
+    }
+    foreach ($area['editors'] ?? [] as $userId) {
+        if (!isset($userAreas[$userId])) {
+            $userAreas[$userId] = [];
+        }
+        $userAreas[$userId][] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color']];
+    }
+}
+
+require_once ROOT_PATH . '/views/layout/header.php';
+?>
+
+<div class="container-fluid">
+    <!-- Encabezado -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="bi bi-people me-2"></i>Gestión de Usuarios
+            </h1>
+            <p class="text-muted mb-0">Administra los usuarios y sus permisos en el sistema</p>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="openCreateModal()">
+            <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
+        </button>
+    </div>
+    
+    <!-- Alertas -->
+    <?php $flashMessages = getFlashMessages(); ?>
+    <?php foreach ($flashMessages as $flashMessage): ?>
+    <div class="alert alert-<?= $flashMessage['type'] === 'error' ? 'danger' : $flashMessage['type'] ?> alert-dismissible fade show">
+        <i class="bi bi-<?= $flashMessage['type'] === 'success' ? 'check-circle' : 'exclamation-triangle' ?> me-2"></i>
+        <?= htmlspecialchars($flashMessage['message']) ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <?php endforeach; ?>
+    
+    <!-- Filtros -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body py-3">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-4">
+                    <div class="input-group">
+                        <span class="input-group-text bg-transparent border-end-0">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="text" class="form-control border-start-0" id="searchInput" 
+                               placeholder="Buscar por nombre, usuario o email...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="filterRole">
+                        <option value="">Todos los roles</option>
+                        <option value="owner">Owner</option>
+                        <option value="admin">Administrador</option>
+                        <option value="editor">Editor</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="filterStatus">
+                        <option value="">Todos los estados</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
+                    </select>
+                </div>
+                <div class="col-md-2 text-end">
+                    <span class="badge bg-secondary" id="userCount"><?= count($users) ?> usuarios</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Tabla de Usuarios -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="usersTable">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Rol</th>
+                            <th>Áreas Asignadas</th>
+                            <th>Estado</th>
+                            <th>Último Acceso</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($users as $user): ?>
+                        <tr class="user-row" 
+                            data-username="<?= strtolower($user['username']) ?>"
+                            data-fullname="<?= strtolower($user['full_name'] ?? '') ?>"
+                            data-email="<?= strtolower($user['email']) ?>"
+                            data-role="<?= $user['role'] ?>"
+                            data-active="<?= ($user['active'] ?? true) ? 'active' : 'inactive' ?>">
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <!-- Avatar -->
+                                    <?php if (!empty($user['profile_image']) && file_exists(ROOT_PATH . '/' . $user['profile_image'])): ?>
+                                        <img src="<?= BASE_URL ?>/<?= htmlspecialchars($user['profile_image']) ?>?t=<?= time() ?>" 
+                                             alt="<?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>" 
+                                             class="rounded-circle me-3"
+                                             width="45" height="45"
+                                             style="object-fit: cover;">
+                                    <?php else: ?>
+                                        <div class="avatar-initial rounded-circle me-3 d-flex align-items-center justify-content-center"
+                                             style="width: 45px; height: 45px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; font-weight: bold; font-size: 1.1rem;">
+                                            <?= strtoupper(substr($user['username'], 0, 1)) ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    
+                                    <div>
+                                        <div class="fw-semibold">
+                                            <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>
+                                            <?php if ($user['id'] === $_SESSION['user_id']): ?>
+                                                <span class="badge bg-info ms-1" style="font-size: 0.65rem;">Tú</span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <small class="text-muted">@<?= htmlspecialchars($user['username']) ?></small>
+                                        <br>
+                                        <small class="text-muted">
+                                            <i class="bi bi-envelope me-1"></i><?= htmlspecialchars($user['email']) ?>
+                                        </small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <?php
+                                $roleBadges = [
+                                    'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
+                                    'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin'],
+                                    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
+                                ];
+                                $badge = $roleBadges[$user['role']] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($user['role'])];
+                                ?>
+                                <span class="badge bg-<?= $badge['bg'] ?>">
+                                    <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
+                                </span>
+                            </td>
+                            <td>
+                                <?php 
+                                $userAreasList = $userAreas[$user['id']] ?? [];
+                                if (empty($userAreasList) && $user['role'] !== 'owner'): 
+                                ?>
+                                    <span class="text-muted small">Sin áreas asignadas</span>
+                                <?php elseif ($user['role'] === 'owner'): ?>
+                                    <span class="badge bg-dark">
+                                        <i class="bi bi-globe me-1"></i>Todas las áreas
+                                    </span>
+                                <?php else: ?>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <?php foreach (array_slice($userAreasList, 0, 3) as $area): ?>
+                                            <span class="badge" style="background-color: <?= htmlspecialchars($area['color']) ?>;">
+                                                <?= htmlspecialchars($area['name']) ?>
+                                                <small>(<?= $area['role'] === 'admin' ? 'A' : 'E' ?>)</small>
+                                            </span>
+                                        <?php endforeach; ?>
+                                        <?php if (count($userAreasList) > 3): ?>
+                                            <span class="badge bg-secondary">+<?= count($userAreasList) - 3 ?> más</span>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if ($user['active'] ?? true): ?>
+                                    <span class="badge bg-success-subtle text-success">
+                                        <i class="bi bi-check-circle me-1"></i>Activo
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-danger-subtle text-danger">
+                                        <i class="bi bi-x-circle me-1"></i>Inactivo
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if (!empty($user['last_login'])): ?>
+                                    <small class="text-muted">
+                                        <i class="bi bi-clock me-1"></i>
+                                        <?= date('d/m/Y H:i', strtotime($user['last_login'])) ?>
+                                    </small>
+                                <?php else: ?>
+                                    <small class="text-muted">Nunca</small>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" 
+                                            onclick="openEditModal('<?= $user['id'] ?>')" title="Editar">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <?php if ($user['role'] !== 'owner'): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                                onclick="openPasswordModal('<?= $user['id'] ?>', '<?= htmlspecialchars(addslashes($user['username'])) ?>')" 
+                                                title="Cambiar contraseña">
+                                            <i class="bi bi-key"></i>
+                                        </button>
+                                        <?php if ($user['active'] ?? true): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                    onclick="confirmDeactivate('<?= $user['id'] ?>', '<?= htmlspecialchars(addslashes($user['full_name'] ?? $user['username'])) ?>')" 
+                                                    title="Desactivar">
+                                                <i class="bi bi-person-x"></i>
+                                            </button>
+                                        <?php else: ?>
+                                            <button type="button" class="btn btn-sm btn-outline-success" 
+                                                    onclick="activateUser('<?= $user['id'] ?>')" 
+                                                    title="Reactivar">
+                                                <i class="bi bi-person-check"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            
+            <?php if (empty($users)): ?>
+            <div class="text-center py-5">
+                <i class="bi bi-people fs-1 text-muted mb-3 d-block"></i>
+                <h5 class="text-muted">No hay usuarios registrados</h5>
+                <p class="text-muted mb-3">Crea el primer usuario para comenzar</p>
+                <button type="button" class="btn btn-primary" onclick="openCreateModal()">
+                    <i class="bi bi-person-plus me-1"></i>Crear Primer Usuario
+                </button>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Crear/Editar Usuario -->
+<div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="userModalTitle">
+                    <i class="bi bi-person-plus me-2"></i>Nuevo Usuario
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="userForm" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                <input type="hidden" name="id" id="userId">
+                <input type="hidden" name="action" id="userAction" value="create">
+                
+                <div class="modal-body">
+                    <div class="row">
+                        <!-- Columna izquierda: Imagen de perfil -->
+                        <div class="col-md-4 text-center mb-4 mb-md-0">
+                            <label class="form-label fw-bold">Imagen de Perfil</label>
+                            <div class="profile-image-upload">
+                                <div class="profile-preview-container mb-3">
+                                    <div id="profilePreview" class="profile-preview mx-auto">
+                                        <i class="bi bi-person-fill"></i>
+                                    </div>
+                                </div>
+                                <input type="file" class="d-none" id="profileImage" name="profile_image" 
+                                       accept="image/jpeg,image/png,image/gif,image/webp">
+                                <div class="d-flex justify-content-center gap-2">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" 
+                                            onclick="document.getElementById('profileImage').click()">
+                                        <i class="bi bi-camera me-1"></i>Seleccionar
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm d-none" 
+                                            id="removeImageBtn" onclick="removeProfileImage()">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                                <small class="text-muted d-block mt-2">JPG, PNG, GIF o WebP. Máx 2MB</small>
+                            </div>
+                        </div>
+                        
+                        <!-- Columna derecha: Datos del usuario -->
+                        <div class="col-md-8">
+                            <!-- Nombre completo -->
+                            <div class="mb-3">
+                                <label for="fullName" class="form-label">Nombre Completo</label>
+                                <input type="text" class="form-control" id="fullName" name="full_name" 
+                                       placeholder="Ej: Juan Pérez García" maxlength="100">
+                            </div>
+                            
+                            <!-- Username y Email -->
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="username" class="form-label">
+                                        Nombre de Usuario <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="input-group">
+                                        <span class="input-group-text">@</span>
+                                        <input type="text" class="form-control" id="username" name="username" 
+                                               required minlength="3" maxlength="30"
+                                               pattern="[a-zA-Z0-9_]+"
+                                               placeholder="usuario123">
+                                    </div>
+                                    <small class="text-muted">Solo letras, números y guiones bajos</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="email" class="form-label">
+                                        Email <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="email" class="form-control" id="email" name="email" 
+                                           required placeholder="usuario@ejemplo.com">
+                                </div>
+                            </div>
+                            
+                            <!-- Contraseña (solo al crear) -->
+                            <div class="row" id="passwordFields">
+                                <div class="col-md-6 mb-3">
+                                    <label for="password" class="form-label">
+                                        Contraseña <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="password" class="form-control" id="password" name="password" 
+                                               minlength="6" placeholder="Mínimo 6 caracteres">
+                                        <button class="btn btn-outline-secondary" type="button" 
+                                                onclick="togglePassword('password')">
+                                            <i class="bi bi-eye" id="passwordIcon"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="confirmPassword" class="form-label">
+                                        Confirmar Contraseña <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="password" class="form-control" id="confirmPassword" name="confirm_password" 
+                                               minlength="6" placeholder="Repetir contraseña">
+                                        <button class="btn btn-outline-secondary" type="button" 
+                                                onclick="togglePassword('confirmPassword')">
+                                            <i class="bi bi-eye" id="confirmPasswordIcon"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Rol y Teléfono -->
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="role" class="form-label">
+                                        Rol <span class="text-danger">*</span>
+                                    </label>
+                                    <select class="form-select" id="role" name="role" required>
+                                        <option value="editor">Editor</option>
+                                        <option value="admin">Administrador</option>
+                                    </select>
+                                    <small class="text-muted">El rol determina los permisos del usuario</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="phone" class="form-label">Teléfono</label>
+                                    <input type="tel" class="form-control" id="phone" name="phone" 
+                                           placeholder="+52 555 123 4567">
+                                </div>
+                            </div>
+                            
+                            <!-- Estado (solo en edición) -->
+                            <div class="mb-3 d-none" id="userActiveContainer">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="userActive" name="active" checked>
+                                    <label class="form-check-label" for="userActive">Usuario activo</label>
+                                </div>
+                            </div>
+                            
+                            <!-- Información de roles -->
+                            <div class="alert alert-info small mb-0">
+                                <i class="bi bi-info-circle me-1"></i>
+                                <strong>Admin:</strong> Gestiona vehículos, rentas y mantenimientos en sus áreas asignadas.<br>
+                                <strong>Editor:</strong> Registra salidas y mantenimientos en sus áreas asignadas.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="saveUserBtn">
+                        <i class="bi bi-check-lg me-1"></i>Guardar Usuario
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Cambiar Contraseña -->
+<div class="modal fade" id="passwordModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-key me-2"></i>Cambiar Contraseña
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="passwordForm">
+                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                <input type="hidden" name="id" id="passwordUserId">
+                
+                <div class="modal-body">
+                    <p class="text-muted mb-3">
+                        Cambiar contraseña del usuario: <strong id="passwordUserName"></strong>
+                    </p>
+                    
+                    <div class="mb-3">
+                        <label for="newPassword" class="form-label">Nueva Contraseña <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="newPassword" name="new_password" 
+                                   required minlength="6" placeholder="Mínimo 6 caracteres">
+                            <button class="btn btn-outline-secondary" type="button" 
+                                    onclick="togglePassword('newPassword')">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="confirmNewPassword" class="form-label">Confirmar Contraseña <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="confirmNewPassword" name="confirm_password" 
+                                   required minlength="6" placeholder="Repetir contraseña">
+                            <button class="btn btn-outline-secondary" type="button" 
+                                    onclick="togglePassword('confirmNewPassword')">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i>Cambiar Contraseña
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Desactivación -->
+<div class="modal fade" id="deactivateModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Confirmar Desactivación
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas desactivar al usuario "<strong id="deactivateUserName"></strong>"?</p>
+                <p class="text-muted small mb-0">El usuario no podrá acceder al sistema hasta que sea reactivado.</p>
+            </div>
+            <div class="modal-footer">
+                <input type="hidden" id="deactivateUserId">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" onclick="deactivateUser()">
+                    <i class="bi bi-person-x me-1"></i>Desactivar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Estilos para imagen de perfil */
+.profile-preview {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 3rem;
+    overflow: hidden;
+    border: 4px solid #e9ecef;
+}
+
+.profile-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Badges sutiles */
+.bg-success-subtle {
+    background-color: rgba(25, 135, 84, 0.1) !important;
+}
+
+.bg-danger-subtle {
+    background-color: rgba(220, 53, 69, 0.1) !important;
+}
+
+/* Tabla */
+#usersTable tbody tr {
+    transition: background-color 0.2s;
+}
+
+#usersTable tbody tr.hidden {
+    display: none;
+}
+
+/* =====================================================
+   TEMA OSCURO / DARK MODE - Users.php
+   ===================================================== */
+
+[data-bs-theme="dark"] .profile-preview {
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .bg-success-subtle {
+    background-color: rgba(25, 135, 84, 0.2) !important;
+}
+
+[data-bs-theme="dark"] .bg-danger-subtle {
+    background-color: rgba(220, 53, 69, 0.2) !important;
+}
+
+[data-bs-theme="dark"] .card {
+    border: 1px solid var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .table {
+    --bs-table-bg: transparent;
+}
+
+[data-bs-theme="dark"] .table > :not(caption) > * > * {
+    background-color: transparent;
+}
+
+[data-bs-theme="dark"] .input-group-text {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+    color: var(--bs-body-color);
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary:hover {
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+[data-bs-theme="dark"] .modal-header.bg-warning {
+    color: #000;
+}
+
+[data-bs-theme="dark"] .alert-info {
+    background-color: rgba(13, 202, 240, 0.1);
+    border-color: rgba(13, 202, 240, 0.2);
+    color: var(--bs-body-color);
+}
+</style>
+
+<script>
+// Variables globales
+const baseUrl = '<?= BASE_URL ?>';
+const csrfToken = '<?= generateCsrfToken() ?>';
+let userModal, passwordModal, deactivateModal;
+let currentUserData = null;
+let imageToRemove = false;
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Inicializar modales
+    userModal = new bootstrap.Modal(document.getElementById('userModal'));
+    passwordModal = new bootstrap.Modal(document.getElementById('passwordModal'));
+    deactivateModal = new bootstrap.Modal(document.getElementById('deactivateModal'));
+    
+    // Eventos de filtrado
+    initFilterEvents();
+    
+    // Eventos del formulario
+    initFormEvents();
+});
+
+function initFilterEvents() {
+    const searchInput = document.getElementById('searchInput');
+    const filterRole = document.getElementById('filterRole');
+    const filterStatus = document.getElementById('filterStatus');
+    
+    [searchInput, filterRole, filterStatus].forEach(el => {
+        el?.addEventListener('input', filterUsers);
+        el?.addEventListener('change', filterUsers);
+    });
+}
+
+function filterUsers() {
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const role = document.getElementById('filterRole').value;
+    const status = document.getElementById('filterStatus').value;
+    
+    const rows = document.querySelectorAll('.user-row');
+    let visibleCount = 0;
+    
+    rows.forEach(row => {
+        const username = row.dataset.username || '';
+        const fullname = row.dataset.fullname || '';
+        const email = row.dataset.email || '';
+        const rowRole = row.dataset.role || '';
+        const rowStatus = row.dataset.active || '';
+        
+        let show = true;
+        
+        // Filtrar por búsqueda
+        if (search && !username.includes(search) && !fullname.includes(search) && !email.includes(search)) {
+            show = false;
+        }
+        
+        // Filtrar por rol
+        if (role && rowRole !== role) {
+            show = false;
+        }
+        
+        // Filtrar por estado
+        if (status && rowStatus !== status) {
+            show = false;
+        }
+        
+        row.classList.toggle('hidden', !show);
+        if (show) visibleCount++;
+    });
+    
+    document.getElementById('userCount').textContent = `${visibleCount} usuario${visibleCount !== 1 ? 's' : ''}`;
+}
+
+function initFormEvents() {
+    // Preview de imagen de perfil
+    document.getElementById('profileImage')?.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        const preview = document.getElementById('profilePreview');
+        const removeBtn = document.getElementById('removeImageBtn');
+        
+        if (file) {
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+            if (!allowedTypes.includes(file.type)) {
+                showAlert('Tipo de archivo no permitido', 'danger');
+                this.value = '';
+                return;
+            }
+            
+            if (file.size > 2 * 1024 * 1024) {
+                showAlert('La imagen no debe superar 2MB', 'danger');
+                this.value = '';
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                preview.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+                removeBtn.classList.remove('d-none');
+            };
+            reader.readAsDataURL(file);
+            imageToRemove = false;
+        }
+    });
+    
+    // Envío del formulario de usuario
+    document.getElementById('userForm')?.addEventListener('submit', function(e) {
+        e.preventDefault();
+        saveUser();
+    });
+    
+    // Envío del formulario de contraseña
+    document.getElementById('passwordForm')?.addEventListener('submit', function(e) {
+        e.preventDefault();
+        changePassword();
+    });
+}
+
+function togglePassword(inputId) {
+    const input = document.getElementById(inputId);
+    const icon = input.nextElementSibling?.querySelector('i') || document.getElementById(inputId + 'Icon');
+    
+    if (input.type === 'password') {
+        input.type = 'text';
+        if (icon) {
+            icon.classList.remove('bi-eye');
+            icon.classList.add('bi-eye-slash');
+        }
+    } else {
+        input.type = 'password';
+        if (icon) {
+            icon.classList.remove('bi-eye-slash');
+            icon.classList.add('bi-eye');
+        }
+    }
+}
+
+function removeProfileImage() {
+    const preview = document.getElementById('profilePreview');
+    const removeBtn = document.getElementById('removeImageBtn');
+    const input = document.getElementById('profileImage');
+    
+    preview.innerHTML = '<i class="bi bi-person-fill"></i>';
+    removeBtn.classList.add('d-none');
+    input.value = '';
+    imageToRemove = true;
+}
+
+// Abrir modal para crear
+function openCreateModal() {
+    currentUserData = null;
+    imageToRemove = false;
+    
+    document.getElementById('userModalTitle').innerHTML = '<i class="bi bi-person-plus me-2"></i>Nuevo Usuario';
+    document.getElementById('userForm').reset();
+    document.getElementById('userId').value = '';
+    document.getElementById('userAction').value = 'create';
+    document.getElementById('passwordFields').classList.remove('d-none');
+    document.getElementById('password').required = true;
+    document.getElementById('confirmPassword').required = true;
+    document.getElementById('userActiveContainer').classList.add('d-none');
+    document.getElementById('username').readOnly = false;
+    document.getElementById('role').disabled = false;
+    
+    // Resetear preview de imagen
+    document.getElementById('profilePreview').innerHTML = '<i class="bi bi-person-fill"></i>';
+    document.getElementById('removeImageBtn').classList.add('d-none');
+    
+    userModal.show();
+}
+
+// Abrir modal para editar
+async function openEditModal(userId) {
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php?action=get&id=${userId}`);
+        const data = await response.json();
+        
+        if (!data.success) {
+            showAlert(data.message || 'Error al cargar el usuario', 'danger');
+            return;
+        }
+        
+        currentUserData = data.user;
+        imageToRemove = false;
+        
+        document.getElementById('userModalTitle').innerHTML = '<i class="bi bi-person me-2"></i>Editar Usuario';
+        document.getElementById('userId').value = currentUserData.id;
+        document.getElementById('userAction').value = 'update';
+        document.getElementById('fullName').value = currentUserData.full_name || '';
+        document.getElementById('username').value = currentUserData.username || '';
+        document.getElementById('email').value = currentUserData.email || '';
+        document.getElementById('phone').value = currentUserData.phone || '';
+        document.getElementById('role').value = currentUserData.role || 'editor';
+        document.getElementById('userActive').checked = currentUserData.active !== false;
+        
+        // Ocultar campos de contraseña en edición
+        document.getElementById('passwordFields').classList.add('d-none');
+        document.getElementById('password').required = false;
+        document.getElementById('confirmPassword').required = false;
+        document.getElementById('password').value = '';
+        document.getElementById('confirmPassword').value = '';
+        
+        // Mostrar estado
+        document.getElementById('userActiveContainer').classList.remove('d-none');
+        
+        // Si es owner, no permitir cambiar username ni rol
+        if (currentUserData.role === 'owner') {
+            document.getElementById('username').readOnly = true;
+            document.getElementById('role').disabled = true;
+        } else {
+            document.getElementById('username').readOnly = false;
+            document.getElementById('role').disabled = false;
+        }
+        
+        // Imagen de perfil
+        const preview = document.getElementById('profilePreview');
+        const removeBtn = document.getElementById('removeImageBtn');
+        
+        if (currentUserData.profile_image) {
+            preview.innerHTML = `<img src="${baseUrl}/${currentUserData.profile_image}?t=${Date.now()}" alt="Profile">`;
+            removeBtn.classList.remove('d-none');
+        } else {
+            preview.innerHTML = '<i class="bi bi-person-fill"></i>';
+            removeBtn.classList.add('d-none');
+        }
+        
+        userModal.show();
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al cargar el usuario', 'danger');
+    }
+}
+
+// Guardar usuario
+async function saveUser() {
+    const action = document.getElementById('userAction').value;
+    const userId = document.getElementById('userId').value;
+    
+    // Validar contraseñas si es creación
+    if (action === 'create') {
+        const password = document.getElementById('password').value;
+        const confirmPassword = document.getElementById('confirmPassword').value;
+        
+        if (password !== confirmPassword) {
+            showAlert('Las contraseñas no coinciden', 'danger');
+            return;
+        }
+    }
+    
+    const saveBtn = document.getElementById('saveUserBtn');
+    const originalText = saveBtn.innerHTML;
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    
+    try {
+        // Preparar datos del usuario
+        const userData = {
+            action: action,
+            csrf_token: csrfToken,
+            full_name: document.getElementById('fullName').value,
+            username: document.getElementById('username').value,
+            email: document.getElementById('email').value,
+            phone: document.getElementById('phone').value,
+            role: document.getElementById('role').value
+        };
+        
+        if (action === 'create') {
+            userData.password = document.getElementById('password').value;
+        }
+        
+        if (action === 'update') {
+            userData.id = userId;
+            userData.active = document.getElementById('userActive').checked;
+        }
+        
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify(userData)
+        });
+        
+        const data = await response.json();
+        
+        if (!data.success) {
+            showAlert(data.message || 'Error al guardar el usuario', 'danger');
+            return;
+        }
+        
+        const savedUserId = data.user?.id || userId;
+        
+        // Manejar imagen de perfil
+        const imageInput = document.getElementById('profileImage');
+        
+        // Si hay nueva imagen, subirla
+        if (imageInput.files.length > 0) {
+            const imageFormData = new FormData();
+            imageFormData.append('action', 'upload_image');
+            imageFormData.append('csrf_token', csrfToken);
+            imageFormData.append('id', savedUserId);
+            imageFormData.append('profile_image', imageInput.files[0]);
+            
+            const imageResponse = await fetch(`${baseUrl}/api/users.php`, {
+                method: 'POST',
+                body: imageFormData
+            });
+            
+            const imageData = await imageResponse.json();
+            if (!imageData.success) {
+                console.warn('Error al subir imagen:', imageData.message);
+            }
+        }
+        // Si se marcó para remover y es edición, remover imagen
+        else if (imageToRemove && action === 'update' && currentUserData?.profile_image) {
+            await fetch(`${baseUrl}/api/users.php`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({
+                    action: 'remove_image',
+                    csrf_token: csrfToken,
+                    id: savedUserId
+                })
+            });
+        }
+        
+        showAlert(action === 'create' ? 'Usuario creado exitosamente' : 'Usuario actualizado exitosamente', 'success');
+        userModal.hide();
+        
+        // Recargar página para ver cambios
+        setTimeout(() => location.reload(), 1000);
+        
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al guardar el usuario', 'danger');
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = originalText;
+    }
+}
+
+// Abrir modal de contraseña
+function openPasswordModal(userId, username) {
+    document.getElementById('passwordUserId').value = userId;
+    document.getElementById('passwordUserName').textContent = username;
+    document.getElementById('passwordForm').reset();
+    passwordModal.show();
+}
+
+// Cambiar contraseña
+async function changePassword() {
+    const userId = document.getElementById('passwordUserId').value;
+    const newPassword = document.getElementById('newPassword').value;
+    const confirmPassword = document.getElementById('confirmNewPassword').value;
+    
+    if (newPassword !== confirmPassword) {
+        showAlert('Las contraseñas no coinciden', 'danger');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'change_password',
+                csrf_token: csrfToken,
+                id: userId,
+                new_password: newPassword,
+                confirm_password: confirmPassword
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showAlert('Contraseña actualizada exitosamente', 'success');
+            passwordModal.hide();
+        } else {
+            showAlert(data.message || 'Error al cambiar la contraseña', 'danger');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al cambiar la contraseña', 'danger');
+    }
+}
+
+// Confirmar desactivación
+function confirmDeactivate(userId, userName) {
+    document.getElementById('deactivateUserId').value = userId;
+    document.getElementById('deactivateUserName').textContent = userName;
+    deactivateModal.show();
+}
+
+// Desactivar usuario
+async function deactivateUser() {
+    const userId = document.getElementById('deactivateUserId').value;
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'delete',
+                csrf_token: csrfToken,
+                id: userId,
+                permanent: false
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showAlert('Usuario desactivado exitosamente', 'success');
+            deactivateModal.hide();
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showAlert(data.message || 'Error al desactivar el usuario', 'danger');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al desactivar el usuario', 'danger');
+    }
+}
+
+// Activar usuario
+async function activateUser(userId) {
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'activate',
+                csrf_token: csrfToken,
+                id: userId
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showAlert('Usuario reactivado exitosamente', 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showAlert(data.message || 'Error al reactivar el usuario', 'danger');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al reactivar el usuario', 'danger');
+    }
+}
+
+// Mostrar alerta
+function showAlert(message, type = 'info') {
+    const alertContainer = document.querySelector('.container-fluid');
+    const existingAlert = alertContainer.querySelector('.alert-dynamic');
+    if (existingAlert) existingAlert.remove();
+    
+    const alert = document.createElement('div');
+    alert.className = `alert alert-${type} alert-dismissible fade show alert-dynamic`;
+    alert.innerHTML = `
+        <i class="bi bi-${type === 'success' ? 'check-circle' : type === 'danger' ? 'exclamation-triangle' : 'info-circle'} me-2"></i>
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    alertContainer.insertBefore(alert, alertContainer.children[1]);
+    
+    setTimeout(() => alert.remove(), 5000);
+}
+</script>
+
+<?php require_once ROOT_PATH . '/views/layout/footer.php'; ?>

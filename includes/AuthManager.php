@@ -229,12 +229,20 @@ class AuthManager
     
     /**
      * Obtener todos los usuarios
+     * @param bool $includeInactive Si es true, incluye usuarios inactivos
      * @return array
      */
-    public function getAllUsers(): array
+    public function getAllUsers(bool $includeInactive = false): array
     {
         $users = $this->jsonHandler->read($this->dataFile) ?? [];
-        return array_map([$this, 'sanitizeUser'], $users);
+        
+        if (!$includeInactive) {
+            $users = array_filter($users, function($user) {
+                return $user['active'] ?? true;
+            });
+        }
+        
+        return array_map([$this, 'sanitizeUser'], array_values($users));
     }
     
     /**
@@ -391,16 +399,17 @@ class AuthManager
     }
     
     /**
-     * Eliminar usuario (soft delete - desactivar)
+     * Eliminar usuario (soft delete o hard delete)
      * 
      * @param string $id ID del usuario
+     * @param bool $permanent Si es true, elimina permanentemente
      * @return array Resultado
      */
-    public function deleteUser(string $id): array
+    public function deleteUser(string $id, bool $permanent = false): array
     {
         $users = $this->jsonHandler->read($this->dataFile) ?? [];
         
-        foreach ($users as &$user) {
+        foreach ($users as $index => &$user) {
             if ($user['id'] === $id) {
                 // No se puede eliminar al Owner
                 if ($user['role'] === 'owner') {
@@ -410,13 +419,19 @@ class AuthManager
                     ];
                 }
                 
-                $user['active'] = false;
-                $user['deleted_at'] = date('c');
+                if ($permanent) {
+                    // Eliminación permanente
+                    array_splice($users, $index, 1);
+                } else {
+                    // Soft delete
+                    $user['active'] = false;
+                    $user['deleted_at'] = date('c');
+                }
                 
                 if ($this->jsonHandler->write($this->dataFile, $users)) {
                     return [
                         'success' => true,
-                        'message' => 'Usuario eliminado exitosamente'
+                        'message' => $permanent ? 'Usuario eliminado permanentemente' : 'Usuario desactivado exitosamente'
                     ];
                 }
                 

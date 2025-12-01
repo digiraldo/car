@@ -1,0 +1,692 @@
+<?php
+/**
+ * api/users.php - API para gestión de usuarios
+ * 
+ * Endpoints:
+ * - GET:  ?action=list          → Listar usuarios (solo Owner)
+ * - GET:  ?action=get&id=xxx    → Obtener usuario específico
+ * - POST: action=create         → Crear usuario (solo Owner)
+ * - POST: action=update         → Actualizar usuario (Owner o propio perfil)
+ * - POST: action=delete         → Desactivar usuario (solo Owner)
+ * - POST: action=activate       → Reactivar usuario (solo Owner)
+ * - POST: action=change_password → Cambiar contraseña (Owner o propio)
+ * - POST: action=upload_image   → Subir imagen de perfil
+ * - POST: action=remove_image   → Remover imagen de perfil
+ * - GET:  ?action=me            → Obtener datos del usuario actual
+ */
+
+require_once __DIR__ . '/../config.php';
+
+// Verificar autenticación
+Middleware::apiRequireAuth();
+
+$authManager = new AuthManager();
+
+// Determinar método y acción
+$method = $_SERVER['REQUEST_METHOD'];
+$input = [];
+
+if ($method === 'POST') {
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    
+    if (strpos($contentType, 'application/json') !== false) {
+        $input = json_decode(file_get_contents('php://input'), true) ?? [];
+    } else {
+        $input = $_POST;
+    }
+}
+
+$action = $input['action'] ?? $_GET['action'] ?? '';
+
+switch ($action) {
+    // ==========================================
+    // OBTENER USUARIO ACTUAL (ME)
+    // ==========================================
+    case 'me':
+        $userId = $_SESSION['user_id'];
+        $user = $authManager->getUserById($userId);
+        
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Remover contraseña
+        unset($user['password']);
+        
+        // Agregar áreas asignadas
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        $userAreas = [];
+        
+        foreach ($allAreas as $area) {
+            if (in_array($userId, $area['admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
+            } elseif (in_array($userId, $area['editors'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
+            }
+        }
+        
+        $user['assigned_areas'] = $userAreas;
+        
+        jsonResponse([
+            'success' => true,
+            'user' => $user
+        ]);
+        break;
+    
+    // ==========================================
+    // LISTAR USUARIOS (solo Owner)
+    // ==========================================
+    case 'list':
+        Middleware::apiRequireRole('owner');
+        
+        $includeInactive = isset($_GET['include_inactive']) && $_GET['include_inactive'] === '1';
+        
+        $users = $authManager->getAllUsers($includeInactive);
+        
+        // Remover contraseñas y agregar info de áreas
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        
+        foreach ($users as &$user) {
+            unset($user['password']);
+            
+            // Agregar áreas asignadas
+            $userAreas = [];
+            foreach ($allAreas as $area) {
+                if (in_array($user['id'], $area['admins'] ?? [])) {
+                    $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
+                } elseif (in_array($user['id'], $area['editors'] ?? [])) {
+                    $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
+                }
+            }
+            $user['assigned_areas'] = $userAreas;
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'users' => array_values($users),
+            'total' => count($users)
+        ]);
+        break;
+    
+    // ==========================================
+    // OBTENER USUARIO ESPECÍFICO
+    // ==========================================
+    case 'get':
+        $userId = $_GET['id'] ?? $input['id'] ?? '';
+        
+        if (empty($userId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
+        }
+        
+        // Solo Owner puede ver otros usuarios, usuarios pueden ver su propio perfil
+        if (!Middleware::isOwner() && $userId !== $_SESSION['user_id']) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para ver este usuario'], 403);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Remover contraseña
+        unset($user['password']);
+        
+        // Agregar áreas asignadas
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        $userAreas = [];
+        
+        foreach ($allAreas as $area) {
+            if (in_array($userId, $area['admins'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin'];
+            } elseif (in_array($userId, $area['editors'] ?? [])) {
+                $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor'];
+            }
+        }
+        $user['assigned_areas'] = $userAreas;
+        
+        jsonResponse([
+            'success' => true,
+            'user' => $user
+        ]);
+        break;
+    
+    // ==========================================
+    // CREAR USUARIO (solo Owner)
+    // ==========================================
+    case 'create':
+        Middleware::apiRequireRole('owner');
+        
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        // Validar datos requeridos
+        $username = trim($input['username'] ?? '');
+        $email = trim($input['email'] ?? '');
+        $password = $input['password'] ?? '';
+        $role = $input['role'] ?? 'editor';
+        $fullName = trim($input['full_name'] ?? '');
+        $phone = trim($input['phone'] ?? '');
+        
+        // Validaciones
+        $errors = [];
+        
+        if (empty($username) || strlen($username) < 3) {
+            $errors[] = 'El nombre de usuario debe tener al menos 3 caracteres';
+        }
+        
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $username)) {
+            $errors[] = 'El nombre de usuario solo puede contener letras, números y guiones bajos';
+        }
+        
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Email inválido';
+        }
+        
+        if (empty($password) || strlen($password) < 6) {
+            $errors[] = 'La contraseña debe tener al menos 6 caracteres';
+        }
+        
+        if (!in_array($role, ['admin', 'editor'])) {
+            $errors[] = 'Rol inválido. Solo se permite admin o editor';
+        }
+        
+        // Verificar que username y email no existan
+        if ($authManager->getUserByUsername($username)) {
+            $errors[] = 'El nombre de usuario ya está en uso';
+        }
+        
+        $existingUsers = $authManager->getAllUsers(true);
+        foreach ($existingUsers as $existingUser) {
+            if (strtolower($existingUser['email']) === strtolower($email)) {
+                $errors[] = 'El email ya está registrado';
+                break;
+            }
+        }
+        
+        if (!empty($errors)) {
+            jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 400);
+        }
+        
+        // Crear usuario
+        $userData = [
+            'username' => strtolower($username),
+            'email' => strtolower($email),
+            'password' => $password,
+            'role' => $role,
+            'full_name' => $fullName,
+            'phone' => $phone,
+            'profile_image' => null,
+            'active' => true
+        ];
+        
+        $result = $authManager->createUser($userData);
+        
+        if ($result['success']) {
+            // Remover contraseña de la respuesta
+            unset($result['user']['password']);
+            
+            jsonResponse([
+                'success' => true,
+                'message' => 'Usuario creado exitosamente',
+                'user' => $result['user']
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
+    // ACTUALIZAR USUARIO
+    // ==========================================
+    case 'update':
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $input['id'] ?? '';
+        if (empty($userId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
+        }
+        
+        // Solo Owner puede editar otros usuarios, usuarios pueden editar su propio perfil
+        $isOwner = Middleware::isOwner();
+        $isSelf = $userId === $_SESSION['user_id'];
+        
+        if (!$isOwner && !$isSelf) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para editar este usuario'], 403);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Preparar datos de actualización
+        $updateData = [];
+        $errors = [];
+        
+        // Full name
+        if (isset($input['full_name'])) {
+            $updateData['full_name'] = trim($input['full_name']);
+        }
+        
+        // Phone
+        if (isset($input['phone'])) {
+            $updateData['phone'] = trim($input['phone']);
+        }
+        
+        // Email - verificar que no exista
+        if (isset($input['email']) && $input['email'] !== $user['email']) {
+            $newEmail = strtolower(trim($input['email']));
+            
+            if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+                $errors[] = 'Email inválido';
+            } else {
+                $existingUsers = $authManager->getAllUsers(true);
+                foreach ($existingUsers as $existingUser) {
+                    if ($existingUser['id'] !== $userId && strtolower($existingUser['email']) === $newEmail) {
+                        $errors[] = 'El email ya está registrado';
+                        break;
+                    }
+                }
+                if (empty($errors)) {
+                    $updateData['email'] = $newEmail;
+                }
+            }
+        }
+        
+        // Username - solo Owner puede cambiar (verificar que no exista)
+        if ($isOwner && isset($input['username']) && $input['username'] !== $user['username']) {
+            $newUsername = strtolower(trim($input['username']));
+            
+            if (strlen($newUsername) < 3) {
+                $errors[] = 'El nombre de usuario debe tener al menos 3 caracteres';
+            } elseif (!preg_match('/^[a-zA-Z0-9_]+$/', $newUsername)) {
+                $errors[] = 'El nombre de usuario solo puede contener letras, números y guiones bajos';
+            } elseif ($authManager->getUserByUsername($newUsername)) {
+                $errors[] = 'El nombre de usuario ya está en uso';
+            } else {
+                $updateData['username'] = $newUsername;
+            }
+        }
+        
+        // Role - solo Owner puede cambiar y no puede cambiar el rol del único Owner
+        if ($isOwner && isset($input['role']) && $input['role'] !== $user['role']) {
+            // No permitir cambiar el rol del usuario Owner principal
+            if ($user['role'] === 'owner') {
+                $errors[] = 'No se puede cambiar el rol del usuario Owner';
+            } elseif (!in_array($input['role'], ['admin', 'editor'])) {
+                $errors[] = 'Rol inválido';
+            } else {
+                $updateData['role'] = $input['role'];
+            }
+        }
+        
+        // Active - solo Owner puede cambiar
+        if ($isOwner && isset($input['active']) && !$isSelf) {
+            // No permitir desactivar el Owner principal
+            if ($user['role'] === 'owner') {
+                $errors[] = 'No se puede desactivar el usuario Owner';
+            } else {
+                $updateData['active'] = (bool)$input['active'];
+            }
+        }
+        
+        if (!empty($errors)) {
+            jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 400);
+        }
+        
+        if (empty($updateData)) {
+            jsonResponse(['success' => false, 'message' => 'No hay datos para actualizar'], 400);
+        }
+        
+        $result = $authManager->updateUser($userId, $updateData);
+        
+        if ($result['success']) {
+            $updatedUser = $authManager->getUserById($userId);
+            unset($updatedUser['password']);
+            
+            // Actualizar datos de sesión si es el usuario actual
+            if ($isSelf) {
+                if (isset($updateData['full_name'])) {
+                    $_SESSION['full_name'] = $updateData['full_name'];
+                }
+                if (isset($updateData['email'])) {
+                    $_SESSION['email'] = $updateData['email'];
+                }
+            }
+            
+            jsonResponse([
+                'success' => true,
+                'message' => 'Usuario actualizado exitosamente',
+                'user' => $updatedUser
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
+    // DESACTIVAR USUARIO (solo Owner)
+    // ==========================================
+    case 'delete':
+        Middleware::apiRequireRole('owner');
+        
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $input['id'] ?? '';
+        if (empty($userId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
+        }
+        
+        // No permitir eliminar el usuario actual
+        if ($userId === $_SESSION['user_id']) {
+            jsonResponse(['success' => false, 'message' => 'No puedes eliminar tu propio usuario'], 400);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // No permitir eliminar el Owner
+        if ($user['role'] === 'owner') {
+            jsonResponse(['success' => false, 'message' => 'No se puede eliminar el usuario Owner'], 400);
+        }
+        
+        // Usar soft delete (desactivar) por defecto
+        $permanent = isset($input['permanent']) && $input['permanent'] === true;
+        
+        if ($permanent) {
+            // Eliminar imagen de perfil si existe
+            if (!empty($user['profile_image']) && file_exists(ROOT_PATH . '/' . $user['profile_image'])) {
+                @unlink(ROOT_PATH . '/' . $user['profile_image']);
+            }
+            
+            // Eliminar de todas las áreas
+            $areaManager = new AreaManager();
+            $allAreas = $areaManager->getAll();
+            foreach ($allAreas as $area) {
+                $admins = array_diff($area['admins'] ?? [], [$userId]);
+                $editors = array_diff($area['editors'] ?? [], [$userId]);
+                $areaManager->update($area['id'], [
+                    'admins' => array_values($admins),
+                    'editors' => array_values($editors)
+                ]);
+            }
+            
+            $result = $authManager->deleteUser($userId, true);
+        } else {
+            $result = $authManager->deleteUser($userId, false);
+        }
+        
+        if ($result['success']) {
+            jsonResponse([
+                'success' => true,
+                'message' => $permanent ? 'Usuario eliminado permanentemente' : 'Usuario desactivado exitosamente'
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
+    // REACTIVAR USUARIO (solo Owner)
+    // ==========================================
+    case 'activate':
+        Middleware::apiRequireRole('owner');
+        
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $input['id'] ?? '';
+        if (empty($userId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        $result = $authManager->updateUser($userId, ['active' => true]);
+        
+        if ($result['success']) {
+            jsonResponse([
+                'success' => true,
+                'message' => 'Usuario reactivado exitosamente'
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
+    // CAMBIAR CONTRASEÑA
+    // ==========================================
+    case 'change_password':
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $input['id'] ?? $_SESSION['user_id'];
+        
+        // Solo Owner puede cambiar contraseña de otros usuarios
+        $isOwner = Middleware::isOwner();
+        $isSelf = $userId === $_SESSION['user_id'];
+        
+        if (!$isOwner && !$isSelf) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para cambiar esta contraseña'], 403);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        $currentPassword = $input['current_password'] ?? '';
+        $newPassword = $input['new_password'] ?? '';
+        $confirmPassword = $input['confirm_password'] ?? '';
+        
+        // Si es el propio usuario, validar contraseña actual
+        if ($isSelf && !$isOwner) {
+            if (empty($currentPassword) || !$authManager->verifyPassword($userId, $currentPassword)) {
+                jsonResponse(['success' => false, 'message' => 'La contraseña actual es incorrecta'], 400);
+            }
+        }
+        
+        // Validar nueva contraseña
+        if (empty($newPassword) || strlen($newPassword) < 6) {
+            jsonResponse(['success' => false, 'message' => 'La nueva contraseña debe tener al menos 6 caracteres'], 400);
+        }
+        
+        if ($newPassword !== $confirmPassword) {
+            jsonResponse(['success' => false, 'message' => 'Las contraseñas no coinciden'], 400);
+        }
+        
+        $result = $authManager->changePassword($userId, $newPassword);
+        
+        if ($result['success']) {
+            jsonResponse([
+                'success' => true,
+                'message' => 'Contraseña actualizada exitosamente'
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
+    // SUBIR IMAGEN DE PERFIL
+    // ==========================================
+    case 'upload_image':
+        // Validar CSRF
+        $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $_POST['id'] ?? $_SESSION['user_id'];
+        
+        // Solo Owner puede subir imagen de otros usuarios
+        $isOwner = Middleware::isOwner();
+        $isSelf = $userId === $_SESSION['user_id'];
+        
+        if (!$isOwner && !$isSelf) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para cambiar esta imagen'], 403);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Verificar que se subió un archivo
+        if (!isset($_FILES['profile_image']) || $_FILES['profile_image']['error'] !== UPLOAD_ERR_OK) {
+            $uploadErrors = [
+                UPLOAD_ERR_INI_SIZE => 'El archivo excede el tamaño máximo permitido por el servidor',
+                UPLOAD_ERR_FORM_SIZE => 'El archivo excede el tamaño máximo permitido',
+                UPLOAD_ERR_PARTIAL => 'El archivo se subió parcialmente',
+                UPLOAD_ERR_NO_FILE => 'No se seleccionó ningún archivo',
+                UPLOAD_ERR_NO_TMP_DIR => 'Error del servidor: falta carpeta temporal',
+                UPLOAD_ERR_CANT_WRITE => 'Error del servidor: no se puede escribir',
+                UPLOAD_ERR_EXTENSION => 'Una extensión de PHP detuvo la subida'
+            ];
+            $error = $uploadErrors[$_FILES['profile_image']['error'] ?? 0] ?? 'Error desconocido al subir archivo';
+            jsonResponse(['success' => false, 'message' => $error], 400);
+        }
+        
+        // Validar tipo de archivo
+        $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        $fileType = mime_content_type($_FILES['profile_image']['tmp_name']);
+        
+        if (!in_array($fileType, $allowedTypes)) {
+            jsonResponse(['success' => false, 'message' => 'Tipo de archivo no permitido. Usa JPG, PNG, GIF o WebP'], 400);
+        }
+        
+        // Validar tamaño (máx 2MB)
+        $maxSize = 2 * 1024 * 1024;
+        if ($_FILES['profile_image']['size'] > $maxSize) {
+            jsonResponse(['success' => false, 'message' => 'El archivo no debe superar 2MB'], 400);
+        }
+        
+        // Crear directorio si no existe
+        $uploadDir = ROOT_PATH . '/uploads/profiles/';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        
+        // Eliminar imagen anterior si existe
+        if (!empty($user['profile_image']) && file_exists(ROOT_PATH . '/' . $user['profile_image'])) {
+            @unlink(ROOT_PATH . '/' . $user['profile_image']);
+        }
+        
+        // Generar nombre de archivo
+        $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+        $filename = $userId . '.' . $extension;
+        $destination = $uploadDir . $filename;
+        $relativePath = 'uploads/profiles/' . $filename;
+        
+        // Mover archivo
+        if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $destination)) {
+            // Actualizar usuario con la ruta de la imagen
+            $result = $authManager->updateUser($userId, ['profile_image' => $relativePath]);
+            
+            if ($result['success']) {
+                // Actualizar sesión si es el usuario actual
+                if ($isSelf) {
+                    $_SESSION['profile_image'] = $relativePath;
+                }
+                
+                jsonResponse([
+                    'success' => true,
+                    'message' => 'Imagen de perfil subida exitosamente',
+                    'profile_image' => $relativePath,
+                    'profile_image_url' => BASE_URL . '/' . $relativePath . '?t=' . time()
+                ]);
+            } else {
+                // Si falla la actualización, eliminar el archivo
+                @unlink($destination);
+                jsonResponse(['success' => false, 'message' => 'Error al actualizar el usuario'], 500);
+            }
+        } else {
+            jsonResponse(['success' => false, 'message' => 'Error al guardar el archivo'], 500);
+        }
+        break;
+    
+    // ==========================================
+    // REMOVER IMAGEN DE PERFIL
+    // ==========================================
+    case 'remove_image':
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $userId = $input['id'] ?? $_SESSION['user_id'];
+        
+        // Solo Owner puede remover imagen de otros usuarios
+        $isOwner = Middleware::isOwner();
+        $isSelf = $userId === $_SESSION['user_id'];
+        
+        if (!$isOwner && !$isSelf) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para cambiar esta imagen'], 403);
+        }
+        
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Eliminar archivo si existe
+        if (!empty($user['profile_image']) && file_exists(ROOT_PATH . '/' . $user['profile_image'])) {
+            @unlink(ROOT_PATH . '/' . $user['profile_image']);
+        }
+        
+        // Actualizar usuario
+        $result = $authManager->updateUser($userId, ['profile_image' => null]);
+        
+        if ($result['success']) {
+            // Actualizar sesión si es el usuario actual
+            if ($isSelf) {
+                $_SESSION['profile_image'] = null;
+            }
+            
+            jsonResponse([
+                'success' => true,
+                'message' => 'Imagen de perfil eliminada exitosamente'
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => 'Error al actualizar el usuario'], 500);
+        }
+        break;
+    
+    // ==========================================
+    // ACCIÓN NO VÁLIDA
+    // ==========================================
+    default:
+        jsonResponse([
+            'success' => false, 
+            'message' => 'Acción no válida',
+            'available_actions' => ['me', 'list', 'get', 'create', 'update', 'delete', 'activate', 'change_password', 'upload_image', 'remove_image']
+        ], 400);
+}
