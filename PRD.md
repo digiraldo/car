@@ -1884,6 +1884,257 @@ Bootstrap 5.3 proporciona variables CSS que se adaptan automáticamente al tema:
 
 ---
 
+## Fase 4.7: Asignación de Usuarios a Áreas (Administradores y Editores)
+
+Esta funcionalidad permite asignar usuarios con rol `admin` o `editor` a las áreas organizacionales. Es una mejora crítica para el sistema RBAC que controla qué usuarios pueden acceder a qué áreas.
+
+### 4.7.1 Funcionalidad
+
+#### En el Modal de Crear/Editar Área
+
+Se agregaron selectores múltiples para asignar usuarios directamente al crear o editar un área:
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| Administradores | select multiple | Usuarios que pueden gestionar vehículos, rentas y usuarios del área |
+| Editores | select multiple | Usuarios que pueden registrar salidas y mantenimientos |
+
+**Características:**
+- Selección múltiple con Ctrl+clic
+- Un usuario no puede ser admin y editor simultáneamente (se prioriza admin)
+- Solo se muestran usuarios activos con rol `admin` o `editor`
+
+#### Modal de Gestión de Usuarios (Mejorado)
+
+El icono de "Gestionar Usuarios" en las tarjetas de área ahora abre un modal mejorado con:
+
+1. **Sistema de Tabs**: Separación visual entre Administradores y Editores
+2. **Contadores en tiempo real**: Badges que muestran cuántos usuarios hay en cada rol
+3. **Lista visual de usuarios**: Muestra avatar, nombre y email de cada usuario asignado
+4. **Agregar usuarios**: Dropdown con usuarios disponibles + botón "Agregar"
+5. **Eliminar usuarios**: Botón de eliminar en cada usuario de la lista
+6. **Validación**: Un usuario solo puede estar en un rol (admin o editor), no ambos
+
+### 4.7.2 Estructura HTML del Modal de Gestión de Usuarios
+
+```html
+<!-- Modal de Gestión de Usuarios del Área -->
+<div class="modal fade" id="usersModal">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-people me-2"></i>Gestionar Usuarios: <span id="usersModalAreaName"></span>
+                </h5>
+            </div>
+            <div class="modal-body">
+                <!-- Tabs -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#adminsTab">
+                            <i class="bi bi-shield-check text-success me-1"></i>Administradores
+                            <span class="badge bg-success ms-1" id="adminsCount">0</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#editorsTab">
+                            <i class="bi bi-pencil-square text-info me-1"></i>Editores
+                            <span class="badge bg-info ms-1" id="editorsCount">0</span>
+                        </button>
+                    </li>
+                </ul>
+                
+                <div class="tab-content">
+                    <!-- Tab Administradores -->
+                    <div class="tab-pane fade show active" id="adminsTab">
+                        <!-- Selector para agregar -->
+                        <div class="input-group mb-3">
+                            <select class="form-select" id="addAdminSelect">...</select>
+                            <button class="btn btn-success" onclick="addUserToRole('admin')">
+                                <i class="bi bi-plus-lg"></i> Agregar
+                            </button>
+                        </div>
+                        <!-- Lista de admins -->
+                        <div id="adminsList" class="user-list">...</div>
+                    </div>
+                    
+                    <!-- Tab Editores (estructura similar) -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveUsers()">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+### 4.7.3 Estilos CSS para Lista de Usuarios
+
+```css
+.user-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+}
+
+.user-list-item {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.user-list-item .user-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    margin-right: 1rem;
+}
+
+.user-list-item .user-avatar-placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+```
+
+### 4.7.4 API Endpoint: update_users
+
+```php
+// api/areas.php - Nuevo endpoint
+case 'update_users':
+    Middleware::apiRequireRole('owner');
+    
+    // Validar CSRF
+    $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!validateCsrfToken($csrfToken)) {
+        jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+    }
+    
+    $areaId = $input['id'] ?? '';
+    $admins = $input['admins'] ?? [];
+    $editors = $input['editors'] ?? [];
+    
+    // Asegurar que un usuario no esté en ambos arrays
+    $editors = array_filter($editors, fn($e) => !in_array($e, $admins));
+    
+    $result = $areaManager->update($areaId, [
+        'admins' => array_values($admins),
+        'editors' => array_values($editors)
+    ]);
+    
+    jsonResponse(['success' => true, 'message' => 'Usuarios actualizados']);
+```
+
+### 4.7.5 Funciones JavaScript
+
+```javascript
+// Agregar usuario a un rol
+function addUserToRole(role) {
+    const selectId = role === 'admin' ? 'addAdminSelect' : 'addEditorSelect';
+    const select = document.getElementById(selectId);
+    const userId = select.value;
+    
+    if (!userId) return;
+    
+    let admins = JSON.parse(document.getElementById('currentAdmins').value);
+    let editors = JSON.parse(document.getElementById('currentEditors').value);
+    
+    // Verificar si ya está asignado
+    if (admins.includes(userId) || editors.includes(userId)) {
+        showAlert('El usuario ya está asignado', 'warning');
+        return;
+    }
+    
+    // Agregar al array correspondiente
+    if (role === 'admin') {
+        admins.push(userId);
+    } else {
+        editors.push(userId);
+    }
+    
+    // Re-renderizar y actualizar
+    renderUserList(role, role === 'admin' ? admins : editors);
+    updateAvailableUsers();
+}
+
+// Eliminar usuario de un rol
+function removeUserFromRole(role, userId) {
+    // Filtra el usuario del array correspondiente
+    // Re-renderiza la lista
+}
+
+// Guardar cambios
+async function saveUsers() {
+    const areaId = document.getElementById('usersAreaId').value;
+    const admins = JSON.parse(document.getElementById('currentAdmins').value);
+    const editors = JSON.parse(document.getElementById('currentEditors').value);
+    
+    const response = await fetch('/api/areas.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        body: JSON.stringify({ action: 'update_users', id: areaId, admins, editors })
+    });
+    
+    // Manejar respuesta...
+}
+```
+
+### 4.7.6 Flujo de Asignación de Usuarios
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    ASIGNACIÓN DE USUARIOS                    │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐                      ┌──────────────┐     │
+│  │   OWNER      │                      │    ÁREA      │     │
+│  │ (admin user) │ ───────────────────▶ │  Centro      │     │
+│  │              │    Crea/Edita        │  Mateo       │     │
+│  └──────────────┘                      └──────────────┘     │
+│         │                                     │              │
+│         │ Asigna usuarios                     │              │
+│         ▼                                     ▼              │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │              MODAL DE GESTIÓN DE USUARIOS            │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │  ┌─────────────────────┐  ┌─────────────────────┐    │   │
+│  │  │  ADMINISTRADORES    │  │     EDITORES        │    │   │
+│  │  │  ───────────────    │  │  ───────────────    │    │   │
+│  │  │  [+] Agregar        │  │  [+] Agregar        │    │   │
+│  │  │                     │  │                     │    │   │
+│  │  │  👤 User A    [x]   │  │  👤 User C    [x]   │    │   │
+│  │  │  👤 User B    [x]   │  │  👤 User D    [x]   │    │   │
+│  │  └─────────────────────┘  └─────────────────────┘    │   │
+│  │                                                      │   │
+│  │           [Guardar Cambios]                          │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                              │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │                    PERMISOS                          │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │  ADMINISTRADOR del área puede:                       │   │
+│  │  ✓ Ver/Editar/Eliminar vehículos del área           │   │
+│  │  ✓ Gestionar rentas y mantenimientos                │   │
+│  │  ✓ Asignar editores al área                         │   │
+│  │                                                      │   │
+│  │  EDITOR del área puede:                              │   │
+│  │  ✓ Ver vehículos del área                           │   │
+│  │  ✓ Registrar salidas y mantenimientos               │   │
+│  │  ✗ No puede editar configuración del área           │   │
+│  └──────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Fase 5: Footer Personalizado
 
 ### 5.1 Implementación en footer.php

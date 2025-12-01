@@ -306,6 +306,44 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     <label class="form-check-label" for="areaActive">Área activa</label>
                                 </div>
                             </div>
+                            
+                            <!-- Separador para asignación de usuarios -->
+                            <hr class="my-3">
+                            <h6 class="fw-bold mb-3">
+                                <i class="bi bi-people me-2"></i>Asignación de Usuarios (opcional)
+                            </h6>
+                            
+                            <!-- Administradores -->
+                            <div class="mb-3">
+                                <label for="areaFormAdmins" class="form-label">
+                                    <i class="bi bi-shield-check text-success me-1"></i>Administradores
+                                </label>
+                                <select class="form-select" id="areaFormAdmins" name="admins[]" multiple size="3">
+                                    <?php foreach ($availableUsers as $user): ?>
+                                    <option value="<?= $user['id'] ?>" data-name="<?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>">
+                                        <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
+                                        (<?= htmlspecialchars($user['email']) ?>)
+                                    </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <small class="text-muted">Ctrl+clic para seleccionar múltiples. Pueden gestionar vehículos y usuarios del área.</small>
+                            </div>
+                            
+                            <!-- Editores -->
+                            <div class="mb-3">
+                                <label for="areaFormEditors" class="form-label">
+                                    <i class="bi bi-pencil-square text-info me-1"></i>Editores
+                                </label>
+                                <select class="form-select" id="areaFormEditors" name="editors[]" multiple size="3">
+                                    <?php foreach ($availableUsers as $user): ?>
+                                    <option value="<?= $user['id'] ?>" data-name="<?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>">
+                                        <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
+                                        (<?= htmlspecialchars($user['email']) ?>)
+                                    </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <small class="text-muted">Ctrl+clic para seleccionar múltiples. Pueden registrar salidas y mantenimientos.</small>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -321,55 +359,115 @@ require_once ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
-<!-- Modal de Gestión de Usuarios del Área -->
+<!-- Modal de Gestión de Usuarios del Área (Mejorado) -->
 <div class="modal fade" id="usersModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">
-                    <i class="bi bi-people me-2"></i>Usuarios del Área: <span id="usersModalAreaName"></span>
+                    <i class="bi bi-people me-2"></i>Gestionar Usuarios: <span id="usersModalAreaName"></span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="usersAreaId">
                 
-                <!-- Admins -->
-                <div class="mb-4">
-                    <h6 class="fw-bold text-success">
-                        <i class="bi bi-shield-check me-1"></i>Administradores
-                    </h6>
-                    <p class="text-muted small">Pueden gestionar vehículos, rentas y mantenimientos en esta área</p>
-                    <select class="form-select" id="areaAdmins" multiple data-placeholder="Seleccionar administradores...">
-                        <?php foreach ($availableUsers as $user): ?>
-                        <option value="<?= $user['id'] ?>">
-                            <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
-                            (<?= htmlspecialchars($user['email']) ?>)
-                        </option>
-                        <?php endforeach; ?>
-                    </select>
+                <!-- Tabs para Admins y Editors -->
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#adminsTab" type="button">
+                            <i class="bi bi-shield-check text-success me-1"></i>Administradores
+                            <span class="badge bg-success ms-1" id="adminsCount">0</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#editorsTab" type="button">
+                            <i class="bi bi-pencil-square text-info me-1"></i>Editores
+                            <span class="badge bg-info ms-1" id="editorsCount">0</span>
+                        </button>
+                    </li>
+                </ul>
+                
+                <div class="tab-content">
+                    <!-- Tab Administradores -->
+                    <div class="tab-pane fade show active" id="adminsTab" role="tabpanel">
+                        <p class="text-muted small mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Los administradores pueden gestionar vehículos, rentas, mantenimientos y editores de esta área.
+                        </p>
+                        
+                        <!-- Agregar Admin -->
+                        <div class="input-group mb-3">
+                            <select class="form-select" id="addAdminSelect">
+                                <option value="">-- Seleccionar usuario para agregar --</option>
+                                <?php foreach ($availableUsers as $user): ?>
+                                <option value="<?= $user['id'] ?>" 
+                                        data-name="<?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>"
+                                        data-email="<?= htmlspecialchars($user['email']) ?>"
+                                        data-image="<?= htmlspecialchars($user['profile_image'] ?? '') ?>">
+                                    <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
+                                    (<?= htmlspecialchars($user['email']) ?>)
+                                </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button class="btn btn-success" type="button" onclick="addUserToRole('admin')">
+                                <i class="bi bi-plus-lg me-1"></i>Agregar
+                            </button>
+                        </div>
+                        
+                        <!-- Lista de Admins -->
+                        <div id="adminsList" class="user-list">
+                            <div class="text-center text-muted py-3" id="noAdminsMsg">
+                                <i class="bi bi-person-x fs-4 d-block mb-2"></i>
+                                No hay administradores asignados
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tab Editores -->
+                    <div class="tab-pane fade" id="editorsTab" role="tabpanel">
+                        <p class="text-muted small mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Los editores pueden registrar salidas de vehículos y mantenimientos en esta área.
+                        </p>
+                        
+                        <!-- Agregar Editor -->
+                        <div class="input-group mb-3">
+                            <select class="form-select" id="addEditorSelect">
+                                <option value="">-- Seleccionar usuario para agregar --</option>
+                                <?php foreach ($availableUsers as $user): ?>
+                                <option value="<?= $user['id'] ?>" 
+                                        data-name="<?= htmlspecialchars($user['full_name'] ?? $user['username']) ?>"
+                                        data-email="<?= htmlspecialchars($user['email']) ?>"
+                                        data-image="<?= htmlspecialchars($user['profile_image'] ?? '') ?>">
+                                    <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
+                                    (<?= htmlspecialchars($user['email']) ?>)
+                                </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button class="btn btn-info" type="button" onclick="addUserToRole('editor')">
+                                <i class="bi bi-plus-lg me-1"></i>Agregar
+                            </button>
+                        </div>
+                        
+                        <!-- Lista de Editors -->
+                        <div id="editorsList" class="user-list">
+                            <div class="text-center text-muted py-3" id="noEditorsMsg">
+                                <i class="bi bi-person-x fs-4 d-block mb-2"></i>
+                                No hay editores asignados
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 
-                <!-- Editores -->
-                <div class="mb-3">
-                    <h6 class="fw-bold text-info">
-                        <i class="bi bi-pencil-square me-1"></i>Editores
-                    </h6>
-                    <p class="text-muted small">Pueden registrar salidas y mantenimientos en esta área</p>
-                    <select class="form-select" id="areaEditors" multiple data-placeholder="Seleccionar editores...">
-                        <?php foreach ($availableUsers as $user): ?>
-                        <option value="<?= $user['id'] ?>">
-                            <?= htmlspecialchars($user['full_name'] ?? $user['username']) ?> 
-                            (<?= htmlspecialchars($user['email']) ?>)
-                        </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
+                <!-- Datos ocultos para tracking -->
+                <input type="hidden" id="currentAdmins" value="[]">
+                <input type="hidden" id="currentEditors" value="[]">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary" onclick="saveUsers()">
-                    <i class="bi bi-check-lg me-1"></i>Guardar Usuarios
+                    <i class="bi bi-check-lg me-1"></i>Guardar Cambios
                 </button>
             </div>
         </div>
@@ -449,7 +547,77 @@ require_once ROOT_PATH . '/views/layout/header.php';
 
 /* Multi-select básico */
 select[multiple] {
-    min-height: 120px;
+    min-height: 100px;
+}
+
+/* Estilos para lista de usuarios en modal */
+.user-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+}
+
+.user-list-item {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    transition: background-color 0.2s;
+}
+
+.user-list-item:last-child {
+    border-bottom: none;
+}
+
+.user-list-item:hover {
+    background-color: var(--bs-tertiary-bg);
+}
+
+.user-list-item .user-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-right: 1rem;
+    border: 2px solid var(--bs-border-color);
+}
+
+.user-list-item .user-avatar-placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    margin-right: 1rem;
+}
+
+.user-list-item .user-info {
+    flex-grow: 1;
+}
+
+.user-list-item .user-name {
+    font-weight: 500;
+    margin-bottom: 0;
+}
+
+.user-list-item .user-email {
+    font-size: 0.85rem;
+    color: var(--bs-secondary-color);
+    margin-bottom: 0;
+}
+
+.user-list-item .btn-remove {
+    opacity: 0.6;
+    transition: opacity 0.2s;
+}
+
+.user-list-item:hover .btn-remove {
+    opacity: 1;
 }
 
 /* =====================================================
@@ -647,6 +815,12 @@ function openCreateModal() {
     document.getElementById('currentLogo').classList.add('d-none');
     document.getElementById('removeLogoBtn').classList.add('d-none');
     
+    // Limpiar selección de usuarios
+    const adminsSelect = document.getElementById('areaFormAdmins');
+    const editorsSelect = document.getElementById('areaFormEditors');
+    Array.from(adminsSelect.options).forEach(opt => opt.selected = false);
+    Array.from(editorsSelect.options).forEach(opt => opt.selected = false);
+    
     // Resetear preview
     document.getElementById('previewHeader').style.backgroundColor = '#667eea';
     document.getElementById('previewName').textContent = 'Nombre del Área';
@@ -687,6 +861,20 @@ async function openEditModal(areaId) {
         document.getElementById('areaActive').checked = currentAreaData.active !== false;
         document.getElementById('areaActiveContainer').classList.remove('d-none');
         document.getElementById('descCharCount').textContent = (currentAreaData.description || '').length;
+        
+        // Cargar usuarios asignados
+        const admins = currentAreaData.admins || [];
+        const editors = currentAreaData.editors || [];
+        
+        const adminsSelect = document.getElementById('areaFormAdmins');
+        Array.from(adminsSelect.options).forEach(opt => {
+            opt.selected = admins.includes(opt.value);
+        });
+        
+        const editorsSelect = document.getElementById('areaFormEditors');
+        Array.from(editorsSelect.options).forEach(opt => {
+            opt.selected = editors.includes(opt.value);
+        });
         
         // Preview
         document.getElementById('previewHeader').style.backgroundColor = currentAreaData.color || '#667eea';
@@ -738,6 +926,13 @@ async function saveArea() {
     saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
     
     try {
+        // Obtener usuarios seleccionados
+        const admins = Array.from(document.getElementById('areaFormAdmins').selectedOptions).map(o => o.value);
+        const editors = Array.from(document.getElementById('areaFormEditors').selectedOptions).map(o => o.value);
+        
+        // Remover de editors los que estén en admins (un usuario no puede ser ambos)
+        const filteredEditors = editors.filter(e => !admins.includes(e));
+        
         // Primero guardar datos del área
         const areaData = {
             action: action,
@@ -745,7 +940,9 @@ async function saveArea() {
             name: document.getElementById('areaName').value,
             description: document.getElementById('areaDescription').value,
             color: document.getElementById('areaColor').value,
-            website: document.getElementById('areaWebsite').value
+            website: document.getElementById('areaWebsite').value,
+            admins: admins,
+            editors: filteredEditors
         };
         
         if (action === 'update') {
@@ -851,7 +1048,7 @@ async function removeLogo() {
     }
 }
 
-// Abrir modal de usuarios
+// Abrir modal de usuarios (mejorado)
 async function openUsersModal(areaId) {
     try {
         const response = await fetch(`${baseUrl}/api/areas.php?action=get&id=${areaId}`);
@@ -866,17 +1063,22 @@ async function openUsersModal(areaId) {
         document.getElementById('usersModalAreaName').textContent = area.name;
         document.getElementById('usersAreaId').value = areaId;
         
-        // Seleccionar admins
-        const adminsSelect = document.getElementById('areaAdmins');
-        Array.from(adminsSelect.options).forEach(opt => {
-            opt.selected = (area.admins || []).includes(opt.value);
-        });
+        // Guardar arrays actuales
+        const admins = area.admins || [];
+        const editors = area.editors || [];
+        document.getElementById('currentAdmins').value = JSON.stringify(admins);
+        document.getElementById('currentEditors').value = JSON.stringify(editors);
         
-        // Seleccionar editors
-        const editorsSelect = document.getElementById('areaEditors');
-        Array.from(editorsSelect.options).forEach(opt => {
-            opt.selected = (area.editors || []).includes(opt.value);
-        });
+        // Renderizar listas
+        renderUserList('admin', admins);
+        renderUserList('editor', editors);
+        
+        // Actualizar contadores
+        document.getElementById('adminsCount').textContent = admins.length;
+        document.getElementById('editorsCount').textContent = editors.length;
+        
+        // Actualizar opciones disponibles en los selects
+        updateAvailableUsers();
         
         usersModal.show();
     } catch (error) {
@@ -885,14 +1087,148 @@ async function openUsersModal(areaId) {
     }
 }
 
-// Guardar usuarios
+// Renderizar lista de usuarios
+function renderUserList(role, userIds) {
+    const listId = role === 'admin' ? 'adminsList' : 'editorsList';
+    const noMsgId = role === 'admin' ? 'noAdminsMsg' : 'noEditorsMsg';
+    const listEl = document.getElementById(listId);
+    const selectId = role === 'admin' ? 'addAdminSelect' : 'addEditorSelect';
+    const select = document.getElementById(selectId);
+    
+    // Limpiar lista actual (excepto el mensaje de vacío)
+    listEl.querySelectorAll('.user-list-item').forEach(el => el.remove());
+    
+    if (userIds.length === 0) {
+        document.getElementById(noMsgId).classList.remove('d-none');
+        return;
+    }
+    
+    document.getElementById(noMsgId).classList.add('d-none');
+    
+    userIds.forEach(userId => {
+        // Buscar datos del usuario en el select
+        const option = select.querySelector(`option[value="${userId}"]`);
+        if (!option) return;
+        
+        const name = option.dataset.name || 'Usuario';
+        const email = option.dataset.email || '';
+        const image = option.dataset.image || '';
+        const initial = name.charAt(0).toUpperCase();
+        
+        const itemHtml = `
+            <div class="user-list-item" data-user-id="${userId}">
+                ${image ? 
+                    `<img src="${baseUrl}/${image}" class="user-avatar" alt="${name}">` :
+                    `<div class="user-avatar-placeholder">${initial}</div>`
+                }
+                <div class="user-info">
+                    <p class="user-name">${escapeHtml(name)}</p>
+                    <p class="user-email">${escapeHtml(email)}</p>
+                </div>
+                <button type="button" class="btn btn-outline-danger btn-sm btn-remove" 
+                        onclick="removeUserFromRole('${role}', '${userId}')" title="Eliminar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        `;
+        
+        listEl.insertAdjacentHTML('beforeend', itemHtml);
+    });
+}
+
+// Agregar usuario a un rol
+function addUserToRole(role) {
+    const selectId = role === 'admin' ? 'addAdminSelect' : 'addEditorSelect';
+    const select = document.getElementById(selectId);
+    const userId = select.value;
+    
+    if (!userId) {
+        showAlert('Selecciona un usuario para agregar', 'warning');
+        return;
+    }
+    
+    // Obtener arrays actuales
+    let admins = JSON.parse(document.getElementById('currentAdmins').value || '[]');
+    let editors = JSON.parse(document.getElementById('currentEditors').value || '[]');
+    
+    // Verificar si ya está asignado
+    if (admins.includes(userId) || editors.includes(userId)) {
+        showAlert('El usuario ya está asignado a esta área', 'warning');
+        return;
+    }
+    
+    // Agregar al array correspondiente
+    if (role === 'admin') {
+        admins.push(userId);
+        document.getElementById('currentAdmins').value = JSON.stringify(admins);
+        document.getElementById('adminsCount').textContent = admins.length;
+    } else {
+        editors.push(userId);
+        document.getElementById('currentEditors').value = JSON.stringify(editors);
+        document.getElementById('editorsCount').textContent = editors.length;
+    }
+    
+    // Re-renderizar lista
+    renderUserList(role, role === 'admin' ? admins : editors);
+    
+    // Actualizar opciones disponibles
+    updateAvailableUsers();
+    
+    // Limpiar select
+    select.value = '';
+}
+
+// Eliminar usuario de un rol
+function removeUserFromRole(role, userId) {
+    let admins = JSON.parse(document.getElementById('currentAdmins').value || '[]');
+    let editors = JSON.parse(document.getElementById('currentEditors').value || '[]');
+    
+    if (role === 'admin') {
+        admins = admins.filter(id => id !== userId);
+        document.getElementById('currentAdmins').value = JSON.stringify(admins);
+        document.getElementById('adminsCount').textContent = admins.length;
+        renderUserList('admin', admins);
+    } else {
+        editors = editors.filter(id => id !== userId);
+        document.getElementById('currentEditors').value = JSON.stringify(editors);
+        document.getElementById('editorsCount').textContent = editors.length;
+        renderUserList('editor', editors);
+    }
+    
+    // Actualizar opciones disponibles
+    updateAvailableUsers();
+}
+
+// Actualizar qué usuarios están disponibles en los selects
+function updateAvailableUsers() {
+    const admins = JSON.parse(document.getElementById('currentAdmins').value || '[]');
+    const editors = JSON.parse(document.getElementById('currentEditors').value || '[]');
+    const assignedUsers = [...admins, ...editors];
+    
+    // Actualizar ambos selects
+    ['addAdminSelect', 'addEditorSelect'].forEach(selectId => {
+        const select = document.getElementById(selectId);
+        Array.from(select.options).forEach(opt => {
+            if (opt.value) {
+                opt.disabled = assignedUsers.includes(opt.value);
+                opt.style.display = assignedUsers.includes(opt.value) ? 'none' : '';
+            }
+        });
+    });
+}
+
+// Función de escape HTML
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Guardar usuarios (mejorado)
 async function saveUsers() {
     const areaId = document.getElementById('usersAreaId').value;
-    const admins = Array.from(document.getElementById('areaAdmins').selectedOptions).map(o => o.value);
-    const editors = Array.from(document.getElementById('areaEditors').selectedOptions).map(o => o.value);
-    
-    // Remover de editors los que estén en admins
-    const filteredEditors = editors.filter(e => !admins.includes(e));
+    const admins = JSON.parse(document.getElementById('currentAdmins').value || '[]');
+    const editors = JSON.parse(document.getElementById('currentEditors').value || '[]');
     
     try {
         const response = await fetch(`${baseUrl}/api/areas.php`, {
@@ -902,11 +1238,11 @@ async function saveUsers() {
                 'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({
-                action: 'update',
+                action: 'update_users',
                 csrf_token: csrfToken,
                 id: areaId,
                 admins: admins,
-                editors: filteredEditors
+                editors: editors
             })
         });
         

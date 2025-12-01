@@ -226,6 +226,56 @@ switch ($action) {
         break;
     
     // ==========================================
+    // ACTUALIZAR SOLO USUARIOS DEL ÁREA (solo Owner)
+    // ==========================================
+    case 'update_users':
+        Middleware::apiRequireRole('owner');
+        
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        $areaId = $input['id'] ?? '';
+        if (empty($areaId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de área requerido'], 400);
+        }
+        
+        $area = $areaManager->getById($areaId);
+        if (!$area) {
+            jsonResponse(['success' => false, 'message' => 'Área no encontrada'], 404);
+        }
+        
+        // Validar que admins y editors sean arrays
+        $admins = $input['admins'] ?? [];
+        $editors = $input['editors'] ?? [];
+        
+        if (!is_array($admins)) $admins = [];
+        if (!is_array($editors)) $editors = [];
+        
+        // Asegurar que un usuario no esté en ambos arrays
+        $editors = array_filter($editors, fn($e) => !in_array($e, $admins));
+        
+        // Actualizar solo usuarios
+        $result = $areaManager->update($areaId, [
+            'admins' => array_values($admins),
+            'editors' => array_values($editors)
+        ]);
+        
+        if ($result['success']) {
+            $updatedArea = $areaManager->getById($areaId);
+            jsonResponse([
+                'success' => true,
+                'message' => 'Usuarios del área actualizados exitosamente',
+                'area' => $updatedArea
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => $result['message']], 400);
+        }
+        break;
+    
+    // ==========================================
     // ELIMINAR ÁREA (solo Owner)
     // ==========================================
     case 'delete':
