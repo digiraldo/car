@@ -3334,66 +3334,208 @@ foreach ($userAreas as $area): ?>
 - Usuario con rol global `editor` NO puede ser `admin` o `primary_admin` en ningún área
 - Usuario con rol global `admin` puede ser `primary_admin`, `admin` o `editor` según el área
 
-### 9.12 Permisos de Primary Admin para Crear Usuarios
+### 9.12 Jerarquía de Permisos para Gestión de Usuarios
 
-#### 9.12.1 Acceso a la Gestión de Usuarios
+#### 9.12.1 Matriz de Permisos por Rol
 
-El acceso a `users.php` debe permitir:
-1. **Owner**: Acceso total, ve todos los usuarios, puede crear cualquier tipo
-2. **Primary Admin**: Acceso parcial, ve usuarios de sus áreas, puede crear admin/editor para sus áreas
+```
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                    JERARQUÍA DE PERMISOS PARA USUARIOS                        ║
+╠═══════════════════════════════════════════════════════════════════════════════╣
+║  ROL ACTUAL       │  PUEDE CREAR    │  PUEDE EDITAR   │  PUEDE VER         ║
+╠═══════════════════╪═════════════════╪═════════════════╪════════════════════╣
+║  Owner            │  PA, Admin, Ed  │  PA, Admin, Ed  │  Todos             ║
+║  Primary Admin    │  Admin, Editor  │  Admin, Editor  │  Admin, Editor     ║
+║  Admin            │  Editor         │  Editor         │  Editor            ║
+║  Editor           │  ❌ Ninguno     │  ❌ Ninguno     │  ❌ No accede      ║
+╚═══════════════════╧═════════════════╧═════════════════╧════════════════════╝
+
+PA = Primary Admin (Admin Principal)
+Ed = Editor
+```
+
+#### 9.12.2 Reglas de Negocio
+
+1. **Owner (Super Admin)**:
+   - Acceso total a todos los usuarios del sistema
+   - Puede crear: Primary Admin, Admin, Editor
+   - Puede editar: Primary Admin, Admin, Editor
+   - Puede asignar usuarios a cualquier área
+   - Puede ver la página de usuarios siempre
+
+2. **Primary Admin (Admin Principal)**:
+   - Solo ve usuarios asignados al área actual
+   - Puede crear: Admin, Editor (solo para su área)
+   - Puede editar: Admin, Editor (de su área)
+   - NO puede crear otros Primary Admin
+   - NO puede ver ni editar Owners
+   - Menú "Usuarios" visible solo en áreas donde es Primary Admin
+
+3. **Admin (Administrador)**:
+   - Solo ve Editors asignados al área actual
+   - Puede crear: Editor (solo para su área)
+   - Puede editar: Editor (de su área)
+   - NO puede crear Admin ni Primary Admin
+   - NO puede ver ni editar usuarios de rol superior
+   - Menú "Usuarios" visible solo en áreas donde es Admin
+
+4. **Editor**:
+   - NO puede acceder a la gestión de usuarios
+   - NO puede crear usuarios
+   - NO puede editar otros usuarios (solo su propio perfil)
+   - Menú "Usuarios" NUNCA visible para Editor
+
+#### 9.12.3 Métodos del Middleware
 
 ```php
-// users.php - Verificación de acceso
-Middleware::requireAuth();
+/**
+ * Verificar si puede ver la página de usuarios (según rol contextual)
+ * @return bool
+ */
+public static function canManageUsers(): bool
+{
+    // Owner siempre puede
+    if (self::isOwner()) return true;
+    
+    // Verificar rol contextual
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    // Editor NO puede, Primary Admin y Admin SÍ pueden
+    return in_array($contextualRole, ['primary_admin', 'admin']);
+}
 
-// Verificar si puede acceder a gestión de usuarios
-if (!Middleware::isOwner() && !Middleware::canCreateUsers()) {
-    setFlashMessage('error', 'No tienes permisos para gestionar usuarios');
-    header('Location: ' . BASE_URL . '/dashboard.php');
-    exit;
+/**
+ * Obtener los roles que el usuario puede crear
+ * @return array ['primary_admin', 'admin', 'editor'] según permisos
+ */
+public static function getAllowedRolesToCreate(): array
+{
+    if (self::isOwner()) return ['primary_admin', 'admin', 'editor'];
+    
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    if ($contextualRole === 'primary_admin') return ['admin', 'editor'];
+    if ($contextualRole === 'admin') return ['editor'];
+    
+    return []; // Editor no puede crear
+}
+
+/**
+ * Verificar si puede editar un usuario específico
+ * @param string $targetUserId ID del usuario a editar
+ * @param string $targetRole Rol del usuario a editar  
+ * @return bool
+ */
+public static function canEditUser(string $targetUserId, string $targetRole): bool
+{
+    // Usuario puede editar su propio perfil
+    if ($targetUserId === $_SESSION['user_id']) return true;
+    
+    // Owner puede editar todos excepto otros owners
+    if (self::isOwner()) return $targetRole !== 'owner';
+    
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    // Primary Admin puede editar Admin y Editor
+    if ($contextualRole === 'primary_admin') {
+        return in_array($targetRole, ['admin', 'editor']);
+    }
+    
+    // Admin puede editar solo Editor
+    if ($contextualRole === 'admin') {
+        return $targetRole === 'editor';
+    }
+    
+    return false;
 }
 ```
 
-#### 9.12.2 Filtrado de Usuarios Visibles
+#### 9.12.4 Implementación en Header (Menú Lateral)
 
 ```php
-// Para Owner: todos los usuarios
-// Para Primary Admin: solo usuarios de sus áreas
+<?php 
+// Verificar si el usuario puede gestionar usuarios según rol contextual
+// Editor NO puede ver el menú de Usuarios
+$canManageUsers = Middleware::canManageUsers();
+?>
 
-if (Middleware::isOwner()) {
+<?php if ($isOwner || $canManageUsers): ?>
+<div class="sidebar-divider"></div>
+<div class="sidebar-section-title">Administración</div>
+
+<?php if ($isOwner): ?>
+<li><a href="/areas.php">Áreas</a></li>
+<?php endif; ?>
+
+<?php if ($canManageUsers): ?>
+<li><a href="/users.php">Usuarios</a></li>
+<?php endif; ?>
+
+<?php if ($isOwner): ?>
+<li><a href="/settings.php">Configuración</a></li>
+<?php endif; ?>
+<?php endif; ?>
+```
+
+#### 9.12.5 Filtrado de Usuarios en Vista
+
+```php
+// users.php
+$isOwner = Middleware::isOwner();
+$contextualRole = Middleware::getUserRoleInSelectedArea();
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+
+if ($isOwner) {
+    // Owner ve todos los usuarios
     $users = $authManager->getAllUsers(true);
 } else {
-    // Obtener áreas donde es Primary Admin
-    $primaryAdminAreas = Middleware::getAreasForUserCreation();
-    $areaIds = array_column($primaryAdminAreas, 'id');
-    
-    // Filtrar usuarios que pertenecen a esas áreas
+    $area = $areaManager->getById($selectedAreaId);
     $users = [];
-    $allUsers = $authManager->getAllUsers(true);
     
     foreach ($allUsers as $user) {
-        // Incluir si tiene asignación en alguna de las áreas
-        foreach ($areaIds as $areaId) {
-            $area = $areaManager->getById($areaId);
-            if (in_array($user['id'], $area['primary_admins'] ?? []) ||
-                in_array($user['id'], $area['admins'] ?? []) ||
+        // Nunca mostrar owners a no-owners
+        if ($user['role'] === 'owner') continue;
+        
+        if ($contextualRole === 'admin') {
+            // Admin solo ve Editors de su área
+            if (in_array($user['id'], $area['editors'] ?? [])) {
+                $users[] = $user;
+            }
+        } else if ($contextualRole === 'primary_admin') {
+            // Primary Admin ve Admin y Editor de su área
+            if (in_array($user['id'], $area['admins'] ?? []) ||
                 in_array($user['id'], $area['editors'] ?? [])) {
                 $users[] = $user;
-                break;
             }
         }
     }
 }
 ```
 
-#### 9.12.3 Restricciones al Crear Usuario
+#### 9.12.6 Validación en API de Creación
 
-| Creador | Puede Crear | Puede Asignar a | Puede Hacer Primary Admin |
-|---------|-------------|-----------------|---------------------------|
-| Owner | owner, admin, editor | Cualquier área | ✅ Sí |
-| Primary Admin | admin, editor | Solo sus áreas | ❌ No |
-| Admin | ❌ No puede | - | - |
-| Editor | ❌ No puede | - | - |
+```php
+// api/users.php - case 'create'
+$allowedRoles = Middleware::getAllowedRolesToCreate();
+
+if (empty($allowedRoles)) {
+    jsonResponse(['success' => false, 'message' => 'No tienes permiso para crear usuarios'], 403);
+}
+
+// Validar que el rol solicitado esté permitido
+if (!in_array($role, $allowedRoles)) {
+    $roleLabels = [
+        'primary_admin' => 'Admin Principal',
+        'admin' => 'Administrador', 
+        'editor' => 'Editor'
+    ];
+    $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+    jsonResponse([
+        'success' => false, 
+        'message' => 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels)
+    ], 403);
+}
+```
 
 ---
 

@@ -643,8 +643,12 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 <?php endif; ?>
                 
                 <?php 
-                // Verificar si el usuario puede gestionar usuarios (Owner o Primary Admin)
-                $canManageUsers = $isOwner || Middleware::canCreateUsers();
+                // Verificar si el usuario puede gestionar usuarios según su rol contextual
+                // Owner: siempre puede
+                // Primary Admin: puede en sus áreas
+                // Admin: puede en sus áreas (solo crear Editor)
+                // Editor: NO puede
+                $canManageUsers = Middleware::canManageUsers();
                 ?>
                 
                 <?php if ($isOwner || $canManageUsers): ?>

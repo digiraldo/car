@@ -2,14 +2,20 @@
 /**
  * api/users.php - API para gestión de usuarios
  * 
+ * Jerarquía de Permisos:
+ * - Owner: acceso total, puede crear Primary Admin, Admin, Editor
+ * - Primary Admin: puede crear Admin y Editor en sus áreas
+ * - Admin: puede crear solo Editor en sus áreas
+ * - Editor: NO puede acceder a gestión de usuarios
+ * 
  * Endpoints:
- * - GET:  ?action=list          → Listar usuarios (solo Owner)
+ * - GET:  ?action=list          → Listar usuarios (según rol contextual)
  * - GET:  ?action=get&id=xxx    → Obtener usuario específico
- * - POST: action=create         → Crear usuario (solo Owner)
- * - POST: action=update         → Actualizar usuario (Owner o propio perfil)
- * - POST: action=delete         → Desactivar usuario (solo Owner)
- * - POST: action=activate       → Reactivar usuario (solo Owner)
- * - POST: action=change_password → Cambiar contraseña (Owner o propio)
+ * - POST: action=create         → Crear usuario (según permisos)
+ * - POST: action=update         → Actualizar usuario (según permisos o propio perfil)
+ * - POST: action=delete         → Desactivar usuario (Owner o según permisos)
+ * - POST: action=activate       → Reactivar usuario (Owner o según permisos)
+ * - POST: action=change_password → Cambiar contraseña (según permisos o propio)
  * - POST: action=upload_image   → Subir imagen de perfil
  * - POST: action=remove_image   → Remover imagen de perfil
  * - GET:  ?action=me            → Obtener datos del usuario actual
@@ -77,13 +83,15 @@ switch ($action) {
         break;
     
     // ==========================================
-    // LISTAR USUARIOS (Owner o Primary Admin)
+    // LISTAR USUARIOS (según rol contextual)
     // ==========================================
     case 'list':
         $isOwner = Middleware::isOwner();
-        $canCreateUsers = Middleware::canCreateUsers();
+        $canManageUsers = Middleware::canManageUsers();
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
         
-        if (!$isOwner && !$canCreateUsers) {
+        // Editor NO puede listar usuarios
+        if (!$canManageUsers) {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para listar usuarios'], 403);
         }
         
@@ -94,35 +102,32 @@ switch ($action) {
         // Remover contraseñas y agregar info de áreas
         $areaManager = new AreaManager();
         $allAreas = $areaManager->getAll();
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
         
-        // Si es Primary Admin, filtrar solo usuarios de sus áreas
-        if (!$isOwner) {
-            $primaryAdminAreas = Middleware::getAreasForUserCreation();
-            $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
-            
+        // Filtrar usuarios según rol contextual
+        if (!$isOwner && $selectedAreaId) {
+            $area = $areaManager->getById($selectedAreaId);
             $filteredUsers = [];
+            
             foreach ($users as $user) {
-                // No mostrar owners a Primary Admin
+                // Nunca mostrar owners a no-owners
                 if ($user['role'] === 'owner') {
                     continue;
                 }
                 
-                // Verificar si el usuario tiene asignación en alguna de las áreas
-                $userInMyAreas = false;
-                foreach ($primaryAdminAreaIds as $areaId) {
-                    $area = $areaManager->getById($areaId);
+                if ($contextualRole === 'admin') {
+                    // Admin solo puede ver Editors de su área
+                    if ($area && in_array($user['id'], $area['editors'] ?? [])) {
+                        $filteredUsers[] = $user;
+                    }
+                } else if ($contextualRole === 'primary_admin') {
+                    // Primary Admin puede ver Admin y Editor de su área
                     if ($area && (
-                        in_array($user['id'], $area['primary_admins'] ?? []) ||
                         in_array($user['id'], $area['admins'] ?? []) ||
                         in_array($user['id'], $area['editors'] ?? [])
                     )) {
-                        $userInMyAreas = true;
-                        break;
+                        $filteredUsers[] = $user;
                     }
-                }
-                
-                if ($userInMyAreas) {
-                    $filteredUsers[] = $user;
                 }
             }
             $users = $filteredUsers;
@@ -230,13 +235,16 @@ switch ($action) {
         break;
     
     // ==========================================
-    // CREAR USUARIO (Owner o Primary Admin)
+    // CREAR USUARIO (según rol contextual)
     // ==========================================
     case 'create':
         $isOwner = Middleware::isOwner();
         $canCreateUsers = Middleware::canCreateUsers();
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
+        $allowedRoles = Middleware::getAllowedRolesToCreate();
         
-        if (!$isOwner && !$canCreateUsers) {
+        // Editor NO puede crear usuarios
+        if (!$canCreateUsers || empty($allowedRoles)) {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para crear usuarios'], 403);
         }
         
@@ -273,17 +281,15 @@ switch ($action) {
             $errors[] = 'La contraseña debe tener al menos 6 caracteres';
         }
         
-        // Validar rol según quien crea
-        if ($isOwner) {
-            // Owner puede crear admin, editor y primary_admin
-            if (!in_array($role, ['admin', 'editor', 'primary_admin'])) {
-                $errors[] = 'Rol inválido. Solo se permite admin, editor o primary_admin';
-            }
-        } else {
-            // Primary Admin solo puede crear admin y editor
-            if (!in_array($role, ['admin', 'editor'])) {
-                $errors[] = 'Rol inválido. Solo puedes crear admin o editor';
-            }
+        // Validar rol según los permisos del usuario que crea
+        if (!in_array($role, $allowedRoles)) {
+            $roleLabels = [
+                'primary_admin' => 'Admin Principal',
+                'admin' => 'Administrador', 
+                'editor' => 'Editor'
+            ];
+            $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+            $errors[] = 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels);
         }
         
         // Verificar que username y email no existan

@@ -3,9 +3,12 @@
  * users.php - Gestión de Usuarios
  * 
  * Página para administrar los usuarios del sistema.
- * Accesible para:
- * - Owner: acceso total a todos los usuarios
- * - Primary Admin: acceso a usuarios de sus áreas, puede crear admin/editor
+ * 
+ * Jerarquía de Permisos:
+ * - Owner: acceso total, puede crear Primary Admin, Admin, Editor
+ * - Primary Admin: puede crear Admin y Editor en sus áreas
+ * - Admin: puede crear solo Editor en sus áreas
+ * - Editor: NO puede acceder a esta página
  */
 
 require_once __DIR__ . '/config.php';
@@ -13,11 +16,15 @@ require_once __DIR__ . '/config.php';
 // Verificar autenticación
 Middleware::requireAuth();
 
-// Verificar si puede acceder a gestión de usuarios
+// Verificar si puede acceder a gestión de usuarios según rol contextual
 $isOwner = Middleware::isOwner();
+$canManageUsers = Middleware::canManageUsers();
 $canCreateUsers = Middleware::canCreateUsers();
+$contextualRole = Middleware::getUserRoleInSelectedArea();
+$allowedRolesToCreate = Middleware::getAllowedRolesToCreate();
 
-if (!$isOwner && !$canCreateUsers) {
+// Editor NO puede acceder
+if (!$canManageUsers) {
     setFlashMessage('error', 'No tienes permisos para gestionar usuarios');
     header('Location: ' . BASE_URL . '/dashboard.php');
     exit;
@@ -28,10 +35,9 @@ $pageTitle = 'Gestión de Usuarios';
 // Obtener usuarios según permisos
 $authManager = new AuthManager();
 $areaManager = new AreaManager();
-$users = $authManager->getAllUsers(true); // Incluir inactivos
 
-// Obtener áreas para mostrar asignaciones
-$areaManager = new AreaManager();
+// Obtener el área seleccionada actualmente
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
 
 // Obtener usuarios y áreas según permisos
 if ($isOwner) {
@@ -40,39 +46,47 @@ if ($isOwner) {
     $areas = $areaManager->getAll();
     $areasForAssignment = $areas; // Puede asignar a cualquier área
 } else {
-    // Primary Admin: obtener áreas donde puede crear usuarios
-    $primaryAdminAreas = Middleware::getAreasForUserCreation();
-    $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
-    
+    // Primary Admin o Admin: obtener solo el área actual
     $areas = $areaManager->getAll();
-    $areasForAssignment = $primaryAdminAreas; // Solo puede asignar a sus áreas
     
-    // Filtrar usuarios: solo los que pertenecen a las áreas del Primary Admin
+    // Solo puede asignar al área donde tiene permisos
+    if ($selectedAreaId) {
+        $currentArea = $areaManager->getById($selectedAreaId);
+        $areasForAssignment = $currentArea ? [$currentArea] : [];
+    } else {
+        $areasForAssignment = [];
+    }
+    
+    // Filtrar usuarios: solo los que pertenecen al área actual
     $allUsers = $authManager->getAllUsers(true);
     $users = [];
     
     foreach ($allUsers as $user) {
-        // Si es owner, no mostrarlo (Primary Admin no puede ver/editar owners)
+        // NO mostrar owners a nadie que no sea owner
         if ($user['role'] === 'owner') {
             continue;
         }
         
-        // Verificar si el usuario tiene asignación en alguna de las áreas
-        $userInMyAreas = false;
-        foreach ($primaryAdminAreaIds as $areaId) {
-            $area = $areaManager->getById($areaId);
-            if ($area && (
-                in_array($user['id'], $area['primary_admins'] ?? []) ||
-                in_array($user['id'], $area['admins'] ?? []) ||
-                in_array($user['id'], $area['editors'] ?? [])
-            )) {
-                $userInMyAreas = true;
-                break;
+        // Si es Admin, no mostrar Primary Admins ni otros Admins
+        if ($contextualRole === 'admin') {
+            // Admin solo puede ver Editors
+            if ($selectedAreaId) {
+                $area = $areaManager->getById($selectedAreaId);
+                if ($area && in_array($user['id'], $area['editors'] ?? [])) {
+                    $users[] = $user;
+                }
             }
-        }
-        
-        if ($userInMyAreas) {
-            $users[] = $user;
+        } else {
+            // Primary Admin puede ver Admin y Editor de su área
+            if ($selectedAreaId) {
+                $area = $areaManager->getById($selectedAreaId);
+                if ($area && (
+                    in_array($user['id'], $area['admins'] ?? []) ||
+                    in_array($user['id'], $area['editors'] ?? [])
+                )) {
+                    $users[] = $user;
+                }
+            }
         }
     }
 }
@@ -469,11 +483,17 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                         Rol <span class="text-danger">*</span>
                                     </label>
                                     <select class="form-select" id="role" name="role" required>
-                                        <option value="editor">Editor</option>
-                                        <option value="admin">Administrador</option>
-                                        <?php if ($isOwner): ?>
-                                        <option value="primary_admin">Admin Principal</option>
-                                        <?php endif; ?>
+                                        <?php 
+                                        // Mostrar solo los roles que el usuario puede crear
+                                        foreach ($allowedRolesToCreate as $roleValue): 
+                                            $roleLabels = [
+                                                'primary_admin' => 'Admin Principal',
+                                                'admin' => 'Administrador',
+                                                'editor' => 'Editor'
+                                            ];
+                                        ?>
+                                        <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                     <small class="text-muted">El rol determina los permisos del usuario</small>
                                 </div>
@@ -495,9 +515,13 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <!-- Información de roles -->
                             <div class="alert alert-info small mb-0">
                                 <i class="bi bi-info-circle me-1"></i>
-                                <strong>Admin Principal:</strong> Gestiona usuarios y admins en sus áreas asignadas.<br>
-                                <strong>Admin:</strong> Gestiona vehículos, rentas y mantenimientos en sus áreas asignadas.<br>
-                                <strong>Editor:</strong> Registra salidas y mantenimientos en sus áreas asignadas.
+                                <?php if ($isOwner): ?>
+                                <strong>Admin Principal:</strong> Puede crear Admin y Editor en sus áreas.<br>
+                                <?php endif; ?>
+                                <?php if ($isOwner || $contextualRole === 'primary_admin'): ?>
+                                <strong>Admin:</strong> Puede crear Editor y gestiona vehículos, rentas en sus áreas.<br>
+                                <?php endif; ?>
+                                <strong>Editor:</strong> Registra salidas y mantenimientos, no puede crear usuarios.
                             </div>
                         </div>
                     </div>
@@ -539,11 +563,17 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                                     id="role_<?= htmlspecialchars($area['id']) ?>"
                                                     data-area-id="<?= htmlspecialchars($area['id']) ?>"
                                                     style="width: auto; min-width: 130px;" disabled>
-                                                <option value="editor">Editor</option>
-                                                <option value="admin">Admin</option>
-                                                <?php if ($isOwner): ?>
-                                                <option value="primary_admin">Admin Principal</option>
-                                                <?php endif; ?>
+                                                <?php 
+                                                // Mostrar solo los roles que el usuario puede asignar
+                                                foreach ($allowedRolesToCreate as $roleValue): 
+                                                    $roleLabels = [
+                                                        'primary_admin' => 'Admin Principal',
+                                                        'admin' => 'Admin',
+                                                        'editor' => 'Editor'
+                                                    ];
+                                                ?>
+                                                <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
+                                                <?php endforeach; ?>
                                             </select>
                                         </div>
                                     </div>

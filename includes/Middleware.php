@@ -5,10 +5,17 @@
  * Sistema de control de acceso basado en roles (RBAC)
  * con soporte para áreas organizacionales.
  * 
- * Roles:
- * - Owner: Super administrador con acceso total
- * - Admin: Administrador de área (gestión completa en sus áreas)
- * - Editor: Editor de área (registrar salidas/mantenimientos)
+ * Jerarquía de Roles (de mayor a menor):
+ * - Owner: Super administrador con acceso total al sistema
+ * - Primary Admin (Admin Principal): Administrador principal de área, puede crear Admin y Editor
+ * - Admin: Administrador de área, puede crear Editor
+ * - Editor: Usuario básico, solo registra operaciones, NO puede gestionar usuarios
+ * 
+ * Permisos de Gestión de Usuarios:
+ * - Owner → puede crear/editar: Primary Admin, Admin, Editor
+ * - Primary Admin → puede crear/editar: Admin, Editor (solo en sus áreas)
+ * - Admin → puede crear/editar: Editor (solo en sus áreas)
+ * - Editor → NO puede gestionar usuarios
  */
 
 class Middleware
@@ -60,8 +67,37 @@ class Middleware
     }
     
     /**
+     * Verificar si el usuario puede gestionar usuarios (ver página de usuarios)
+     * Owner, Primary Admin y Admin pueden gestionar usuarios
+     * Editor NO puede
+     * @return bool
+     */
+    public static function canManageUsers(): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        // Owner siempre puede
+        if (self::isOwner()) {
+            return true;
+        }
+        
+        // Verificar rol contextual en el área seleccionada
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Editor NO puede gestionar usuarios
+        if ($contextualRole === 'editor' || $contextualRole === 'none') {
+            return false;
+        }
+        
+        // Primary Admin y Admin pueden
+        return in_array($contextualRole, ['primary_admin', 'admin']);
+    }
+    
+    /**
      * Verificar si el usuario puede crear usuarios
-     * Owner siempre puede, Admin Principal puede crear para sus áreas
+     * Owner siempre puede, Primary Admin y Admin pueden en sus áreas
      * @return bool
      */
     public static function canCreateUsers(): bool
@@ -75,11 +111,80 @@ class Middleware
             return true;
         }
         
-        // Admin Principal puede crear usuarios para sus áreas
-        $areaManager = new AreaManager();
-        $primaryAdminAreas = $areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']);
+        // Verificar rol contextual en el área seleccionada
+        $contextualRole = self::getUserRoleInSelectedArea();
         
-        return !empty($primaryAdminAreas);
+        // Primary Admin y Admin pueden crear usuarios
+        return in_array($contextualRole, ['primary_admin', 'admin']);
+    }
+    
+    /**
+     * Obtener los roles que el usuario puede asignar al crear usuarios
+     * @return array Lista de roles permitidos
+     */
+    public static function getAllowedRolesToCreate(): array
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return [];
+        }
+        
+        // Owner puede crear cualquier rol excepto owner
+        if (self::isOwner()) {
+            return ['primary_admin', 'admin', 'editor'];
+        }
+        
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Primary Admin puede crear Admin y Editor
+        if ($contextualRole === 'primary_admin') {
+            return ['admin', 'editor'];
+        }
+        
+        // Admin solo puede crear Editor
+        if ($contextualRole === 'admin') {
+            return ['editor'];
+        }
+        
+        // Editor no puede crear usuarios
+        return [];
+    }
+    
+    /**
+     * Verificar si el usuario puede editar a otro usuario específico
+     * @param string $targetUserId ID del usuario a editar
+     * @param string $targetRole Rol del usuario a editar
+     * @return bool
+     */
+    public static function canEditUser(string $targetUserId, string $targetRole): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        // Usuario puede editar su propio perfil (datos básicos)
+        if ($targetUserId === $_SESSION['user_id']) {
+            return true;
+        }
+        
+        // Owner puede editar cualquier usuario excepto otros owners
+        if (self::isOwner()) {
+            return $targetRole !== 'owner';
+        }
+        
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Primary Admin puede editar Admin y Editor de sus áreas
+        if ($contextualRole === 'primary_admin') {
+            return in_array($targetRole, ['admin', 'editor']);
+        }
+        
+        // Admin puede editar Editor de sus áreas
+        if ($contextualRole === 'admin') {
+            return $targetRole === 'editor';
+        }
+        
+        // Editor no puede editar otros usuarios
+        return false;
     }
     
     /**
@@ -526,18 +631,33 @@ class Middleware
     
     /**
      * Obtener el rol del usuario en el área actualmente seleccionada
+     * @return string 'owner', 'primary_admin', 'admin', 'editor' o 'none'
+     */
+    public static function getUserRoleInSelectedArea(): string
+    {
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        // Si el usuario es Owner, siempre es owner
+        if (self::isOwner()) {
+            return 'owner';
+        }
+        
+        // Si no hay área seleccionada
+        if (!$selectedAreaId) {
+            return 'none';
+        }
+        
+        return self::getUserRoleInArea($selectedAreaId) ?? 'none';
+    }
+    
+    /**
+     * Alias de getUserRoleInSelectedArea para compatibilidad
      * @return string|null 'owner', 'primary_admin', 'admin', 'editor' o null
      */
     public static function getCurrentAreaRole(): ?string
     {
-        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
-        
-        // Si no hay área seleccionada
-        if (!$selectedAreaId) {
-            return $_SESSION['user_role'] ?? null; // Devolver rol global
-        }
-        
-        return self::getUserRoleInArea($selectedAreaId);
+        $role = self::getUserRoleInSelectedArea();
+        return $role === 'none' ? null : $role;
     }
     
     /**

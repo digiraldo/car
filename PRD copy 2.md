@@ -90,3 +90,14 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 - Ten en cuenta tambien que un usuario puede ser Admin, Admin Principal y Editor en diferentes varias Areas Y que este al iniciar seccion, pueda ver, navegar e interactuar de acuerdo al rol o permiso en cada una de las areas.
 
 **Ingresa lo anterior al archivo PRD.md para actualizarlo**
+
+
+
+- Me muestra el boton de Usuarios en todos los menu lateral de las areas sin importar el rol contextual
+- Quiero que que la logica o permisos de los usuario sobre otros usuarios sea la siguiente:
+    - El Usuario Owner, pueda agregar y/o Editar Usuarios Admin Propietario, Admin y Editor.
+    - El Usuario Admin Ppal, pueda agregar y/o Editar Usuarios Admin y Editor.
+    - El usuario Admin, pueda agregar y/o Editar Usuarios Editor.
+    - El usuario Editor, no pueda ni ver y acceder a usuarios.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
