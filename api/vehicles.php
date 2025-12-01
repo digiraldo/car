@@ -128,7 +128,7 @@ switch ($action) {
     // =========================================================================
     case 'create':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         // Solo Owner o Admin de área pueden crear vehículos
         $areaId = $input['area_id'] ?? $selectedAreaId;
@@ -170,7 +170,7 @@ switch ($action) {
     // =========================================================================
     case 'update':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $input['id'] ?? '';
         
@@ -227,7 +227,7 @@ switch ($action) {
     // =========================================================================
     case 'delete':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $input['id'] ?? '';
         
@@ -259,7 +259,7 @@ switch ($action) {
     // =========================================================================
     case 'change_status':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $input['id'] ?? '';
         $status = $input['status'] ?? '';
@@ -289,7 +289,7 @@ switch ($action) {
     // =========================================================================
     case 'upload_photo':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $_POST['id'] ?? '';
         
@@ -356,7 +356,7 @@ switch ($action) {
     // =========================================================================
     case 'remove_photo':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $input['id'] ?? '';
         $photo = $input['photo_path'] ?? $input['photo'] ?? '';
@@ -479,7 +479,7 @@ switch ($action) {
     // =========================================================================
     case 'update_mileage':
         // Verificar CSRF
-        Middleware::requireCsrf();
+        Middleware::requireCsrf($input);
         
         $id = $input['id'] ?? '';
         $mileage = $input['mileage'] ?? 0;

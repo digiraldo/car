@@ -304,10 +304,22 @@ class Middleware
     
     /**
      * Verificar CSRF token
+     * @param array|null $jsonInput Input JSON ya parseado (opcional)
      */
-    public static function requireCsrf(): void
+    public static function requireCsrf(?array $jsonInput = null): void
     {
+        // Buscar token en diferentes fuentes
         $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        
+        // Si no está en POST, buscar en el input JSON proporcionado o leerlo
+        if (empty($token)) {
+            if ($jsonInput !== null) {
+                $token = $jsonInput['csrf_token'] ?? '';
+            } else {
+                $input = json_decode(file_get_contents('php://input'), true);
+                $token = $input['csrf_token'] ?? '';
+            }
+        }
         
         if (!validateCsrfToken($token)) {
             http_response_code(403);
