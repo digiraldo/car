@@ -83,6 +83,38 @@ $pageTitle = 'Vehículos';
 include ROOT_PATH . '/views/layout/header.php';
 ?>
 
+<style>
+/* Asegurar scroll en modal de vehículos */
+#vehicleModal .modal-body {
+    max-height: calc(100vh - 210px);
+    overflow-y: auto;
+}
+
+#viewVehicleModal .modal-body {
+    max-height: calc(100vh - 180px);
+    overflow-y: auto;
+}
+
+/* Mejorar visualización del scroll en modales */
+.modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    border-radius: 4px;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+    background: var(--bs-secondary-bg, #dee2e6);
+    border-radius: 4px;
+}
+
+.modal-body::-webkit-scrollbar-thumb:hover {
+    background: var(--bs-secondary, #6c757d);
+}
+</style>
+
 <div class="container-fluid py-4">
     <!-- Encabezado -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
