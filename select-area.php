@@ -110,6 +110,9 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
     <link rel="icon" type="image/x-icon" href="<?= BASE_URL ?>/favicon.ico">
     <link rel="shortcut icon" type="image/x-icon" href="<?= BASE_URL ?>/favicon.ico">
     
+    <!-- CSRF Token -->
+    <meta name="csrf-token" content="<?= generateCsrfToken() ?>">
+    
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
@@ -444,11 +447,15 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
             card.style.opacity = '0.7';
         });
         
+        // Obtener CSRF token del meta tag
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        
         fetch('<?= BASE_URL ?>/api/session.php', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({
                 action: 'set_area',
@@ -493,11 +500,15 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
             card.style.opacity = '0.7';
         });
         
+        // Obtener CSRF token del meta tag
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        
         fetch('<?= BASE_URL ?>/api/session.php', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({
                 action: 'set_vehicle',

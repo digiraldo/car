@@ -172,11 +172,15 @@
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cambiando...';
         btn.disabled = true;
         
+        // Obtener CSRF token del meta tag
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        
         fetch('<?= BASE_URL ?>/api/session.php', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({
                 action: 'set_area',
@@ -213,11 +217,15 @@
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cambiando...';
         btn.disabled = true;
         
+        // Obtener CSRF token del meta tag
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        
         fetch('<?= BASE_URL ?>/api/session.php', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({
                 action: 'set_vehicle',

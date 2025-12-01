@@ -26,6 +26,7 @@ switch ($action) {
      * POST: { action: 'set_area', area_id: 'xxx' }
      */
     case 'set_area':
+        Middleware::requireCsrf($input);
         $areaId = trim($input['area_id'] ?? '');
         
         if (empty($areaId)) {
@@ -64,6 +65,7 @@ switch ($action) {
      * POST: { action: 'set_vehicle', vehicle_id: 'xxx' }
      */
     case 'set_vehicle':
+        Middleware::requireCsrf($input);
         $vehicleId = trim($input['vehicle_id'] ?? '');
         
         if (empty($vehicleId)) {
@@ -191,6 +193,7 @@ switch ($action) {
      * POST: { action: 'clear_selection' }
      */
     case 'clear_selection':
+        Middleware::requireCsrf($input);
         $_SESSION['selected_area_id'] = null;
         $_SESSION['selected_vehicle_id'] = null;
         
