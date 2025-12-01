@@ -80,3 +80,13 @@ Por favor, ejecuta el desarrollo siguiendo estrictamente estas fases. Espera mi 
 ---
 **Instrucción Inicial:**
 Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el código para la clase/helper `JsonHandler` (o funciones equivalentes) que gestionará la lectura y escritura segura de los archivos JSON, así como la estructura inicial de los archivos `users.json` y `vehicles.json`.
+
+
+
+
+===========================================================================
+
+
+- Ten en cuenta tambien que un usuario puede ser Admin, Admin Principal y Editor en diferentes varias Areas Y que este al iniciar seccion, pueda ver, navegar e interactuar de acuerdo al rol o permiso en cada una de las areas.
+
+**Ingresa lo anterior al archivo PRD.md para actualizarlo**

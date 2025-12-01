@@ -3165,10 +3165,235 @@ if ($jsonHandler->write('areas', $areas)) {
 | `data/areas.json` | Nuevo campo `primary_admins[]` |
 | `data/users.json` | Nuevo campo `created_by` |
 | `includes/AreaManager.php` | Métodos: `getAreasAsPrimaryAdmin()`, `isPrimaryAdmin()`, `addPrimaryAdmin()`, `addAdmin()`, `addEditor()` |
-| `includes/Middleware.php` | Métodos: `canCreateUsers()`, `isPrimaryAdmin()`, `getAreasForUserCreation()` |
+| `includes/Middleware.php` | Métodos: `canCreateUsers()`, `isPrimaryAdmin()`, `getAreasForUserCreation()`, `getUserRoleInArea()`, `getCurrentAreaRole()`, `getRoleName()`, `getUserAreaAssignments()` |
 | `users.php` | Modal con selector de áreas y checkbox Admin Principal |
 | `api/users.php` | Lógica de creación con asignación de áreas |
 | `areas.php` | Mostrar distinción Admin Principal vs Admin regular |
+
+### 9.11 Sistema de Roles Contextuales
+
+#### 9.11.1 Concepto de Rol Contextual
+
+Un usuario puede tener **diferentes roles en diferentes áreas**. El sistema muestra siempre el **rol contextual** según el área donde el usuario está trabajando.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│              ROLES CONTEXTUALES POR ÁREA                    │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  Usuario: Didier Giraldo (user_0da2d6)                      │
+│  Rol Global (users.json): admin                              │
+│                                                              │
+│  Asignaciones en áreas:                                      │
+│  ┌──────────────────┬──────────────────┐                    │
+│  │ Área             │ Rol en el Área    │                    │
+│  ├──────────────────┼──────────────────┤                    │
+│  │ Centro Mateo     │ Admin Principal   │ ← Puede crear     │
+│  │ Hadime Raíces    │ Administrador     │   usuarios aquí   │
+│  │ Hadime Más       │ Editor            │                    │
+│  └──────────────────┴──────────────────┘                    │
+│                                                              │
+│  Cuando navega a:                                            │
+│  • Centro Mateo   → Muestra "Admin Principal"               │
+│  • Hadime Raíces  → Muestra "Administrador"                 │
+│  • Hadime Más     → Muestra "Editor"                        │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.11.2 Métodos del Middleware para Roles Contextuales
+
+```php
+/**
+ * Obtener el rol del usuario en un área específica
+ * @param string $areaId ID del área
+ * @param string|null $userId ID del usuario (opcional, usa el actual)
+ * @return string|null 'owner', 'primary_admin', 'admin', 'editor' o null
+ */
+public static function getUserRoleInArea(string $areaId, ?string $userId = null): ?string
+{
+    $userId = $userId ?? $_SESSION['user_id'] ?? null;
+    
+    if (!$userId) {
+        return null;
+    }
+    
+    // Owner siempre tiene rol 'owner' en todas las áreas
+    if ($_SESSION['user_role'] === 'owner') {
+        return 'owner';
+    }
+    
+    $areaManager = new AreaManager();
+    $area = $areaManager->getById($areaId);
+    
+    if (!$area) return null;
+    
+    // Verificar en orden de prioridad
+    if (in_array($userId, $area['primary_admins'] ?? [])) {
+        return 'primary_admin';
+    }
+    if (in_array($userId, $area['admins'] ?? [])) {
+        return 'admin';
+    }
+    if (in_array($userId, $area['editors'] ?? [])) {
+        return 'editor';
+    }
+    
+    return null;
+}
+
+/**
+ * Obtener el rol del usuario en el área actualmente seleccionada
+ * @return string|null
+ */
+public static function getCurrentAreaRole(): ?string
+{
+    $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+    
+    if (!$selectedAreaId) {
+        return $_SESSION['user_role'] ?? null;
+    }
+    
+    return self::getUserRoleInArea($selectedAreaId);
+}
+
+/**
+ * Obtener nombre legible del rol
+ */
+public static function getRoleName(?string $role): string
+{
+    return match($role) {
+        'owner' => 'Super Admin',
+        'primary_admin' => 'Admin Principal',
+        'admin' => 'Administrador',
+        'editor' => 'Editor',
+        default => 'Usuario'
+    };
+}
+
+/**
+ * Obtener todas las asignaciones de áreas del usuario con sus roles
+ */
+public static function getUserAreaAssignments(?string $userId = null): array
+{
+    // Devuelve array con: id, name, color, role, role_name
+}
+```
+
+#### 9.11.3 Uso en Interfaz de Usuario
+
+**En el perfil (`profile.php`):**
+```php
+// Obtener rol contextual del área actual
+$contextualRole = Middleware::getCurrentAreaRole();
+
+// Badges de roles
+$roleBadges = [
+    'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Super Admin'],
+    'primary_admin' => ['bg' => 'warning', 'icon' => 'star-fill', 'text' => 'Admin Principal'],
+    'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Administrador'],
+    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
+];
+```
+
+**En el header (`header.php`):**
+```php
+// Mostrar el rol contextual, no el rol global
+$contextualRole = Middleware::getCurrentAreaRole() ?? $userRole;
+$roleName = $roleNames[$contextualRole] ?? 'Usuario';
+```
+
+**En la lista de áreas del perfil:**
+```php
+$userAreas = Middleware::getUserAreaAssignments($userId);
+
+foreach ($userAreas as $area): ?>
+    <div class="area-item">
+        <span class="area-name"><?= $area['name'] ?></span>
+        <span class="badge bg-<?= $roleBadges[$area['role']]['bg'] ?>">
+            <?= $area['role_name'] ?>
+        </span>
+    </div>
+<?php endforeach;
+```
+
+#### 9.11.4 Diferencia entre Rol Global y Rol Contextual
+
+| Concepto | Ubicación | Uso |
+|----------|-----------|-----|
+| **Rol Global** | `users.json → role` | Define el nivel máximo de permisos del usuario en el sistema. Valores: `owner`, `admin`, `editor` |
+| **Rol Contextual** | `areas.json → primary_admins/admins/editors` | Define el rol específico del usuario en cada área. Valores: `owner`, `primary_admin`, `admin`, `editor` |
+
+**Ejemplo:**
+- Usuario con rol global `admin` puede ser:
+  - `primary_admin` en "Centro Mateo" (puede crear usuarios)
+  - `admin` en "Hadime Raíces" (gestiona el área)
+  - `editor` en "Hadime Más" (solo registra operaciones)
+
+**El rol global limita las opciones:**
+- Usuario con rol global `editor` NO puede ser `admin` o `primary_admin` en ningún área
+- Usuario con rol global `admin` puede ser `primary_admin`, `admin` o `editor` según el área
+
+### 9.12 Permisos de Primary Admin para Crear Usuarios
+
+#### 9.12.1 Acceso a la Gestión de Usuarios
+
+El acceso a `users.php` debe permitir:
+1. **Owner**: Acceso total, ve todos los usuarios, puede crear cualquier tipo
+2. **Primary Admin**: Acceso parcial, ve usuarios de sus áreas, puede crear admin/editor para sus áreas
+
+```php
+// users.php - Verificación de acceso
+Middleware::requireAuth();
+
+// Verificar si puede acceder a gestión de usuarios
+if (!Middleware::isOwner() && !Middleware::canCreateUsers()) {
+    setFlashMessage('error', 'No tienes permisos para gestionar usuarios');
+    header('Location: ' . BASE_URL . '/dashboard.php');
+    exit;
+}
+```
+
+#### 9.12.2 Filtrado de Usuarios Visibles
+
+```php
+// Para Owner: todos los usuarios
+// Para Primary Admin: solo usuarios de sus áreas
+
+if (Middleware::isOwner()) {
+    $users = $authManager->getAllUsers(true);
+} else {
+    // Obtener áreas donde es Primary Admin
+    $primaryAdminAreas = Middleware::getAreasForUserCreation();
+    $areaIds = array_column($primaryAdminAreas, 'id');
+    
+    // Filtrar usuarios que pertenecen a esas áreas
+    $users = [];
+    $allUsers = $authManager->getAllUsers(true);
+    
+    foreach ($allUsers as $user) {
+        // Incluir si tiene asignación en alguna de las áreas
+        foreach ($areaIds as $areaId) {
+            $area = $areaManager->getById($areaId);
+            if (in_array($user['id'], $area['primary_admins'] ?? []) ||
+                in_array($user['id'], $area['admins'] ?? []) ||
+                in_array($user['id'], $area['editors'] ?? [])) {
+                $users[] = $user;
+                break;
+            }
+        }
+    }
+}
+```
+
+#### 9.12.3 Restricciones al Crear Usuario
+
+| Creador | Puede Crear | Puede Asignar a | Puede Hacer Primary Admin |
+|---------|-------------|-----------------|---------------------------|
+| Owner | owner, admin, editor | Cualquier área | ✅ Sí |
+| Primary Admin | admin, editor | Solo sus áreas | ❌ No |
+| Admin | ❌ No puede | - | - |
+| Editor | ❌ No puede | - | - |
 
 ---
 

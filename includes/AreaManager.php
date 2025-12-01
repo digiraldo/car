@@ -558,6 +558,32 @@ class AreaManager
     }
     
     /**
+     * Remover usuario de un área específica (admin principal, admin y editor)
+     * @param string $areaId ID del área
+     * @param string $userId ID del usuario
+     * @return bool
+     */
+    public function removeUserFromArea(string $areaId, string $userId): bool
+    {
+        $area = $this->getById($areaId);
+        
+        if (!$area) {
+            return false;
+        }
+        
+        $primaryAdmins = array_diff($area['primary_admins'] ?? [], [$userId]);
+        $admins = array_diff($area['admins'] ?? [], [$userId]);
+        $editors = array_diff($area['editors'] ?? [], [$userId]);
+        
+        return $this->jsonHandler->update($this->dataFile, $areaId, [
+            'primary_admins' => array_values($primaryAdmins),
+            'admins' => array_values($admins),
+            'editors' => array_values($editors),
+            'updated_at' => date('c')
+        ]);
+    }
+    
+    /**
      * Remover usuario de todas las áreas (admin principal, admin y editor)
      * @param string $userId ID del usuario
      * @return bool

@@ -3,24 +3,79 @@
  * users.php - Gestión de Usuarios
  * 
  * Página para administrar los usuarios del sistema.
- * Solo accesible para usuarios con rol Owner.
+ * Accesible para:
+ * - Owner: acceso total a todos los usuarios
+ * - Primary Admin: acceso a usuarios de sus áreas, puede crear admin/editor
  */
 
 require_once __DIR__ . '/config.php';
 
-// Verificar autenticación y permisos
+// Verificar autenticación
 Middleware::requireAuth();
-Middleware::requireRole('owner');
+
+// Verificar si puede acceder a gestión de usuarios
+$isOwner = Middleware::isOwner();
+$canCreateUsers = Middleware::canCreateUsers();
+
+if (!$isOwner && !$canCreateUsers) {
+    setFlashMessage('error', 'No tienes permisos para gestionar usuarios');
+    header('Location: ' . BASE_URL . '/dashboard.php');
+    exit;
+}
 
 $pageTitle = 'Gestión de Usuarios';
 
-// Obtener usuarios
+// Obtener usuarios según permisos
 $authManager = new AuthManager();
+$areaManager = new AreaManager();
 $users = $authManager->getAllUsers(true); // Incluir inactivos
 
 // Obtener áreas para mostrar asignaciones
 $areaManager = new AreaManager();
-$areas = $areaManager->getAll();
+
+// Obtener usuarios y áreas según permisos
+if ($isOwner) {
+    // Owner ve todos los usuarios
+    $users = $authManager->getAllUsers(true);
+    $areas = $areaManager->getAll();
+    $areasForAssignment = $areas; // Puede asignar a cualquier área
+} else {
+    // Primary Admin: obtener áreas donde puede crear usuarios
+    $primaryAdminAreas = Middleware::getAreasForUserCreation();
+    $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
+    
+    $areas = $areaManager->getAll();
+    $areasForAssignment = $primaryAdminAreas; // Solo puede asignar a sus áreas
+    
+    // Filtrar usuarios: solo los que pertenecen a las áreas del Primary Admin
+    $allUsers = $authManager->getAllUsers(true);
+    $users = [];
+    
+    foreach ($allUsers as $user) {
+        // Si es owner, no mostrarlo (Primary Admin no puede ver/editar owners)
+        if ($user['role'] === 'owner') {
+            continue;
+        }
+        
+        // Verificar si el usuario tiene asignación en alguna de las áreas
+        $userInMyAreas = false;
+        foreach ($primaryAdminAreaIds as $areaId) {
+            $area = $areaManager->getById($areaId);
+            if ($area && (
+                in_array($user['id'], $area['primary_admins'] ?? []) ||
+                in_array($user['id'], $area['admins'] ?? []) ||
+                in_array($user['id'], $area['editors'] ?? [])
+            )) {
+                $userInMyAreas = true;
+                break;
+            }
+        }
+        
+        if ($userInMyAreas) {
+            $users[] = $user;
+        }
+    }
+}
 
 // Crear mapa de áreas por usuario (incluir primary_admins)
 $userAreas = [];
@@ -57,6 +112,14 @@ $areasForJs = array_map(function($area) {
     ];
 }, $areas);
 
+$areasForAssignmentJs = array_map(function($area) {
+    return [
+        'id' => $area['id'],
+        'name' => $area['name'],
+        'color' => $area['color']
+    ];
+}, $areasForAssignment);
+
 require_once ROOT_PATH . '/views/layout/header.php';
 ?>
 
@@ -67,11 +130,19 @@ require_once ROOT_PATH . '/views/layout/header.php';
             <h1 class="h3 mb-0">
                 <i class="bi bi-people me-2"></i>Gestión de Usuarios
             </h1>
-            <p class="text-muted mb-0">Administra los usuarios y sus permisos en el sistema</p>
+            <p class="text-muted mb-0">
+                <?php if ($isOwner): ?>
+                    Administra todos los usuarios y sus permisos en el sistema
+                <?php else: ?>
+                    Administra los usuarios de tus áreas asignadas
+                <?php endif; ?>
+            </p>
         </div>
+        <?php if ($canCreateUsers): ?>
         <button type="button" class="btn btn-primary" onclick="openCreateModal()">
             <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
         </button>
+        <?php endif; ?>
     </div>
     
     <!-- Alertas -->
@@ -100,7 +171,10 @@ require_once ROOT_PATH . '/views/layout/header.php';
                 <div class="col-md-3">
                     <select class="form-select" id="filterRole">
                         <option value="">Todos los roles</option>
-                        <option value="owner">Owner</option>
+                        <?php if ($isOwner): ?>
+                        <option value="owner">Super Admin</option>
+                        <option value="primary_admin">Admin Principal</option>
+                        <?php endif; ?>
                         <option value="admin">Administrador</option>
                         <option value="editor">Editor</option>
                     </select>
@@ -397,6 +471,9 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     <select class="form-select" id="role" name="role" required>
                                         <option value="editor">Editor</option>
                                         <option value="admin">Administrador</option>
+                                        <?php if ($isOwner): ?>
+                                        <option value="primary_admin">Admin Principal</option>
+                                        <?php endif; ?>
                                     </select>
                                     <small class="text-muted">El rol determina los permisos del usuario</small>
                                 </div>
@@ -439,7 +516,7 @@ require_once ROOT_PATH . '/views/layout/header.php';
                         </p>
                         
                         <div class="row g-2" id="areaAssignmentList">
-                            <?php foreach ($areas as $area): ?>
+                            <?php foreach ($areasForAssignment as $area): ?>
                             <div class="col-md-6">
                                 <div class="card border area-assignment-card" data-area-id="<?= htmlspecialchars($area['id']) ?>">
                                     <div class="card-body p-2">
@@ -464,7 +541,9 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                                     style="width: auto; min-width: 130px;" disabled>
                                                 <option value="editor">Editor</option>
                                                 <option value="admin">Admin</option>
+                                                <?php if ($isOwner): ?>
                                                 <option value="primary_admin">Admin Principal</option>
+                                                <?php endif; ?>
                                             </select>
                                         </div>
                                     </div>

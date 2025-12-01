@@ -23,6 +23,9 @@ $selectedAreaColor = $selectedArea ? ($selectedArea['color'] ?? '#667eea') : '#6
 // Obtener áreas del usuario para el menú
 $userAreas = Middleware::getUserAreas();
 
+// Obtener el rol contextual del usuario en el área actual
+$contextualRole = Middleware::getCurrentAreaRole() ?? $userRole;
+
 // Cargar todos los vehículos para el selector (si hay área seleccionada)
 $allVehicles = [];
 if ($selectedAreaId) {
@@ -30,13 +33,14 @@ if ($selectedAreaId) {
     $allVehicles = $jsonHandler->read('vehicles') ?? [];
 }
 
-// Nombres de roles
+// Nombres de roles (incluir primary_admin)
 $roleNames = [
     'owner' => 'Super Admin',
+    'primary_admin' => 'Admin Principal',
     'admin' => 'Administrador',
     'editor' => 'Editor'
 ];
-$roleName = $roleNames[$userRole] ?? 'Usuario';
+$roleName = $roleNames[$contextualRole] ?? 'Usuario';
 ?>
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">

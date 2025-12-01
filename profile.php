@@ -24,18 +24,8 @@ if (!$user) {
     exit;
 }
 
-// Obtener áreas asignadas
-$areaManager = new AreaManager();
-$areas = $areaManager->getAll();
-
-$userAreas = [];
-foreach ($areas as $area) {
-    if (in_array($userId, $area['admins'] ?? [])) {
-        $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'admin', 'color' => $area['color']];
-    } elseif (in_array($userId, $area['editors'] ?? [])) {
-        $userAreas[] = ['id' => $area['id'], 'name' => $area['name'], 'role' => 'editor', 'color' => $area['color']];
-    }
-}
+// Obtener áreas asignadas con roles contextuales
+$userAreas = Middleware::getUserAreaAssignments($userId);
 
 require_once ROOT_PATH . '/views/layout/header.php';
 ?>
@@ -94,18 +84,27 @@ require_once ROOT_PATH . '/views/layout/header.php';
                     <h4 class="mb-1"><?= htmlspecialchars($user['full_name'] ?? $user['username']) ?></h4>
                     <p class="text-muted mb-2">@<?= htmlspecialchars($user['username']) ?></p>
                     
-                    <!-- Rol badge -->
+                    <!-- Rol badge (contextual según área actual) -->
                     <?php
+                    // Obtener el rol contextual del usuario en el área actual
+                    $contextualRole = Middleware::getCurrentAreaRole() ?? $user['role'];
                     $roleBadges = [
-                        'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
+                        'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Super Admin'],
+                        'primary_admin' => ['bg' => 'warning', 'icon' => 'star-fill', 'text' => 'Admin Principal'],
                         'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Administrador'],
                         'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
                     ];
-                    $badge = $roleBadges[$user['role']] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($user['role'])];
+                    $badge = $roleBadges[$contextualRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($contextualRole)];
                     ?>
                     <span class="badge bg-<?= $badge['bg'] ?> mb-3">
                         <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                     </span>
+                    <?php if ($contextualRole !== $user['role'] && $user['role'] !== 'owner'): ?>
+                    <div class="small text-muted mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Rol en el área actual
+                    </div>
+                    <?php endif; ?>
                     
                     <hr>
                     
@@ -257,7 +256,7 @@ require_once ROOT_PATH . '/views/layout/header.php';
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-transparent">
                     <h5 class="mb-0">
-                        <i class="bi bi-building me-2"></i>Áreas Asignadas
+                        <i class="bi bi-building me-2"></i>Mis Áreas y Roles
                     </h5>
                 </div>
                 <div class="card-body">
@@ -270,6 +269,9 @@ require_once ROOT_PATH . '/views/layout/header.php';
                     <?php else: ?>
                         <div class="row g-3">
                             <?php foreach ($userAreas as $area): ?>
+                            <?php
+                            $areaBadge = $roleBadges[$area['role']] ?? ['bg' => 'secondary', 'icon' => 'person'];
+                            ?>
                             <div class="col-md-6">
                                 <div class="d-flex align-items-center p-3 rounded" 
                                      style="background-color: <?= htmlspecialchars($area['color']) ?>15;">
@@ -277,11 +279,12 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                          style="background-color: <?= htmlspecialchars($area['color']) ?>; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white;">
                                         <i class="bi bi-building"></i>
                                     </div>
-                                    <div>
+                                    <div class="flex-grow-1">
                                         <div class="fw-semibold"><?= htmlspecialchars($area['name']) ?></div>
-                                        <small class="text-muted">
-                                            <?= $area['role'] === 'admin' ? 'Administrador' : 'Editor' ?>
-                                        </small>
+                                        <span class="badge bg-<?= $areaBadge['bg'] ?> bg-opacity-75">
+                                            <i class="bi bi-<?= $areaBadge['icon'] ?> me-1"></i>
+                                            <?= htmlspecialchars($area['role_name']) ?>
+                                        </span>
                                     </div>
                                 </div>
                             </div>

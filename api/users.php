@@ -77,10 +77,15 @@ switch ($action) {
         break;
     
     // ==========================================
-    // LISTAR USUARIOS (solo Owner)
+    // LISTAR USUARIOS (Owner o Primary Admin)
     // ==========================================
     case 'list':
-        Middleware::apiRequireRole('owner');
+        $isOwner = Middleware::isOwner();
+        $canCreateUsers = Middleware::canCreateUsers();
+        
+        if (!$isOwner && !$canCreateUsers) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para listar usuarios'], 403);
+        }
         
         $includeInactive = isset($_GET['include_inactive']) && $_GET['include_inactive'] === '1';
         
@@ -89,6 +94,39 @@ switch ($action) {
         // Remover contraseñas y agregar info de áreas
         $areaManager = new AreaManager();
         $allAreas = $areaManager->getAll();
+        
+        // Si es Primary Admin, filtrar solo usuarios de sus áreas
+        if (!$isOwner) {
+            $primaryAdminAreas = Middleware::getAreasForUserCreation();
+            $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
+            
+            $filteredUsers = [];
+            foreach ($users as $user) {
+                // No mostrar owners a Primary Admin
+                if ($user['role'] === 'owner') {
+                    continue;
+                }
+                
+                // Verificar si el usuario tiene asignación en alguna de las áreas
+                $userInMyAreas = false;
+                foreach ($primaryAdminAreaIds as $areaId) {
+                    $area = $areaManager->getById($areaId);
+                    if ($area && (
+                        in_array($user['id'], $area['primary_admins'] ?? []) ||
+                        in_array($user['id'], $area['admins'] ?? []) ||
+                        in_array($user['id'], $area['editors'] ?? [])
+                    )) {
+                        $userInMyAreas = true;
+                        break;
+                    }
+                }
+                
+                if ($userInMyAreas) {
+                    $filteredUsers[] = $user;
+                }
+            }
+            $users = $filteredUsers;
+        }
         
         foreach ($users as &$user) {
             unset($user['password']);
@@ -124,8 +162,32 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
         }
         
-        // Solo Owner puede ver otros usuarios, usuarios pueden ver su propio perfil
-        if (!Middleware::isOwner() && $userId !== $_SESSION['user_id']) {
+        // Owner puede ver cualquier usuario, Primary Admin puede ver usuarios de sus áreas
+        // Usuarios pueden ver su propio perfil
+        $isOwner = Middleware::isOwner();
+        $isSelf = $userId === $_SESSION['user_id'];
+        $canView = $isOwner || $isSelf;
+        
+        if (!$canView && Middleware::canCreateUsers()) {
+            // Verificar si el usuario está en alguna de las áreas del Primary Admin
+            $primaryAdminAreas = Middleware::getAreasForUserCreation();
+            $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
+            $areaManager = new AreaManager();
+            
+            foreach ($primaryAdminAreaIds as $areaId) {
+                $area = $areaManager->getById($areaId);
+                if ($area && (
+                    in_array($userId, $area['primary_admins'] ?? []) ||
+                    in_array($userId, $area['admins'] ?? []) ||
+                    in_array($userId, $area['editors'] ?? [])
+                )) {
+                    $canView = true;
+                    break;
+                }
+            }
+        }
+        
+        if (!$canView) {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para ver este usuario'], 403);
         }
         
@@ -135,11 +197,18 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
         }
         
+        // Primary Admin no puede ver datos de owners
+        if (!$isOwner && $user['role'] === 'owner') {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para ver este usuario'], 403);
+        }
+        
         // Remover contraseña
         unset($user['password']);
         
         // Agregar áreas asignadas (incluir primary_admins)
-        $areaManager = new AreaManager();
+        if (!isset($areaManager)) {
+            $areaManager = new AreaManager();
+        }
         $allAreas = $areaManager->getAll();
         $userAreas = [];
         
@@ -161,10 +230,15 @@ switch ($action) {
         break;
     
     // ==========================================
-    // CREAR USUARIO (solo Owner)
+    // CREAR USUARIO (Owner o Primary Admin)
     // ==========================================
     case 'create':
-        Middleware::apiRequireRole('owner');
+        $isOwner = Middleware::isOwner();
+        $canCreateUsers = Middleware::canCreateUsers();
+        
+        if (!$isOwner && !$canCreateUsers) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para crear usuarios'], 403);
+        }
         
         // Validar CSRF
         $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
@@ -199,8 +273,17 @@ switch ($action) {
             $errors[] = 'La contraseña debe tener al menos 6 caracteres';
         }
         
-        if (!in_array($role, ['admin', 'editor'])) {
-            $errors[] = 'Rol inválido. Solo se permite admin o editor';
+        // Validar rol según quien crea
+        if ($isOwner) {
+            // Owner puede crear admin, editor y primary_admin
+            if (!in_array($role, ['admin', 'editor', 'primary_admin'])) {
+                $errors[] = 'Rol inválido. Solo se permite admin, editor o primary_admin';
+            }
+        } else {
+            // Primary Admin solo puede crear admin y editor
+            if (!in_array($role, ['admin', 'editor'])) {
+                $errors[] = 'Rol inválido. Solo puedes crear admin o editor';
+            }
         }
         
         // Verificar que username y email no existan
@@ -244,11 +327,28 @@ switch ($action) {
                 $areaManager = new AreaManager();
                 $newUserId = $result['user']['id'];
                 
+                // Si no es Owner, obtener áreas permitidas para asignación
+                $allowedAreaIds = [];
+                if (!$isOwner) {
+                    $primaryAdminAreas = Middleware::getAreasForUserCreation();
+                    $allowedAreaIds = array_column($primaryAdminAreas, 'id');
+                }
+                
                 foreach ($areaAssignments as $assignment) {
                     $areaId = $assignment['area_id'] ?? '';
                     $areaRole = $assignment['role'] ?? 'editor';
                     
                     if (!empty($areaId)) {
+                        // Validar que Primary Admin solo asigne a sus áreas
+                        if (!$isOwner && !in_array($areaId, $allowedAreaIds)) {
+                            continue; // Saltar áreas no permitidas
+                        }
+                        
+                        // Primary Admin no puede asignar primary_admin
+                        if (!$isOwner && $areaRole === 'primary_admin') {
+                            $areaRole = 'admin'; // Degradar a admin
+                        }
+                        
                         switch ($areaRole) {
                             case 'primary_admin':
                                 $areaManager->addPrimaryAdmin($areaId, $newUserId);
@@ -290,17 +390,46 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
         }
         
-        // Solo Owner puede editar otros usuarios, usuarios pueden editar su propio perfil
+        // Owner puede editar cualquier usuario
+        // Primary Admin puede editar usuarios de sus áreas (excepto owners)
+        // Usuarios pueden editar su propio perfil
         $isOwner = Middleware::isOwner();
         $isSelf = $userId === $_SESSION['user_id'];
+        $canEdit = $isOwner || $isSelf;
+        $isPrimaryAdmin = false;
         
-        if (!$isOwner && !$isSelf) {
+        if (!$canEdit && Middleware::canCreateUsers()) {
+            // Verificar si el usuario está en alguna de las áreas del Primary Admin
+            $primaryAdminAreas = Middleware::getAreasForUserCreation();
+            $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
+            $areaManager = new AreaManager();
+            
+            foreach ($primaryAdminAreaIds as $areaId) {
+                $area = $areaManager->getById($areaId);
+                if ($area && (
+                    in_array($userId, $area['primary_admins'] ?? []) ||
+                    in_array($userId, $area['admins'] ?? []) ||
+                    in_array($userId, $area['editors'] ?? [])
+                )) {
+                    $canEdit = true;
+                    $isPrimaryAdmin = true;
+                    break;
+                }
+            }
+        }
+        
+        if (!$canEdit) {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para editar este usuario'], 403);
         }
         
         $user = $authManager->getUserById($userId);
         if (!$user) {
             jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        // Primary Admin no puede editar owners
+        if ($isPrimaryAdmin && $user['role'] === 'owner') {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para editar este usuario'], 403);
         }
         
         // Preparar datos de actualización
@@ -378,22 +507,51 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 400);
         }
         
-        // Procesar asignaciones de áreas (solo si es Owner y el usuario no es Owner)
+        // Procesar asignaciones de áreas (Owner o Primary Admin, excepto si el usuario es Owner)
         $areaAssignments = $input['area_assignments'] ?? null;
         $areasUpdated = false;
         
-        if ($isOwner && $areaAssignments !== null && $user['role'] !== 'owner') {
-            $areaManager = new AreaManager();
+        if ($areaAssignments !== null && $user['role'] !== 'owner' && ($isOwner || $isPrimaryAdmin)) {
+            if (!isset($areaManager)) {
+                $areaManager = new AreaManager();
+            }
             
-            // Primero eliminar al usuario de todas las áreas
-            $areaManager->removeUserFromAllAreas($userId);
+            // Si es Primary Admin, obtener áreas permitidas
+            $allowedAreaIds = [];
+            if ($isPrimaryAdmin && !$isOwner) {
+                if (!isset($primaryAdminAreaIds)) {
+                    $primaryAdminAreas = Middleware::getAreasForUserCreation();
+                    $primaryAdminAreaIds = array_column($primaryAdminAreas, 'id');
+                }
+                $allowedAreaIds = $primaryAdminAreaIds;
+            }
             
-            // Luego agregar las nuevas asignaciones
+            if ($isOwner) {
+                // Owner: eliminar de todas las áreas y reasignar
+                $areaManager->removeUserFromAllAreas($userId);
+            } else {
+                // Primary Admin: solo eliminar de sus áreas
+                foreach ($allowedAreaIds as $areaId) {
+                    $areaManager->removeUserFromArea($areaId, $userId);
+                }
+            }
+            
+            // Agregar las nuevas asignaciones
             foreach ($areaAssignments as $assignment) {
                 $areaId = $assignment['area_id'] ?? '';
                 $areaRole = $assignment['role'] ?? 'editor';
                 
                 if (!empty($areaId)) {
+                    // Validar que Primary Admin solo asigne a sus áreas
+                    if (!$isOwner && !in_array($areaId, $allowedAreaIds)) {
+                        continue; // Saltar áreas no permitidas
+                    }
+                    
+                    // Primary Admin no puede asignar primary_admin
+                    if (!$isOwner && $areaRole === 'primary_admin') {
+                        $areaRole = 'admin'; // Degradar a admin
+                    }
+                    
                     switch ($areaRole) {
                         case 'primary_admin':
                             $areaManager->addPrimaryAdmin($areaId, $userId);

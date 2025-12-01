@@ -472,12 +472,151 @@ class Middleware
     }
     
     /**
-     * Obtener el rol del usuario actual
+     * Obtener el rol del usuario actual (rol global)
      * @return string|null
      */
     public static function getUserRole(): ?string
     {
         return $_SESSION['user_role'] ?? null;
+    }
+    
+    /**
+     * Obtener el rol del usuario en un área específica
+     * @param string $areaId ID del área
+     * @param string|null $userId ID del usuario (opcional, usa el actual)
+     * @return string|null 'owner', 'primary_admin', 'admin', 'editor' o null si no tiene acceso
+     */
+    public static function getUserRoleInArea(string $areaId, ?string $userId = null): ?string
+    {
+        $userId = $userId ?? $_SESSION['user_id'] ?? null;
+        
+        if (!$userId) {
+            return null;
+        }
+        
+        $userRole = $_SESSION['user_role'] ?? null;
+        
+        // Owner siempre tiene rol 'owner' en todas las áreas
+        if ($userRole === 'owner') {
+            return 'owner';
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area || !($area['active'] ?? true)) {
+            return null;
+        }
+        
+        // Verificar en orden de prioridad: Primary Admin > Admin > Editor
+        if (in_array($userId, $area['primary_admins'] ?? [])) {
+            return 'primary_admin';
+        }
+        
+        if (in_array($userId, $area['admins'] ?? [])) {
+            return 'admin';
+        }
+        
+        if (in_array($userId, $area['editors'] ?? [])) {
+            return 'editor';
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Obtener el rol del usuario en el área actualmente seleccionada
+     * @return string|null 'owner', 'primary_admin', 'admin', 'editor' o null
+     */
+    public static function getCurrentAreaRole(): ?string
+    {
+        $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+        
+        // Si no hay área seleccionada
+        if (!$selectedAreaId) {
+            return $_SESSION['user_role'] ?? null; // Devolver rol global
+        }
+        
+        return self::getUserRoleInArea($selectedAreaId);
+    }
+    
+    /**
+     * Obtener el nombre legible del rol contextual
+     * @param string|null $role Rol a convertir
+     * @return string Nombre del rol
+     */
+    public static function getRoleName(?string $role): string
+    {
+        $roleNames = [
+            'owner' => 'Super Admin',
+            'primary_admin' => 'Admin Principal',
+            'admin' => 'Administrador',
+            'editor' => 'Editor'
+        ];
+        
+        return $roleNames[$role] ?? 'Usuario';
+    }
+    
+    /**
+     * Obtener todas las asignaciones de áreas del usuario con sus roles
+     * @param string|null $userId ID del usuario (opcional)
+     * @return array Lista de áreas con rol del usuario
+     */
+    public static function getUserAreaAssignments(?string $userId = null): array
+    {
+        $userId = $userId ?? $_SESSION['user_id'] ?? null;
+        
+        if (!$userId) {
+            return [];
+        }
+        
+        $userRole = $_SESSION['user_role'] ?? null;
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        
+        // Filtrar solo áreas activas
+        $allAreas = array_filter($allAreas, fn($area) => $area['active'] ?? true);
+        
+        // Owner tiene acceso a todas las áreas con rol 'owner'
+        if ($userRole === 'owner') {
+            return array_map(function($area) {
+                return [
+                    'id' => $area['id'],
+                    'name' => $area['name'],
+                    'color' => $area['color'],
+                    'logo' => $area['logo'] ?? null,
+                    'role' => 'owner',
+                    'role_name' => 'Super Admin'
+                ];
+            }, array_values($allAreas));
+        }
+        
+        $assignments = [];
+        
+        foreach ($allAreas as $area) {
+            $areaRole = null;
+            
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                $areaRole = 'primary_admin';
+            } elseif (in_array($userId, $area['admins'] ?? [])) {
+                $areaRole = 'admin';
+            } elseif (in_array($userId, $area['editors'] ?? [])) {
+                $areaRole = 'editor';
+            }
+            
+            if ($areaRole) {
+                $assignments[] = [
+                    'id' => $area['id'],
+                    'name' => $area['name'],
+                    'color' => $area['color'],
+                    'logo' => $area['logo'] ?? null,
+                    'role' => $areaRole,
+                    'role_name' => self::getRoleName($areaRole)
+                ];
+            }
+        }
+        
+        return $assignments;
     }
     
     /**
