@@ -3604,6 +3604,693 @@ foreach ($allUsers as $user) {
 }
 ```
 
+### 9.13 Flujo de Asignación de Usuarios a Áreas (Nuevo Usuario)
+
+#### 9.13.1 Concepto Principal
+
+El botón **"Nuevo Usuario"** NO debe crear usuarios desde cero directamente. En su lugar, implementa un flujo de dos pasos:
+
+1. **Paso 1 - Seleccionar Usuario Existente**: Mostrar lista de usuarios del sistema (excluyendo Owners) para asignarles un rol en el área actual.
+2. **Paso 2 - Crear Usuario Nuevo**: Solo si el usuario no existe en el sistema, permitir crearlo desde cero.
+
+Este enfoque evita duplicación de usuarios y centraliza la gestión de credenciales.
+
+#### 9.13.2 Flujo Visual
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     BOTÓN "NUEVO USUARIO" - FLUJO                           │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  [+ Nuevo Usuario]                                                          │
+│         │                                                                    │
+│         ▼                                                                    │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │              MODAL: ASIGNAR USUARIO AL ÁREA                          │   │
+│  ├──────────────────────────────────────────────────────────────────────┤   │
+│  │                                                                      │   │
+│  │  Área actual: [Centro Mateo]                                         │   │
+│  │                                                                      │   │
+│  │  ┌────────────────────────────────────────────────────────────────┐  │   │
+│  │  │  🔍 Buscar usuario...                                          │  │   │
+│  │  └────────────────────────────────────────────────────────────────┘  │   │
+│  │                                                                      │   │
+│  │  USUARIOS DISPONIBLES (sin asignar a esta área):                     │   │
+│  │  ┌────────────────────────────────────────────────────────────────┐  │   │
+│  │  │ 👤 Didier Giraldo (@didier)          [Seleccionar]             │  │   │
+│  │  │ 👤 Pepito Admin (@pepiad)            [Seleccionar]             │  │   │
+│  │  │ 👤 Editor Test (@pepiedi)            [Seleccionar]             │  │   │
+│  │  └────────────────────────────────────────────────────────────────┘  │   │
+│  │                                                                      │   │
+│  │  ─────────────────── o ───────────────────                           │   │
+│  │                                                                      │   │
+│  │  [+ Crear Usuario Nuevo]  ← Solo si no existe en el sistema          │   │
+│  │                                                                      │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│         │                                                                    │
+│         ▼ (Al seleccionar usuario existente)                                │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │              MODAL: ASIGNAR ROL EN ÁREA                              │   │
+│  ├──────────────────────────────────────────────────────────────────────┤   │
+│  │                                                                      │   │
+│  │  Usuario: Didier Giraldo (@didier)                                   │   │
+│  │  Área: Centro Mateo                                                  │   │
+│  │                                                                      │   │
+│  │  Rol a asignar: [▼ Seleccionar rol ]                                 │   │
+│  │                 ┌─────────────────────┐                              │   │
+│  │                 │ Admin Principal     │ ← Solo si Owner              │   │
+│  │                 │ Administrador       │                              │   │
+│  │                 │ Editor              │                              │   │
+│  │                 └─────────────────────┘                              │   │
+│  │                                                                      │   │
+│  │  [Cancelar]                              [Asignar Usuario]           │   │
+│  │                                                                      │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### 9.13.3 Diferencia entre "Nuevo Usuario" y "Editar Usuario"
+
+| Acción | Qué hace | Modal que abre |
+|--------|----------|----------------|
+| **Nuevo Usuario** | Asigna un usuario existente al área actual O crea uno nuevo si no existe | Modal de selección + asignación de rol |
+| **Editar Usuario** | Modifica datos de un usuario ya asignado al área | Modal de edición tradicional (nombre, email, contraseña, etc.) |
+
+#### 9.13.4 Reglas de Negocio
+
+1. **Usuarios mostrados en la lista de selección:**
+   - Todos los usuarios del sistema EXCEPTO:
+     - Usuarios con rol `owner`
+     - Usuarios YA asignados al área actual (en cualquier rol)
+     - El usuario que está realizando la acción
+
+2. **Roles disponibles para asignar:**
+   - Según `Middleware::getAllowedRolesToCreate()` del usuario actual
+   - Owner puede asignar: `primary_admin`, `admin`, `editor`
+   - Primary Admin puede asignar: `admin`, `editor`
+   - Admin puede asignar: `editor`
+
+3. **Al asignar usuario existente:**
+   - NO se modifica `users.json` (el usuario ya existe)
+   - SÍ se modifica `areas.json` agregando el ID del usuario al array correspondiente (`primary_admins`, `admins` o `editors`)
+
+4. **Al crear usuario nuevo:**
+   - Se crea registro en `users.json` con rol global = rol asignado
+   - Se agrega al área en `areas.json`
+
+#### 9.13.5 Estructura del Modal de Selección
+
+```html
+<!-- Modal Principal: Seleccionar o Crear Usuario -->
+<div class="modal fade" id="assignUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-plus me-2"></i>Agregar Usuario al Área
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Info del área actual -->
+                <div class="alert alert-info mb-3">
+                    <i class="bi bi-building me-2"></i>
+                    Área: <strong id="assignAreaName">Centro Mateo</strong>
+                </div>
+                
+                <!-- Buscador -->
+                <div class="mb-3">
+                    <input type="text" class="form-control" id="searchAvailableUsers" 
+                           placeholder="🔍 Buscar por nombre o usuario...">
+                </div>
+                
+                <!-- Lista de usuarios disponibles -->
+                <div class="available-users-list" id="availableUsersList" 
+                     style="max-height: 300px; overflow-y: auto;">
+                    <!-- Renderizado dinámicamente -->
+                </div>
+                
+                <!-- Separador -->
+                <div class="text-center my-3">
+                    <span class="text-muted">─────────── o ───────────</span>
+                </div>
+                
+                <!-- Botón crear nuevo -->
+                <div class="text-center">
+                    <button type="button" class="btn btn-outline-primary" 
+                            onclick="showCreateUserForm()">
+                        <i class="bi bi-person-plus me-2"></i>Crear Usuario Nuevo
+                    </button>
+                    <small class="d-block text-muted mt-1">
+                        Si el usuario no existe en el sistema
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Secundario: Asignar Rol (después de seleccionar usuario) -->
+<div class="modal fade" id="assignRoleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Asignar Rol</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Info del usuario seleccionado -->
+                <div class="d-flex align-items-center mb-3 p-3 bg-light rounded">
+                    <div id="selectedUserAvatar" class="me-3"><!-- Avatar --></div>
+                    <div>
+                        <strong id="selectedUserName">Nombre</strong>
+                        <small class="d-block text-muted" id="selectedUserUsername">@usuario</small>
+                    </div>
+                </div>
+                
+                <input type="hidden" id="selectedUserId">
+                
+                <!-- Selector de rol -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Rol en el área</label>
+                    <select class="form-select" id="assignRoleSelect" required>
+                        <option value="">Seleccionar rol...</option>
+                        <!-- Opciones según permisos del usuario actual -->
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" 
+                        onclick="backToUserList()">Volver</button>
+                <button type="button" class="btn btn-primary" 
+                        onclick="confirmAssignUser()">
+                    <i class="bi bi-check-lg me-1"></i>Asignar Usuario
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+#### 9.13.6 JavaScript para el Flujo
+
+```javascript
+// Variables globales
+let availableUsers = [];
+let selectedUserId = null;
+const allowedRoles = <?= json_encode($allowedRolesToCreate) ?>;
+const currentAreaId = '<?= $selectedAreaId ?>';
+
+// Abrir modal de selección al hacer clic en "Nuevo Usuario"
+function openAssignUserModal() {
+    loadAvailableUsers();
+    new bootstrap.Modal(document.getElementById('assignUserModal')).show();
+}
+
+// Cargar usuarios disponibles (no asignados al área actual)
+async function loadAvailableUsers() {
+    const response = await fetch(`${baseUrl}/api/users.php?action=available_for_area&area_id=${currentAreaId}`);
+    const data = await response.json();
+    
+    if (data.success) {
+        availableUsers = data.users;
+        renderAvailableUsers(availableUsers);
+    }
+}
+
+// Renderizar lista de usuarios
+function renderAvailableUsers(users) {
+    const container = document.getElementById('availableUsersList');
+    
+    if (users.length === 0) {
+        container.innerHTML = `
+            <div class="text-center text-muted py-4">
+                <i class="bi bi-people fs-1 d-block mb-2"></i>
+                No hay usuarios disponibles para asignar.<br>
+                <small>Todos los usuarios ya están asignados a esta área.</small>
+            </div>
+        `;
+        return;
+    }
+    
+    container.innerHTML = users.map(user => `
+        <div class="user-item d-flex align-items-center justify-content-between p-2 border-bottom">
+            <div class="d-flex align-items-center">
+                ${user.profile_image 
+                    ? `<img src="${baseUrl}/${user.profile_image}" class="rounded-circle me-3" width="40" height="40" style="object-fit:cover;">`
+                    : `<div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-3" style="width:40px;height:40px;">${user.username.charAt(0).toUpperCase()}</div>`
+                }
+                <div>
+                    <strong>${user.full_name || user.username}</strong>
+                    <small class="d-block text-muted">@${user.username}</small>
+                </div>
+            </div>
+            <button class="btn btn-sm btn-outline-primary" onclick="selectUserToAssign('${user.id}')">
+                Seleccionar
+            </button>
+        </div>
+    `).join('');
+}
+
+// Filtrar usuarios mientras se escribe
+document.getElementById('searchAvailableUsers')?.addEventListener('input', function() {
+    const query = this.value.toLowerCase();
+    const filtered = availableUsers.filter(u => 
+        u.username.toLowerCase().includes(query) ||
+        (u.full_name || '').toLowerCase().includes(query)
+    );
+    renderAvailableUsers(filtered);
+});
+
+// Seleccionar usuario y mostrar modal de asignación de rol
+function selectUserToAssign(userId) {
+    const user = availableUsers.find(u => u.id === userId);
+    if (!user) return;
+    
+    selectedUserId = userId;
+    
+    // Rellenar datos en el modal de rol
+    document.getElementById('selectedUserId').value = userId;
+    document.getElementById('selectedUserName').textContent = user.full_name || user.username;
+    document.getElementById('selectedUserUsername').textContent = '@' + user.username;
+    
+    // Avatar
+    const avatarContainer = document.getElementById('selectedUserAvatar');
+    if (user.profile_image) {
+        avatarContainer.innerHTML = `<img src="${baseUrl}/${user.profile_image}" class="rounded-circle" width="50" height="50" style="object-fit:cover;">`;
+    } else {
+        avatarContainer.innerHTML = `<div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width:50px;height:50px;font-size:1.5rem;">${user.username.charAt(0).toUpperCase()}</div>`;
+    }
+    
+    // Poblar selector de roles según permisos
+    const roleSelect = document.getElementById('assignRoleSelect');
+    roleSelect.innerHTML = '<option value="">Seleccionar rol...</option>';
+    
+    const roleLabels = {
+        'primary_admin': 'Admin Principal',
+        'admin': 'Administrador',
+        'editor': 'Editor'
+    };
+    
+    allowedRoles.forEach(role => {
+        roleSelect.innerHTML += `<option value="${role}">${roleLabels[role]}</option>`;
+    });
+    
+    // Cerrar modal de selección, abrir modal de rol
+    bootstrap.Modal.getInstance(document.getElementById('assignUserModal')).hide();
+    new bootstrap.Modal(document.getElementById('assignRoleModal')).show();
+}
+
+// Volver a la lista de usuarios
+function backToUserList() {
+    bootstrap.Modal.getInstance(document.getElementById('assignRoleModal')).hide();
+    new bootstrap.Modal(document.getElementById('assignUserModal')).show();
+}
+
+// Confirmar asignación
+async function confirmAssignUser() {
+    const userId = document.getElementById('selectedUserId').value;
+    const role = document.getElementById('assignRoleSelect').value;
+    
+    if (!role) {
+        showToast('Selecciona un rol', 'warning');
+        return;
+    }
+    
+    const response = await fetch(`${baseUrl}/api/users.php`, {
+        method: 'POST',
+        headers: { 
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken
+        },
+        body: JSON.stringify({
+            action: 'assign_to_area',
+            user_id: userId,
+            area_id: currentAreaId,
+            role: role,
+            csrf_token: csrfToken
+        })
+    });
+    
+    const data = await response.json();
+    
+    if (data.success) {
+        showToast('Usuario asignado exitosamente', 'success');
+        bootstrap.Modal.getInstance(document.getElementById('assignRoleModal')).hide();
+        location.reload();
+    } else {
+        showToast(data.message || 'Error al asignar usuario', 'error');
+    }
+}
+
+// Mostrar formulario de creación de usuario nuevo
+function showCreateUserForm() {
+    bootstrap.Modal.getInstance(document.getElementById('assignUserModal')).hide();
+    // Abrir modal de creación tradicional
+    openCreateUserModal();
+}
+```
+
+#### 9.13.7 Endpoint API: assign_to_area
+
+```php
+// api/users.php - Nuevo case
+case 'assign_to_area':
+    Middleware::requireCsrf($input);
+    
+    // Verificar permisos
+    if (!Middleware::canCreateUsers()) {
+        jsonResponse(['success' => false, 'message' => 'No tienes permiso para asignar usuarios'], 403);
+    }
+    
+    $userId = $input['user_id'] ?? '';
+    $areaId = $input['area_id'] ?? '';
+    $role = $input['role'] ?? '';
+    
+    // Validaciones
+    if (empty($userId) || empty($areaId) || empty($role)) {
+        jsonResponse(['success' => false, 'message' => 'Datos incompletos'], 400);
+    }
+    
+    // Verificar que el rol esté permitido
+    $allowedRoles = Middleware::getAllowedRolesToCreate();
+    if (!in_array($role, $allowedRoles)) {
+        jsonResponse(['success' => false, 'message' => 'No puedes asignar ese rol'], 403);
+    }
+    
+    // Verificar que el usuario no sea Owner
+    $targetUser = $authManager->getUserById($userId);
+    if (!$targetUser || $targetUser['role'] === 'owner') {
+        jsonResponse(['success' => false, 'message' => 'Usuario no válido'], 400);
+    }
+    
+    // Verificar acceso al área
+    if (!Middleware::isOwner()) {
+        $userAreas = Middleware::getAreasForUserCreation();
+        $areaIds = array_column($userAreas, 'id');
+        if (!in_array($areaId, $areaIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a esa área'], 403);
+        }
+    }
+    
+    // Asignar usuario al área según el rol
+    $areaManager = new AreaManager();
+    
+    switch ($role) {
+        case 'primary_admin':
+            $result = $areaManager->addPrimaryAdmin($areaId, $userId);
+            break;
+        case 'admin':
+            $result = $areaManager->addAdmin($areaId, $userId);
+            break;
+        case 'editor':
+            $result = $areaManager->addEditor($areaId, $userId);
+            break;
+        default:
+            jsonResponse(['success' => false, 'message' => 'Rol no válido'], 400);
+    }
+    
+    jsonResponse($result);
+    break;
+
+// Endpoint para obtener usuarios disponibles para asignar a un área
+case 'available_for_area':
+    $areaId = $_GET['area_id'] ?? '';
+    
+    if (empty($areaId)) {
+        jsonResponse(['success' => false, 'message' => 'Área no especificada'], 400);
+    }
+    
+    $areaManager = new AreaManager();
+    $area = $areaManager->getById($areaId);
+    
+    if (!$area) {
+        jsonResponse(['success' => false, 'message' => 'Área no encontrada'], 404);
+    }
+    
+    // Obtener IDs de usuarios ya asignados al área
+    $assignedIds = array_merge(
+        $area['primary_admins'] ?? [],
+        $area['admins'] ?? [],
+        $area['editors'] ?? []
+    );
+    
+    // Obtener todos los usuarios excepto owners y ya asignados
+    $allUsers = $authManager->getAllUsers(true);
+    $currentUserId = $_SESSION['user_id'];
+    
+    $availableUsers = array_filter($allUsers, function($user) use ($assignedIds, $currentUserId) {
+        // Excluir owners
+        if ($user['role'] === 'owner') return false;
+        // Excluir ya asignados
+        if (in_array($user['id'], $assignedIds)) return false;
+        // Excluir usuario actual
+        if ($user['id'] === $currentUserId) return false;
+        // Solo usuarios activos
+        if (!($user['active'] ?? true)) return false;
+        
+        return true;
+    });
+    
+    // Limpiar datos sensibles
+    $safeUsers = array_map(function($user) {
+        return [
+            'id' => $user['id'],
+            'username' => $user['username'],
+            'full_name' => $user['full_name'] ?? '',
+            'email' => $user['email'],
+            'profile_image' => $user['profile_image'] ?? null
+        ];
+    }, array_values($availableUsers));
+    
+    jsonResponse(['success' => true, 'users' => $safeUsers]);
+    break;
+```
+
+#### 9.13.8 Resumen de Cambios Necesarios
+
+| Archivo | Cambio |
+|---------|--------|
+| `users.php` | Reemplazar botón "Nuevo Usuario" para abrir `assignUserModal`. Agregar modales de selección y asignación de rol. |
+| `api/users.php` | Agregar cases `assign_to_area` y `available_for_area`. |
+| `includes/AreaManager.php` | Verificar que `addPrimaryAdmin()`, `addAdmin()`, `addEditor()` existan y funcionen. |
+
+---
+
+## Fase 10: Sistema de Rentas y Salidas de Vehículos
+
+### 10.1 Objetivo
+
+Registrar y controlar todas las salidas de vehículos, devoluciones y consumo de kilometraje, manteniendo un historial detallado por área y vehículo.
+
+### 10.2 Especificaciones Funcionales
+
+- **Listado principal (`rentals.php`)** con DataTable filtrado por área/vehículo seleccionado.
+- **Acciones disponibles según rol contextual:**
+    - Owner / Primary Admin / Admin → crear, editar, cerrar y cancelar rentas dentro de sus áreas.
+    - Editor → crear nueva salida, registrar retorno para rentas que originó, sin acceso a edición retroactiva.
+- **Modal de nueva salida** con campos:
+    - Vehículo (preseleccionado según contexto o dropdown restringido).
+    - Responsable (usuario o texto libre), destino, motivo, fecha y hora de salida.
+    - Kilometraje inicial (obligatorio) y combustible inicial.
+- **Registro de retorno** a través de modal específico:
+    - Fecha y hora de retorno, kilometraje final, combustible final, observaciones, estado del vehículo.
+    - Validaciones automáticas: kilometraje final ≥ kilometraje inicial.
+- **Estados de renta:** `in_progress`, `returned`, `cancelled`, `overdue` (auto marcado cuando supera tiempo estimado, si se captura).
+- **Alertas visuales** (badges/colores) para rentas vencidas o con retorno pendiente.
+- **Integración con vehículos:** al iniciar salida, cambiar estado del vehículo a `rented`; al registrar retorno, restaurar a `available` o `maintenance` dependiendo del estado reportado.
+
+### 10.3 Estructura de rentals.json
+
+```json
+[
+        {
+                "id": "rental_abc123",
+                "vehicle_id": "vehicle_40e397",
+                "area_id": "682c2695244f3",
+                "created_by": "user_0da2d6",
+                "assigned_to": "Didier Giraldo",
+                "purpose": "Traslado de material",
+                "destination": "Guadalajara",
+                "departure_datetime": "2025-12-01T09:00:00-05:00",
+                "return_datetime": "2025-12-01T18:30:00-05:00",
+                "departure_odometer": 45210,
+                "return_odometer": 45365,
+                "fuel_start": "3/4",
+                "fuel_end": "1/2",
+                "notes": "Sin novedades",
+                "status": "returned",
+                "created_at": "2025-12-01T08:45:00-05:00",
+                "updated_at": "2025-12-01T18:35:21-05:00"
+        }
+]
+```
+
+### 10.4 Endpoints API (`api/rentals.php`)
+
+| Acción | Método | Descripción |
+|--------|--------|-------------|
+| `list` | GET | Lista las rentas visibles según permisos y filtros de área/vehículo |
+| `create` | POST JSON | Crea una nueva salida; valida permisos y estado del vehículo |
+| `update` | POST JSON | Actualiza datos de una renta en progreso (solo roles autorizados) |
+| `checkin` | POST JSON | Registra el retorno del vehículo y cierra la renta |
+| `cancel` | POST JSON | Cancela una renta en progreso (solo Owner/PA/Admin) |
+| `stats` | GET | Devuelve métricas (rentas activas, kilometraje acumulado, etc.) |
+
+### 10.5 Integraciones
+
+- **Middleware:** funciones `canManageRentals()`, `canCreateRentals()`, `canCloseRentals()` para centralizar permisos.
+- **VehicleManager:** métodos `setStatus()` y `updateMileage()` para sincronizar kilometraje y estado.
+- **Dashboard:** tarjetas de “Vehículos en uso” y “Rentas activas” consumen los datos de este módulo.
+
+---
+
+## Fase 11: Sistema de Mantenimientos Preventivos y Correctivos
+
+### 11.1 Objetivo
+
+Registrar mantenimientos programados y correctivos, con seguimiento de estados, costos y responsables.
+
+### 11.2 Especificaciones Funcionales
+
+- **Listado (`maintenances.php`)** filtrado por área/vehículo con estados destacados.
+- **Tipos de mantenimiento:** `preventive`, `corrective`, `inspection`.
+- **Estados de mantenimiento:** `scheduled`, `in_progress`, `completed`, `cancelled`.
+- **Modal de creación/edición** con campos: vehículo, tipo, descripción, fecha programada, costo estimado, proveedor/taller, contacto, archivos adjuntos opcionales.
+- **Registro de progreso:**
+    - Cambio de estado a `in_progress` con fecha real de inicio.
+    - Finalización (`completed`) con kilometraje, costo real, notas y adjuntos.
+- **Permisos:** Owner/Primary Admin/Admin pueden crear y cerrar mantenimientos en sus áreas; Editor puede consultar y marcar inspecciones básicas si se le habilita (opcional flag `allow_editor_maintenance` en settings.json).
+
+### 11.3 Estructura de maintenances.json
+
+```json
+[
+        {
+                "id": "mnt_1a2b3c",
+                "vehicle_id": "vehicle_40e397",
+                "area_id": "682c2695244f3",
+                "type": "preventive",
+                "status": "completed",
+                "scheduled_date": "2025-12-05",
+                "started_at": "2025-12-05T09:00:00-05:00",
+                "completed_at": "2025-12-05T14:30:00-05:00",
+                "estimated_cost": 1500,
+                "actual_cost": 1420,
+                "provider": "AutoService GDL",
+                "contact": "+52 33 0000 0000",
+                "odometer": 45500,
+                "notes": "Cambio de aceite y filtros",
+                "attachments": ["uploads/maintenances/mnt_1a2b3c_invoice.pdf"],
+                "created_by": "user_b2ec41",
+                "created_at": "2025-11-28T12:15:00-05:00",
+                "updated_at": "2025-12-05T14:31:10-05:00"
+        }
+]
+```
+
+### 11.4 Endpoints API (`api/maintenances.php`)
+
+| Acción | Método | Descripción |
+|--------|--------|-------------|
+| `list` | GET | Lista mantenimientos según permisos y filtros |
+| `create` | POST JSON | Crea un mantenimiento programado |
+| `update` | POST JSON | Edita la información antes de comenzar |
+| `start` | POST JSON | Marca inicio de mantenimiento |
+| `complete` | POST JSON | Marca finalización, registra kilometraje y costos |
+| `cancel` | POST JSON | Cancela mantenimiento (según permisos) |
+| `stats` | GET | Devuelve conteos por estado y costo acumulado |
+
+### 11.5 Integraciones
+
+- **Dashboard:** gráfico de mantenimientos por estado y tarjeta de “Tareas pendientes”.
+- **VehicleManager:** bloqueo opcional de rentas cuando un vehículo está en `maintenance` (validar en `api/rentals.php`).
+- **Reportes:** inclusión de mantenimientos completados en reportes mensuales.
+
+---
+
+## Fase 12: Dashboard Analítico y KPIs
+
+### 12.1 Objetivo
+
+Proporcionar una vista general de indicadores clave por área y vehículo para propietarios y administradores.
+
+### 12.2 Elementos Requeridos (`dashboard.php`)
+
+- **Tarjetas resumen:**
+    - Vehículos totales / activos / en mantenimiento / disponibles.
+    - Rentas activas y rentas del mes.
+    - Mantenimientos programados para la semana.
+- **Gráficos (Chart.js):**
+    - Kilometraje recorrido por vehículo en periodo seleccionado.
+    - Distribución de tipos de mantenimiento.
+    - Uso por área (rentas por semana/mes).
+- **Tabla de actividades recientes:** últimos movimientos (rentas creadas, retornos, mantenimientos completados).
+- **Filtros de rango de fechas** y descargas rápidas de datos (CSV).
+- **Modo Owner:** vista global con selector de área embebido; modo área: métricas solo del contexto actual.
+
+### 12.3 Fuente de Datos
+
+- Consumir JSON filtrados según `Middleware::getUserVehicleIds()`.
+- Calcular KPIs en `DashboardService` (clase utilitaria opcional) para reutilizar lógica en reportes.
+
+---
+
+## Fase 13: Reportes y Exportaciones
+
+### 13.1 Objetivo
+
+Generar reportes ejecutivos descargables con la información consolidada de rentas y mantenimientos.
+
+### 13.2 Requerimientos
+
+- **Página `reports.php`** accesible para Owner y Primary Admin (personalizable para Admin con flag de configuración).
+- **Filtros:** rango de fechas, áreas, vehículos, tipo de reporte (rentas, mantenimientos, costos, kilometraje).
+- **Formatos de salida:**
+    - HTML con DataTable para visualización rápida.
+    - Exportación CSV nativa.
+    - Exportación PDF (utilizar librería ligera como Dompdf incluida de forma manual si se aprueba, o generar HTML listo para imprimir).
+- **Sección de totales:** kilometraje acumulado, costos por área, número de salidas, tiempos promedio de uso.
+- **Historial de exportaciones** opcional guardado en `data/reports_log.json` para auditoría (fecha, usuario, tipo de reporte).
+
+### 13.3 Endpoints API (`api/reports.php`)
+
+| Acción | Método | Descripción |
+|--------|--------|-------------|
+| `preview` | POST JSON | Genera datos en memoria para la vista previa según filtros |
+| `export_csv` | POST JSON | Devuelve archivo CSV descargable |
+| `export_pdf` | POST JSON | Devuelve PDF generado (opcional) |
+
+---
+
+## Fase 14: Configuración del Sistema y Backups
+
+### 14.1 Página de Configuración (`settings.php`)
+
+- Acceso exclusivo para Owner.
+- Secciones sugeridas:
+    - **Preferencias generales:** nombre comercial, logo global, colores por defecto.
+    - **Parámetros de negocio:** kilometraje máximo antes de mantenimiento preventivo, bloqueo de rentas con mantenimiento pendiente, permitir editores registrar mantenimientos (`allow_editor_maintenance`).
+    - **Notificaciones:** correos de alerta (lista de destinatarios) y toggles para avisos de rentas vencidas o mantenimientos próximos.
+    - **Seguridad:** forzar cambio de contraseña cada cierto tiempo, política de longitud mínima.
+- Guardar la información en `settings.json` con validación estricta.
+
+### 14.2 Sistema de Backups
+
+- **Ubicación:** carpeta `backups/` (excluir de commits) con subcarpetas por fecha (`YYYY-MM-DD_HHMMSS`).
+- **Contenido de cada backup:** copia de `areas.json`, `users.json`, `vehicles.json`, `rentals.json`, `maintenances.json`, `settings.json` comprimidos en `.zip`.
+- **Funcionalidades:**
+    - Crear backup manual desde UI (Owner) con confirmación.
+    - Programar backups automáticos utilizando tarea cron opcional (documentar instrucciones para servidor) o script manual ejecutable (`php scripts/backup.php`).
+    - Restaurar backup con confirmación doble y registro en bitácora (`data/restore_log.json`).
+- **Seguridad:** proteger carpeta con `.htaccess` (`deny from all`) y advertir al usuario sobre descarga local segura.
+
+### 14.3 Consideraciones de Auditoría
+
+- Registrar en `data/audit_log.json` las operaciones sensibles: creación/edición de rentas, mantenimientos, backups y restauraciones, con timestamp, usuario, IP y detalles relevantes.
+- Exponer un endpoint protegido (`api/audit.php`) para consultar logs resumidos (solo Owner).
+
 ---
 
 ## Notas Técnicas Importantes
