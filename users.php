@@ -38,6 +38,7 @@ $areaManager = new AreaManager();
 
 // Obtener el área seleccionada actualmente
 $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+$selectedArea = $selectedAreaId ? $areaManager->getById($selectedAreaId) : null;
 
 // Obtener usuarios y áreas según permisos
 if ($isOwner) {
@@ -678,6 +679,131 @@ require_once ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
+<!-- Modal de Selección de Usuario para Asignación -->
+<div class="modal fade" id="assignUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-plus me-2"></i>Agregar Usuario al Área
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Buscador -->
+                <div class="mb-3">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" id="assignUserSearch" 
+                               placeholder="Buscar por nombre, username o email..." 
+                               oninput="filterAvailableUsers()">
+                    </div>
+                </div>
+                
+                <!-- Spinner de carga -->
+                <div id="assignUserLoading" class="text-center py-4 d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Cargando usuarios disponibles...</p>
+                </div>
+                
+                <!-- Mensaje de vacío -->
+                <div id="assignUserEmpty" class="text-center py-4 d-none">
+                    <i class="bi bi-people text-muted" style="font-size: 3rem;"></i>
+                    <p class="mt-2 text-muted mb-0">No hay usuarios disponibles para asignar</p>
+                    <small class="text-muted">Todos los usuarios ya están asignados a esta área</small>
+                </div>
+                
+                <!-- Lista de usuarios disponibles -->
+                <div id="availableUsersList" class="list-group">
+                    <!-- Se llena dinámicamente -->
+                </div>
+                
+                <!-- Separador -->
+                <hr class="my-4">
+                
+                <!-- Opción de crear nuevo -->
+                <div class="text-center">
+                    <p class="text-muted mb-2">¿No encuentras al usuario?</p>
+                    <button type="button" class="btn btn-outline-primary" onclick="openNewUserFromAssign()">
+                        <i class="bi bi-person-plus me-1"></i>Crear Usuario Nuevo
+                    </button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Asignación de Rol a Usuario Existente -->
+<div class="modal fade" id="assignRoleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-gear me-2"></i>Asignar Rol en el Área
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Info del usuario seleccionado -->
+                <div class="d-flex align-items-center mb-4 p-3 bg-light rounded">
+                    <div id="assignRoleUserImage" class="rounded-circle bg-secondary d-flex align-items-center justify-content-center me-3" 
+                         style="width: 60px; height: 60px; overflow: hidden;">
+                        <i class="bi bi-person-fill text-white" style="font-size: 1.5rem;"></i>
+                    </div>
+                    <div>
+                        <h6 class="mb-0" id="assignRoleUserName">Nombre del Usuario</h6>
+                        <small class="text-muted" id="assignRoleUserEmail">email@ejemplo.com</small>
+                        <div>
+                            <span class="badge bg-secondary" id="assignRoleUserCurrentRole">Rol actual</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Info del área -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Área a asignar:</label>
+                    <div class="d-flex align-items-center">
+                        <span class="badge me-2" id="assignRoleAreaColor" style="width: 16px; height: 16px;"></span>
+                        <span id="assignRoleAreaName">Nombre del Área</span>
+                    </div>
+                </div>
+                
+                <!-- Selector de rol -->
+                <div class="mb-3">
+                    <label for="assignRoleSelect" class="form-label fw-bold">
+                        Rol en esta área <span class="text-danger">*</span>
+                    </label>
+                    <select class="form-select" id="assignRoleSelect" required>
+                        <!-- Se llena dinámicamente según allowedRoles -->
+                    </select>
+                    <small class="text-muted">El rol determina los permisos del usuario en esta área</small>
+                </div>
+                
+                <!-- Info adicional -->
+                <div class="alert alert-info small">
+                    <i class="bi bi-info-circle me-1"></i>
+                    El usuario mantendrá sus otras asignaciones de áreas sin cambios.
+                </div>
+                
+                <input type="hidden" id="assignRoleUserId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="backToUserSelection()">
+                    <i class="bi bi-arrow-left me-1"></i>Volver
+                </button>
+                <button type="button" class="btn btn-primary" onclick="confirmAssignUser()">
+                    <i class="bi bi-check-lg me-1"></i>Asignar Usuario
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal de Cambiar Contraseña -->
 <div class="modal fade" id="passwordModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -877,6 +1003,23 @@ require_once ROOT_PATH . '/views/layout/header.php';
 .area-assignment-section.show {
     display: block;
 }
+
+/* Estilos para lista de usuarios disponibles */
+.available-user-item {
+    transition: background-color 0.15s ease;
+}
+
+.available-user-item:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.05);
+}
+
+[data-bs-theme="dark"] .available-user-item:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.15);
+}
+
+[data-bs-theme="dark"] #assignRoleModal .bg-light {
+    background-color: var(--bs-tertiary-bg) !important;
+}
 </style>
 
 <script>
@@ -887,15 +1030,21 @@ const allAreas = <?= json_encode(array_values($areasForJs)) ?>;
 const areasForAssignment = <?= json_encode(array_values($areasForAssignmentJs)) ?>;
 const allowedRoles = <?= json_encode($allowedRolesToCreate) ?>;
 const isOwner = <?= $isOwner ? 'true' : 'false' ?>;
-let userModal, passwordModal, deactivateModal;
+const selectedAreaId = '<?= $_SESSION['selected_area_id'] ?? '' ?>';
+const selectedAreaName = '<?= htmlspecialchars($selectedArea['name'] ?? '') ?>';
+const selectedAreaColor = '<?= htmlspecialchars($selectedArea['color'] ?? '#6c757d') ?>';
+let userModal, passwordModal, deactivateModal, assignUserModal, assignRoleModal;
 let currentUserData = null;
 let imageToRemove = false;
+let availableUsersData = []; // Cache de usuarios disponibles para asignación
 
 document.addEventListener('DOMContentLoaded', function() {
     // Inicializar modales
     userModal = new bootstrap.Modal(document.getElementById('userModal'));
     passwordModal = new bootstrap.Modal(document.getElementById('passwordModal'));
     deactivateModal = new bootstrap.Modal(document.getElementById('deactivateModal'));
+    assignUserModal = new bootstrap.Modal(document.getElementById('assignUserModal'));
+    assignRoleModal = new bootstrap.Modal(document.getElementById('assignRoleModal'));
     
     // Eventos de filtrado
     initFilterEvents();
@@ -1113,8 +1262,253 @@ function setAreaAssignments(userAreas) {
     updateAssignedAreasCount();
 }
 
-// Abrir modal para crear
+// =====================================================
+// NUEVO FLUJO: Asignación de Usuarios Existentes
+// =====================================================
+
+// Abrir modal de selección de usuario (primera etapa del flujo)
+function openAssignUserModal() {
+    // Limpiar búsqueda y lista
+    document.getElementById('assignUserSearch').value = '';
+    document.getElementById('availableUsersList').innerHTML = '';
+    document.getElementById('assignUserLoading').classList.remove('d-none');
+    document.getElementById('assignUserEmpty').classList.add('d-none');
+    
+    assignUserModal.show();
+    
+    // Cargar usuarios disponibles para el área actual
+    loadAvailableUsers();
+}
+
+// Cargar usuarios disponibles que no están en el área actual
+async function loadAvailableUsers() {
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php?action=available_for_area&area_id=${selectedAreaId}`);
+        const data = await response.json();
+        
+        document.getElementById('assignUserLoading').classList.add('d-none');
+        
+        if (!data.success) {
+            showAlert(data.message || 'Error al cargar usuarios disponibles', 'danger');
+            return;
+        }
+        
+        availableUsersData = data.users || [];
+        renderAvailableUsers(availableUsersData);
+        
+    } catch (error) {
+        console.error('Error loading available users:', error);
+        document.getElementById('assignUserLoading').classList.add('d-none');
+        showAlert('Error de conexión al cargar usuarios', 'danger');
+    }
+}
+
+// Renderizar lista de usuarios disponibles
+function renderAvailableUsers(users) {
+    const listContainer = document.getElementById('availableUsersList');
+    const emptyMessage = document.getElementById('assignUserEmpty');
+    
+    if (users.length === 0) {
+        listContainer.innerHTML = '';
+        emptyMessage.classList.remove('d-none');
+        return;
+    }
+    
+    emptyMessage.classList.add('d-none');
+    
+    // Definir etiquetas de roles
+    const roleLabels = {
+        'owner': 'Propietario',
+        'primary_admin': 'Admin Principal',
+        'admin': 'Administrador',
+        'editor': 'Editor'
+    };
+    
+    const roleBadgeClasses = {
+        'owner': 'bg-danger',
+        'primary_admin': 'bg-warning text-dark',
+        'admin': 'bg-info',
+        'editor': 'bg-secondary'
+    };
+    
+    listContainer.innerHTML = users.map(user => {
+        const profileImage = user.profile_image 
+            ? `<img src="${baseUrl}/${user.profile_image}?t=${Date.now()}" alt="${user.full_name || user.username}" class="rounded-circle" style="width: 45px; height: 45px; object-fit: cover;">`
+            : `<div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;"><i class="bi bi-person-fill text-white"></i></div>`;
+        
+        const displayName = user.full_name || user.username;
+        const roleLabel = roleLabels[user.role] || user.role;
+        const badgeClass = roleBadgeClasses[user.role] || 'bg-secondary';
+        
+        // Mostrar áreas actuales del usuario
+        const currentAreas = (user.assigned_areas || []).map(a => a.name).join(', ') || 'Sin áreas asignadas';
+        
+        return `
+            <div class="list-group-item list-group-item-action d-flex align-items-center justify-content-between available-user-item"
+                 data-username="${(user.username || '').toLowerCase()}"
+                 data-fullname="${(user.full_name || '').toLowerCase()}"
+                 data-email="${(user.email || '').toLowerCase()}">
+                <div class="d-flex align-items-center">
+                    ${profileImage}
+                    <div class="ms-3">
+                        <h6 class="mb-0">${displayName}</h6>
+                        <small class="text-muted">@${user.username} · ${user.email}</small>
+                        <div class="mt-1">
+                            <span class="badge ${badgeClass} me-1">${roleLabel}</span>
+                            <small class="text-muted"><i class="bi bi-building me-1"></i>${currentAreas}</small>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="selectUserToAssign('${user.id}')">
+                    <i class="bi bi-plus-lg me-1"></i>Seleccionar
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
+// Filtrar usuarios disponibles por búsqueda
+function filterAvailableUsers() {
+    const search = document.getElementById('assignUserSearch').value.toLowerCase().trim();
+    
+    if (!search) {
+        renderAvailableUsers(availableUsersData);
+        return;
+    }
+    
+    const filtered = availableUsersData.filter(user => {
+        const username = (user.username || '').toLowerCase();
+        const fullname = (user.full_name || '').toLowerCase();
+        const email = (user.email || '').toLowerCase();
+        
+        return username.includes(search) || fullname.includes(search) || email.includes(search);
+    });
+    
+    renderAvailableUsers(filtered);
+}
+
+// Seleccionar un usuario para asignar (segunda etapa del flujo)
+function selectUserToAssign(userId) {
+    const user = availableUsersData.find(u => u.id === userId);
+    if (!user) {
+        showAlert('Usuario no encontrado', 'danger');
+        return;
+    }
+    
+    // Cerrar modal de selección
+    assignUserModal.hide();
+    
+    // Configurar modal de asignación de rol
+    document.getElementById('assignRoleUserId').value = user.id;
+    
+    // Mostrar datos del usuario
+    const roleLabels = {
+        'owner': 'Propietario',
+        'primary_admin': 'Admin Principal',
+        'admin': 'Administrador',
+        'editor': 'Editor'
+    };
+    
+    const imageContainer = document.getElementById('assignRoleUserImage');
+    if (user.profile_image) {
+        imageContainer.innerHTML = `<img src="${baseUrl}/${user.profile_image}?t=${Date.now()}" alt="${user.full_name || user.username}" style="width: 100%; height: 100%; object-fit: cover;">`;
+    } else {
+        imageContainer.innerHTML = '<i class="bi bi-person-fill text-white" style="font-size: 1.5rem;"></i>';
+    }
+    
+    document.getElementById('assignRoleUserName').textContent = user.full_name || user.username;
+    document.getElementById('assignRoleUserEmail').textContent = user.email;
+    document.getElementById('assignRoleUserCurrentRole').textContent = roleLabels[user.role] || user.role;
+    
+    // Mostrar info del área
+    document.getElementById('assignRoleAreaColor').style.backgroundColor = selectedAreaColor;
+    document.getElementById('assignRoleAreaName').textContent = selectedAreaName;
+    
+    // Llenar selector de roles
+    const roleSelect = document.getElementById('assignRoleSelect');
+    const roleOptionsLabels = {
+        'primary_admin': 'Admin Principal',
+        'admin': 'Administrador',
+        'editor': 'Editor'
+    };
+    
+    roleSelect.innerHTML = allowedRoles.map(role => 
+        `<option value="${role}">${roleOptionsLabels[role] || role}</option>`
+    ).join('');
+    
+    // Pre-seleccionar el rol más bajo por defecto
+    roleSelect.value = allowedRoles[allowedRoles.length - 1];
+    
+    // Mostrar modal de asignación de rol
+    assignRoleModal.show();
+}
+
+// Volver al modal de selección de usuarios
+function backToUserSelection() {
+    assignRoleModal.hide();
+    assignUserModal.show();
+}
+
+// Confirmar asignación de usuario al área
+async function confirmAssignUser() {
+    const userId = document.getElementById('assignRoleUserId').value;
+    const role = document.getElementById('assignRoleSelect').value;
+    
+    if (!userId || !role) {
+        showAlert('Datos incompletos', 'danger');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'assign_to_area',
+                csrf_token: csrfToken,
+                user_id: userId,
+                area_id: selectedAreaId,
+                role: role
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            assignRoleModal.hide();
+            showAlert(data.message || 'Usuario asignado exitosamente', 'success');
+            // Recargar la página para mostrar el nuevo usuario
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showAlert(data.message || 'Error al asignar usuario', 'danger');
+        }
+    } catch (error) {
+        console.error('Error assigning user:', error);
+        showAlert('Error de conexión al asignar usuario', 'danger');
+    }
+}
+
+// Abrir modal de crear usuario nuevo desde el flujo de asignación
+function openNewUserFromAssign() {
+    assignUserModal.hide();
+    openDirectCreateModal();
+}
+
+// =====================================================
+// FIN NUEVO FLUJO
+// =====================================================
+
+// Abrir modal para crear - AHORA ABRE EL FLUJO DE ASIGNACIÓN
 function openCreateModal() {
+    // Abrir el nuevo flujo de asignación de usuarios
+    openAssignUserModal();
+}
+
+// Abrir modal directo para crear usuario nuevo (sin flujo de asignación)
+function openDirectCreateModal() {
     currentUserData = null;
     imageToRemove = false;
     

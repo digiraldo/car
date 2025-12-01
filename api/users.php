@@ -939,12 +939,226 @@ switch ($action) {
         break;
     
     // ==========================================
+    // OBTENER USUARIOS DISPONIBLES PARA ÁREA
+    // (usuarios no asignados al área especificada)
+    // ==========================================
+    case 'available_for_area':
+        $canManageUsers = Middleware::canManageUsers();
+        
+        if (!$canManageUsers) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para gestionar usuarios'], 403);
+        }
+        
+        $areaId = $_GET['area_id'] ?? '';
+        if (empty($areaId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de área requerido'], 400);
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area) {
+            jsonResponse(['success' => false, 'message' => 'Área no encontrada'], 404);
+        }
+        
+        $isOwner = Middleware::isOwner();
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
+        
+        // Verificar que el usuario tiene acceso a esta área
+        if (!$isOwner) {
+            $userAreasForCreation = Middleware::getAreasForUserCreation();
+            $allowedAreaIds = array_column($userAreasForCreation, 'id');
+            
+            if (!in_array($areaId, $allowedAreaIds)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permiso para gestionar esta área'], 403);
+            }
+        }
+        
+        // Obtener todos los usuarios activos
+        $allUsers = $authManager->getAllUsers(false); // solo activos
+        
+        // IDs de usuarios ya asignados al área
+        $assignedUserIds = array_merge(
+            $area['primary_admins'] ?? [],
+            $area['admins'] ?? [],
+            $area['editors'] ?? []
+        );
+        
+        // Filtrar usuarios disponibles (no asignados al área y no son owners)
+        $availableUsers = [];
+        
+        foreach ($allUsers as $user) {
+            // Excluir owners - no se pueden asignar a áreas desde este flujo
+            if ($user['role'] === 'owner') {
+                continue;
+            }
+            
+            // Excluir usuarios ya asignados al área
+            if (in_array($user['id'], $assignedUserIds)) {
+                continue;
+            }
+            
+            // Remover contraseña
+            unset($user['password']);
+            
+            // Agregar áreas actuales del usuario
+            $allAreas = $areaManager->getAll();
+            $userAreas = [];
+            
+            foreach ($allAreas as $a) {
+                if (in_array($user['id'], $a['primary_admins'] ?? [])) {
+                    $userAreas[] = ['id' => $a['id'], 'name' => $a['name'], 'role' => 'primary_admin'];
+                } elseif (in_array($user['id'], $a['admins'] ?? [])) {
+                    $userAreas[] = ['id' => $a['id'], 'name' => $a['name'], 'role' => 'admin'];
+                } elseif (in_array($user['id'], $a['editors'] ?? [])) {
+                    $userAreas[] = ['id' => $a['id'], 'name' => $a['name'], 'role' => 'editor'];
+                }
+            }
+            $user['assigned_areas'] = $userAreas;
+            
+            $availableUsers[] = $user;
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'users' => $availableUsers,
+            'total' => count($availableUsers),
+            'area' => [
+                'id' => $area['id'],
+                'name' => $area['name']
+            ]
+        ]);
+        break;
+    
+    // ==========================================
+    // ASIGNAR USUARIO EXISTENTE A ÁREA
+    // ==========================================
+    case 'assign_to_area':
+        $canManageUsers = Middleware::canManageUsers();
+        
+        if (!$canManageUsers) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para gestionar usuarios'], 403);
+        }
+        
+        // Validar CSRF
+        $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+        
+        // Obtener datos
+        $userId = $input['user_id'] ?? '';
+        $areaId = $input['area_id'] ?? '';
+        $role = $input['role'] ?? 'editor';
+        
+        // Validaciones
+        if (empty($userId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de usuario requerido'], 400);
+        }
+        
+        if (empty($areaId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de área requerido'], 400);
+        }
+        
+        // Verificar que el usuario existe y está activo
+        $user = $authManager->getUserById($userId);
+        if (!$user) {
+            jsonResponse(['success' => false, 'message' => 'Usuario no encontrado'], 404);
+        }
+        
+        if (!($user['active'] ?? true)) {
+            jsonResponse(['success' => false, 'message' => 'No se puede asignar un usuario inactivo'], 400);
+        }
+        
+        // No se pueden asignar owners a áreas
+        if ($user['role'] === 'owner') {
+            jsonResponse(['success' => false, 'message' => 'No se pueden asignar propietarios a áreas'], 400);
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area) {
+            jsonResponse(['success' => false, 'message' => 'Área no encontrada'], 404);
+        }
+        
+        $isOwner = Middleware::isOwner();
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
+        $allowedRoles = Middleware::getAllowedRolesToCreate();
+        
+        // Verificar que el usuario tiene acceso a esta área
+        if (!$isOwner) {
+            $userAreasForCreation = Middleware::getAreasForUserCreation();
+            $allowedAreaIds = array_column($userAreasForCreation, 'id');
+            
+            if (!in_array($areaId, $allowedAreaIds)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permiso para gestionar esta área'], 403);
+            }
+        }
+        
+        // Validar que el rol está permitido
+        if (!in_array($role, $allowedRoles)) {
+            $roleLabels = [
+                'primary_admin' => 'Admin Principal',
+                'admin' => 'Administrador', 
+                'editor' => 'Editor'
+            ];
+            $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+            jsonResponse(['success' => false, 'message' => 'Solo puedes asignar usuarios con rol: ' . implode(', ', $allowedLabels)], 403);
+        }
+        
+        // Verificar que el usuario no esté ya asignado al área
+        $assignedUserIds = array_merge(
+            $area['primary_admins'] ?? [],
+            $area['admins'] ?? [],
+            $area['editors'] ?? []
+        );
+        
+        if (in_array($userId, $assignedUserIds)) {
+            jsonResponse(['success' => false, 'message' => 'El usuario ya está asignado a esta área'], 400);
+        }
+        
+        // Asignar el usuario al área con el rol especificado
+        $assignResult = false;
+        $roleLabel = '';
+        
+        switch ($role) {
+            case 'primary_admin':
+                $assignResult = $areaManager->addPrimaryAdmin($areaId, $userId);
+                $roleLabel = 'Admin Principal';
+                break;
+            case 'admin':
+                $assignResult = $areaManager->addAdmin($areaId, $userId);
+                $roleLabel = 'Administrador';
+                break;
+            case 'editor':
+            default:
+                $assignResult = $areaManager->addEditor($areaId, $userId);
+                $roleLabel = 'Editor';
+                break;
+        }
+        
+        if ($assignResult) {
+            $displayName = $user['full_name'] ?: $user['username'];
+            jsonResponse([
+                'success' => true,
+                'message' => "Usuario '{$displayName}' asignado como {$roleLabel} en '{$area['name']}'",
+                'user_id' => $userId,
+                'area_id' => $areaId,
+                'role' => $role
+            ]);
+        } else {
+            jsonResponse(['success' => false, 'message' => 'Error al asignar usuario al área'], 500);
+        }
+        break;
+    
+    // ==========================================
     // ACCIÓN NO VÁLIDA
     // ==========================================
     default:
         jsonResponse([
             'success' => false, 
             'message' => 'Acción no válida',
-            'available_actions' => ['me', 'list', 'get', 'create', 'update', 'delete', 'activate', 'change_password', 'upload_image', 'remove_image']
+            'available_actions' => ['me', 'list', 'get', 'create', 'update', 'delete', 'activate', 'change_password', 'upload_image', 'remove_image', 'available_for_area', 'assign_to_area']
         ], 400);
 }

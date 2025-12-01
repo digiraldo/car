@@ -1,0 +1,3697 @@
+# CarTracker - Sistema de Gestión Vehicular por Áreas
+
+Sistema de gestión vehicular con control de acceso por roles (RBAC) y áreas organizacionales. Cada área tiene sus propios vehículos, usuarios administradores y editores, permitiendo una gestión descentralizada y segura.
+
+---
+
+## Especificaciones Técnicas Globales
+
+### Stack Tecnológico
+| Componente | Tecnología | Versión |
+|------------|------------|---------|
+| Backend | PHP | 8.0+ |
+| Frontend CSS | Bootstrap | 5.3 |
+| Iconos | Bootstrap Icons + Font Awesome | 1.11+ / 6.x |
+| Tablas | DataTables | 1.13.7 |
+| Gráficas | Chart.js | 4.4+ |
+| Almacenamiento | JSON Files | - |
+| Servidor Local | Laragon/XAMPP | - |
+
+### Estructura de Carpetas
+```
+car/
+├── api/                    # Endpoints AJAX (JSON responses)
+│   ├── areas.php
+│   ├── session.php         # ← NUEVO: Gestión de sesión (área/vehículo)
+│   ├── rentals.php
+│   ├── vehicles.php
+│   ├── maintenances.php
+│   └── users.php
+├── assets/
+│   ├── css/
+│   │   └── style.css       # Estilos personalizados + variables CSS
+│   └── js/
+│       └── app.js          # Funciones globales JS
+├── data/                   # Archivos JSON (protegido con .htaccess)
+│   ├── .htaccess           # deny from all
+│   ├── areas.json          # ← NUEVO: Áreas organizacionales
+│   ├── users.json
+│   ├── vehicles.json
+│   ├── rentals.json
+│   ├── maintenances.json
+│   └── settings.json
+├── includes/               # Clases PHP
+│   ├── JsonHandler.php
+│   ├── AuthManager.php
+│   ├── AreaManager.php     # ← NUEVO
+│   ├── VehicleManager.php
+│   ├── RentalManager.php
+│   ├── MaintenanceManager.php
+│   ├── ReportManager.php
+│   └── Middleware.php      # ← RBAC Middleware
+├── uploads/                # Imágenes subidas
+│   ├── areas/              # ← NUEVO: Logos de áreas
+│   ├── vehicles/
+│   └── profiles/           # ← Fotos de perfil
+├── views/
+│   └── layout/
+│       ├── header.php      # Incluye sidebar y navbar
+│       └── footer.php      # Scripts y cierre HTML
+├── config.php              # Configuración global + autoload
+├── favicon.ico             # ← NUEVO: Icono del sitio
+├── dashboard.php
+├── vehicles.php
+├── rentals.php
+├── maintenances.php
+├── reports.php
+├── settings.php
+├── users.php
+├── areas.php               # ← NUEVO: Gestión de áreas
+├── select-area.php         # ← NUEVO: Selección de área post-login
+├── login.php
+├── logout.php
+└── PRD.md
+```
+
+---
+
+## Fase 0: Setup Inicial - Creación del Usuario Owner
+
+### 0.1 Detección de Primera Ejecución
+
+Al abrir la aplicación por primera vez (cuando no existen usuarios en `users.json` o el archivo está vacío), el sistema debe:
+
+1. Detectar que no hay usuarios registrados
+2. Redirigir automáticamente a una página de setup o mostrar un modal
+3. Solicitar la creación del usuario **Owner** (super administrador)
+4. Una vez creado, permitir el login normal
+
+### 0.2 Flujo de Setup Inicial
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    PRIMERA EJECUCIÓN                        │
+├─────────────────────────────────────────────────────────────┤
+│  1. Usuario accede a login.php                              │
+│  2. Sistema verifica si hay usuarios en users.json          │
+│  3. Si NO hay usuarios:                                     │
+│     → Mostrar modal "Configuración Inicial"                 │
+│     → Solicitar datos del Owner                             │
+│  4. Si SÍ hay usuarios:                                     │
+│     → Mostrar formulario de login normal                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 0.3 Implementación en login.php
+
+```php
+<?php
+/**
+ * login.php - Con detección de setup inicial
+ */
+require_once __DIR__ . '/config.php';
+
+// Verificar si hay usuarios registrados
+$authManager = new AuthManager();
+$hasUsers = $authManager->hasUsers();
+
+// Procesar creación de Owner (setup inicial)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'setup') {
+    if (!validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $setupError = 'Token de seguridad inválido';
+    } else {
+        // Validar datos
+        $username = trim($_POST['username'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $password = $_POST['password'] ?? '';
+        $confirmPassword = $_POST['confirm_password'] ?? '';
+        $fullName = trim($_POST['full_name'] ?? '');
+        
+        $errors = [];
+        
+        if (empty($username) || strlen($username) < 3) {
+            $errors[] = 'El nombre de usuario debe tener al menos 3 caracteres';
+        }
+        
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Email inválido';
+        }
+        
+        if (empty($password) || strlen($password) < 6) {
+            $errors[] = 'La contraseña debe tener al menos 6 caracteres';
+        }
+        
+        if ($password !== $confirmPassword) {
+            $errors[] = 'Las contraseñas no coinciden';
+        }
+        
+        // Procesar imagen de perfil si se subió
+        $profileImagePath = null;
+        if (isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] === UPLOAD_ERR_OK) {
+            $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+            $maxSize = 2 * 1024 * 1024; // 2MB
+            
+            $fileType = mime_content_type($_FILES['profile_image']['tmp_name']);
+            $fileSize = $_FILES['profile_image']['size'];
+            
+            if (!in_array($fileType, $allowedTypes)) {
+                $errors[] = 'Tipo de imagen no permitido. Usa JPG, PNG, GIF o WebP';
+            } elseif ($fileSize > $maxSize) {
+                $errors[] = 'La imagen no debe superar 2MB';
+            } else {
+                $uploadDir = ROOT_PATH . '/uploads/profiles/';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0755, true);
+                }
+                
+                $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+                $tempFilename = 'owner_' . uniqid() . '.' . $extension;
+                $destination = $uploadDir . $tempFilename;
+                
+                if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $destination)) {
+                    $profileImagePath = 'uploads/profiles/' . $tempFilename;
+                }
+            }
+        }
+        
+        if (empty($errors)) {
+            // Crear usuario Owner con imagen de perfil
+            $result = $authManager->createOwner([
+                'username' => $username,
+                'email' => $email,
+                'password' => $password,
+                'full_name' => $fullName,
+                'profile_image' => $profileImagePath
+            ]);
+            
+            if ($result['success']) {
+                // Renombrar imagen con el ID del usuario
+                if ($profileImagePath && isset($result['user']['id'])) {
+                    $userId = $result['user']['id'];
+                    $extension = pathinfo($profileImagePath, PATHINFO_EXTENSION);
+                    $newFilename = $userId . '.' . $extension;
+                    $newPath = ROOT_PATH . '/uploads/profiles/' . $newFilename;
+                    $oldPath = ROOT_PATH . '/' . $profileImagePath;
+                    
+                    if (rename($oldPath, $newPath)) {
+                        $authManager->updateUser($userId, ['profile_image' => 'uploads/profiles/' . $newFilename]);
+                    }
+                }
+                
+                setFlashMessage('success', '¡Usuario Owner creado exitosamente! Ahora puedes iniciar sesión.');
+                header('Location: ' . BASE_URL . '/login.php');
+                exit;
+            } else {
+                $setupError = $result['message'];
+            }
+        } else {
+            $setupError = implode('<br>', $errors);
+        }
+    }
+}
+
+// ... resto del código de login
+?>
+```
+
+### 0.4 Modal de Setup Inicial (HTML)
+
+```html
+<!-- Modal Setup Inicial - Se muestra cuando no hay usuarios -->
+<?php if (!$hasUsers): ?>
+<div class="modal fade" id="setupModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-gear-fill me-2"></i>Configuración Inicial
+                </h5>
+            </div>
+            <form method="POST" action="" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                <input type="hidden" name="action" value="setup">
+                
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle me-2"></i>
+                        <strong>¡Bienvenido a CarTracker!</strong><br>
+                        No se encontraron usuarios. Crea el usuario administrador principal (Owner) para comenzar.
+                    </div>
+                    
+                    <?php if (isset($setupError)): ?>
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle me-2"></i><?= $setupError ?>
+                    </div>
+                    <?php endif; ?>
+                    
+                    <div class="row">
+                        <!-- Columna izquierda: Imagen de perfil -->
+                        <div class="col-md-4 text-center mb-3">
+                            <label class="form-label d-block">Imagen de Perfil</label>
+                            <div class="profile-image-upload">
+                                <div class="profile-preview-container mb-2">
+                                    <div id="profilePreview" class="profile-preview">
+                                        <i class="bi bi-person-fill"></i>
+                                    </div>
+                                </div>
+                                <input type="file" class="d-none" id="setup_profile_image" name="profile_image" 
+                                       accept="image/jpeg,image/png,image/gif,image/webp">
+                                <button type="button" class="btn btn-outline-primary btn-sm" 
+                                        onclick="document.getElementById('setup_profile_image').click()">
+                                    <i class="bi bi-camera me-1"></i>Seleccionar
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm d-none" 
+                                        id="removeImageBtn" onclick="removeProfileImage()">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                            <small class="text-muted d-block mt-1">JPG, PNG, GIF o WebP. Máx 2MB</small>
+                        </div>
+                        
+                        <!-- Columna derecha: Datos del usuario -->
+                        <div class="col-md-8">
+                            <div class="mb-3">
+                                <label for="full_name" class="form-label">Nombre Completo</label>
+                                <input type="text" class="form-control" id="full_name" name="full_name" 
+                                       value="<?= htmlspecialchars($_POST['full_name'] ?? '') ?>"
+                                       placeholder="Ej: Juan Pérez">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="username" class="form-label">Nombre de Usuario <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="username" name="username" required
+                                       value="<?= htmlspecialchars($_POST['username'] ?? '') ?>"
+                                       placeholder="Ej: admin" minlength="3">
+                                <small class="text-muted">Mínimo 3 caracteres, sin espacios</small>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="email" class="form-label">Email <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" id="email" name="email" required
+                                       value="<?= htmlspecialchars($_POST['email'] ?? '') ?>"
+                                       placeholder="admin@example.com">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="password" class="form-label">Contraseña <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="password" name="password" required
+                                           placeholder="Mínimo 6 caracteres" minlength="6">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password')">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="confirm_password" class="form-label">Confirmar Contraseña <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="confirm_password" name="confirm_password" required
+                                           placeholder="Repite la contraseña">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('confirm_password')">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-person-plus me-2"></i>Crear Usuario Owner
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Estilos para el preview de imagen de perfil */
+.profile-preview {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 3rem;
+    overflow: hidden;
+    border: 4px solid #e9ecef;
+    margin: 0 auto;
+}
+
+.profile-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+</style>
+
+<script>
+// Mostrar modal automáticamente
+document.addEventListener('DOMContentLoaded', function() {
+    const setupModal = new bootstrap.Modal(document.getElementById('setupModal'));
+    setupModal.show();
+});
+
+function togglePassword(inputId) {
+    const input = document.getElementById(inputId);
+    input.type = input.type === 'password' ? 'text' : 'password';
+}
+
+// Preview de imagen de perfil
+document.getElementById('setup_profile_image')?.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    const preview = document.getElementById('profilePreview');
+    const removeBtn = document.getElementById('removeImageBtn');
+    
+    if (file) {
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+            alert('Tipo de archivo no permitido');
+            this.value = '';
+            return;
+        }
+        
+        if (file.size > 2 * 1024 * 1024) {
+            alert('La imagen no debe superar 2MB');
+            this.value = '';
+            return;
+        }
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            preview.innerHTML = '<img src="' + e.target.result + '" alt="Preview">';
+            removeBtn.classList.remove('d-none');
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+function removeProfileImage() {
+    const input = document.getElementById('setup_profile_image');
+    const preview = document.getElementById('profilePreview');
+    const removeBtn = document.getElementById('removeImageBtn');
+    
+    input.value = '';
+    preview.innerHTML = '<i class="bi bi-person-fill"></i>';
+    removeBtn.classList.add('d-none');
+}
+</script>
+<?php endif; ?>
+```
+
+### 0.5 Método en AuthManager para Setup
+
+```php
+<?php
+/**
+ * AuthManager.php - Métodos para setup inicial
+ */
+class AuthManager
+{
+    // ... otros métodos ...
+    
+    /**
+     * Verificar si hay usuarios registrados
+     */
+    public function hasUsers(): bool
+    {
+        $users = $this->jsonHandler->read($this->dataFile) ?: [];
+        return !empty($users);
+    }
+    
+    /**
+     * Crear el usuario Owner inicial (solo si no hay usuarios)
+     */
+    public function createOwner(array $data): array
+    {
+        // Verificar que no existan usuarios
+        if ($this->hasUsers()) {
+            return ['success' => false, 'message' => 'Ya existe un usuario Owner'];
+        }
+        
+        // Validar datos requeridos
+        if (empty($data['username']) || empty($data['email']) || empty($data['password'])) {
+            return ['success' => false, 'message' => 'Datos incompletos'];
+        }
+        
+        $newUser = [
+            'id' => 'user_' . substr(uniqid(), -6),
+            'username' => strtolower(trim($data['username'])),
+            'email' => strtolower(trim($data['email'])),
+            'password' => password_hash($data['password'], PASSWORD_DEFAULT),
+            'role' => 'owner',  // ← Siempre Owner para el primer usuario
+            'full_name' => trim($data['full_name'] ?? ''),
+            'phone' => '',
+            'profile_image' => $data['profile_image'] ?? null,  // ← Imagen de perfil
+            'active' => true,
+            'created_at' => date('c'),
+            'last_login' => null
+        ];
+        
+        // Guardar
+        if ($this->jsonHandler->write($this->dataFile, [$newUser])) {
+            return [
+                'success' => true, 
+                'message' => 'Usuario Owner creado exitosamente',
+                'user' => $newUser
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al guardar el usuario'];
+    }
+}
+```
+
+### 0.6 Protección de Seguridad
+
+- El modal de setup **solo aparece** si `users.json` está vacío o no existe
+- Una vez creado el Owner, el modal nunca vuelve a aparecer
+- El método `createOwner()` verifica doblemente que no existan usuarios
+- El primer usuario **siempre** tiene rol `owner` (no se puede cambiar)
+
+---
+
+## Fase 1: Sistema RBAC Middleware por Áreas
+
+### 1.1 Concepto de Áreas Organizacionales
+
+Cada **Área** representa una unidad organizacional independiente con:
+- Sus propios vehículos asignados
+- Usuarios administradores (pueden gestionar todo en el área)
+- Usuarios editores (pueden registrar salidas/mantenimientos)
+- Color distintivo para identificación visual
+- **Logo personalizado** (opcional) que reemplaza el icono predeterminado
+- **URL/Página web** (opcional) para enlace externo de la organización
+
+### 1.2 Estructura areas.json
+```json
+[
+    {
+        "id": "682c2695244f3",
+        "name": "Hadime Raíces",
+        "description": "La experiencia de HADIME es una oportunidad única...",
+        "admins": ["user_c452f2", "user_b72680", "user_96a2b6"],
+        "editors": ["user_c649aa"],
+        "color": "#860223",
+        "logo": "uploads/areas/682c2695244f3.png",
+        "website": "https://hadime.org/raices",
+        "vehicles": ["vehicle_abc123", "vehicle_def456"],
+        "created_at": "2024-01-01T00:00:00",
+        "updated_at": "2024-01-01T00:00:00",
+        "active": true
+    }
+]
+```
+
+### 1.2.1 Campos del Área
+
+| Campo | Tipo | Requerido | Descripción |
+|-------|------|-----------|-------------|
+| `id` | string | Sí | Identificador único del área |
+| `name` | string | Sí | Nombre del área (único) |
+| `description` | string | No | Descripción detallada del área |
+| `admins` | array | No | IDs de usuarios administradores |
+| `editors` | array | No | IDs de usuarios editores |
+| `color` | string | Sí | Color hexadecimal para identificación visual |
+| `logo` | string | No | Ruta a la imagen del logo (reemplaza icono predeterminado) |
+| `website` | string | No | URL de la página web de la organización |
+| `vehicles` | array | No | IDs de vehículos asignados al área |
+| `created_at` | string | Sí | Fecha de creación (ISO 8601) |
+| `updated_at` | string | Sí | Fecha de última actualización (ISO 8601) |
+| `active` | boolean | Sí | Estado del área (activo/inactivo) |
+
+### 1.2.2 Logo del Área
+
+El logo permite personalizar la identidad visual de cada área:
+
+- **Formatos permitidos**: JPG, PNG, GIF, WebP, SVG
+- **Tamaño máximo**: 2MB
+- **Dimensiones recomendadas**: 200x200 píxeles (cuadrado o circular)
+- **Ubicación de almacenamiento**: `uploads/areas/`
+- **Nomenclatura**: `{area_id}.{extension}` (ej: `682c2695244f3.png`)
+
+**Comportamiento en la UI:**
+- Si el área tiene logo → Se muestra la imagen del logo
+- Si el área NO tiene logo → Se muestra el icono predeterminado (`bi-building`) con el color del área
+
+```php
+// Ejemplo de visualización en PHP
+<?php if ($area['logo'] && file_exists(ROOT_PATH . '/' . $area['logo'])): ?>
+    <img src="<?= BASE_URL ?>/<?= $area['logo'] ?>" 
+         alt="<?= htmlspecialchars($area['name']) ?>" 
+         class="area-logo rounded-circle"
+         width="60" height="60"
+         style="object-fit: cover;">
+<?php else: ?>
+    <div class="area-icon rounded-circle d-flex align-items-center justify-content-center"
+         style="width: 60px; height: 60px; background-color: <?= $area['color'] ?>; color: white;">
+        <i class="bi bi-building fs-4"></i>
+    </div>
+<?php endif; ?>
+```
+
+### 1.2.3 URL/Página Web del Área
+
+Permite asociar un enlace externo a cada área:
+
+- **Formato**: URL válida (http:// o https://)
+- **Uso**: Enlace a la página web oficial de la organización/ministerio
+- **Visualización**: Botón o ícono de enlace externo en la tarjeta del área
+
+```html
+<!-- Ejemplo de visualización -->
+<?php if (!empty($area['website'])): ?>
+<a href="<?= htmlspecialchars($area['website']) ?>" 
+   target="_blank" 
+   class="btn btn-outline-primary btn-sm"
+   title="Visitar sitio web">
+    <i class="bi bi-globe me-1"></i>Sitio Web
+</a>
+<?php endif; ?>
+```
+
+### 1.2.4 Modal de Creación/Edición de Área
+
+El modal para crear o editar áreas incluye los siguientes elementos con **preview en tiempo real**:
+
+#### Campos del formulario:
+| Campo | Tipo | Requerido | Descripción |
+|-------|------|-----------|-------------|
+| Nombre | text | Sí | Nombre del área (único) |
+| Descripción | textarea | No | Descripción detallada |
+| Color | color picker | Sí | Selector visual de color con preview |
+| Logo | file input | No | Imagen para reemplazar icono |
+| Sitio Web | url | No | URL de la página web |
+
+#### Selector de Color con Preview en Tiempo Real
+
+El selector de color permite elegir el color identificativo del área y muestra una vista previa instantánea:
+
+```html
+<!-- Modal de Crear/Editar Área -->
+<div class="modal fade" id="areaModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="areaModalTitle">
+                    <i class="bi bi-building-add me-2"></i>Nueva Área
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="areaForm" method="POST" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="row">
+                        <!-- Columna izquierda: Preview en tiempo real -->
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Vista Previa</label>
+                            <div class="area-preview-card card border-0 shadow-sm">
+                                <div class="area-preview-header text-center text-white p-4" 
+                                     id="previewHeader" 
+                                     style="background-color: #667eea; border-radius: 0.5rem 0.5rem 0 0;">
+                                    <!-- Logo o Icono -->
+                                    <div id="previewLogo">
+                                        <i class="bi bi-building fs-1 mb-2 d-block"></i>
+                                    </div>
+                                    <h6 class="mb-0" id="previewName">Nombre del Área</h6>
+                                </div>
+                                <div class="card-body p-3">
+                                    <p class="text-muted small mb-2" id="previewDescription">
+                                        Descripción del área...
+                                    </p>
+                                    <div class="d-flex justify-content-between small text-muted">
+                                        <span><i class="bi bi-car-front me-1"></i>0 vehículos</span>
+                                        <span id="previewWebsite" class="d-none">
+                                            <i class="bi bi-globe text-primary"></i>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Paleta de colores sugeridos -->
+                            <label class="form-label mt-3">Colores Sugeridos</label>
+                            <div class="color-palette d-flex flex-wrap gap-2">
+                                <button type="button" class="color-swatch" data-color="#667eea" 
+                                        style="background: #667eea;" title="Púrpura"></button>
+                                <button type="button" class="color-swatch" data-color="#ee3a36" 
+                                        style="background: #ee3a36;" title="Rojo"></button>
+                                <button type="button" class="color-swatch" data-color="#860223" 
+                                        style="background: #860223;" title="Granate"></button>
+                                <button type="button" class="color-swatch" data-color="#00431e" 
+                                        style="background: #00431e;" title="Verde Oscuro"></button>
+                                <button type="button" class="color-swatch" data-color="#28a745" 
+                                        style="background: #28a745;" title="Verde"></button>
+                                <button type="button" class="color-swatch" data-color="#f0e600" 
+                                        style="background: #f0e600;" title="Amarillo"></button>
+                                <button type="button" class="color-swatch" data-color="#fd7e14" 
+                                        style="background: #fd7e14;" title="Naranja"></button>
+                                <button type="button" class="color-swatch" data-color="#002b53" 
+                                        style="background: #002b53;" title="Azul Marino"></button>
+                                <button type="button" class="color-swatch" data-color="#0d6efd" 
+                                        style="background: #0d6efd;" title="Azul"></button>
+                                <button type="button" class="color-swatch" data-color="#492613" 
+                                        style="background: #492613;" title="Marrón"></button>
+                                <button type="button" class="color-swatch" data-color="#620952" 
+                                        style="background: #620952;" title="Púrpura Oscuro"></button>
+                                <button type="button" class="color-swatch" data-color="#474747" 
+                                        style="background: #474747;" title="Gris"></button>
+                            </div>
+                        </div>
+                        
+                        <!-- Columna derecha: Campos del formulario -->
+                        <div class="col-md-8">
+                            <!-- Nombre -->
+                            <div class="mb-3">
+                                <label for="areaName" class="form-label">
+                                    Nombre del Área <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control" id="areaName" name="name" 
+                                       required maxlength="100" placeholder="Ej: Hadime Raíces">
+                            </div>
+                            
+                            <!-- Descripción -->
+                            <div class="mb-3">
+                                <label for="areaDescription" class="form-label">Descripción</label>
+                                <textarea class="form-control" id="areaDescription" name="description" 
+                                          rows="3" maxlength="500" 
+                                          placeholder="Descripción breve del área..."></textarea>
+                            </div>
+                            
+                            <!-- Color -->
+                            <div class="mb-3">
+                                <label for="areaColor" class="form-label">
+                                    Color Identificativo <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <input type="color" class="form-control form-control-color" 
+                                           id="areaColor" name="color" value="#667eea" 
+                                           title="Seleccionar color">
+                                    <input type="text" class="form-control" id="areaColorHex" 
+                                           value="#667eea" pattern="^#[0-9A-Fa-f]{6}$" 
+                                           maxlength="7" style="max-width: 100px;">
+                                </div>
+                                <small class="text-muted">
+                                    Haz clic en el cuadro de color o usa la paleta sugerida
+                                </small>
+                            </div>
+                            
+                            <!-- Logo -->
+                            <div class="mb-3">
+                                <label for="areaLogo" class="form-label">Logo (opcional)</label>
+                                <input type="file" class="form-control" id="areaLogo" name="logo" 
+                                       accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml">
+                                <small class="text-muted">
+                                    JPG, PNG, GIF, WebP o SVG. Máx 2MB. Recomendado: 200x200px
+                                </small>
+                            </div>
+                            
+                            <!-- Sitio Web -->
+                            <div class="mb-3">
+                                <label for="areaWebsite" class="form-label">Sitio Web (opcional)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-globe"></i></span>
+                                    <input type="url" class="form-control" id="areaWebsite" name="website" 
+                                           placeholder="https://ejemplo.org">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i>Guardar Área
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Estilos para el selector de color */
+.color-swatch {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s;
+}
+
+.color-swatch:hover {
+    transform: scale(1.15);
+}
+
+.color-swatch.active {
+    border-color: #212529;
+    box-shadow: 0 0 0 2px white, 0 0 0 4px #212529;
+}
+
+.form-control-color {
+    width: 50px;
+    padding: 0.25rem;
+}
+
+.area-preview-card {
+    transition: all 0.3s ease;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const nameInput = document.getElementById('areaName');
+    const descInput = document.getElementById('areaDescription');
+    const colorInput = document.getElementById('areaColor');
+    const colorHexInput = document.getElementById('areaColorHex');
+    const logoInput = document.getElementById('areaLogo');
+    const websiteInput = document.getElementById('areaWebsite');
+    const previewHeader = document.getElementById('previewHeader');
+    const previewName = document.getElementById('previewName');
+    const previewDescription = document.getElementById('previewDescription');
+    const previewLogo = document.getElementById('previewLogo');
+    const previewWebsite = document.getElementById('previewWebsite');
+    const colorSwatches = document.querySelectorAll('.color-swatch');
+    
+    // Actualizar preview del nombre
+    nameInput?.addEventListener('input', function() {
+        previewName.textContent = this.value || 'Nombre del Área';
+    });
+    
+    // Actualizar preview de la descripción
+    descInput?.addEventListener('input', function() {
+        previewDescription.textContent = this.value || 'Descripción del área...';
+    });
+    
+    // Actualizar preview del color (desde color picker)
+    colorInput?.addEventListener('input', function() {
+        const color = this.value;
+        previewHeader.style.backgroundColor = color;
+        colorHexInput.value = color;
+        updateActiveColorSwatch(color);
+    });
+    
+    // Actualizar preview del color (desde input hex)
+    colorHexInput?.addEventListener('input', function() {
+        let color = this.value;
+        if (/^#[0-9A-Fa-f]{6}$/.test(color)) {
+            previewHeader.style.backgroundColor = color;
+            colorInput.value = color;
+            updateActiveColorSwatch(color);
+        }
+    });
+    
+    // Selección desde paleta de colores sugeridos
+    colorSwatches.forEach(swatch => {
+        swatch.addEventListener('click', function() {
+            const color = this.dataset.color;
+            colorInput.value = color;
+            colorHexInput.value = color;
+            previewHeader.style.backgroundColor = color;
+            updateActiveColorSwatch(color);
+        });
+    });
+    
+    // Actualizar swatch activo
+    function updateActiveColorSwatch(color) {
+        colorSwatches.forEach(s => s.classList.remove('active'));
+        const activeSwatch = document.querySelector(`.color-swatch[data-color="${color}"]`);
+        if (activeSwatch) activeSwatch.classList.add('active');
+    }
+    
+    // Preview del logo
+    logoInput?.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                previewLogo.innerHTML = `
+                    <img src="${e.target.result}" 
+                         class="rounded-circle mb-2" 
+                         width="60" height="60" 
+                         style="object-fit: cover; border: 3px solid rgba(255,255,255,0.3);">
+                `;
+            };
+            reader.readAsDataURL(file);
+        } else {
+            previewLogo.innerHTML = '<i class="bi bi-building fs-1 mb-2 d-block"></i>';
+        }
+    });
+    
+    // Preview del sitio web
+    websiteInput?.addEventListener('input', function() {
+        if (this.value.trim()) {
+            previewWebsite.classList.remove('d-none');
+        } else {
+            previewWebsite.classList.add('d-none');
+        }
+    });
+});
+</script>
+```
+
+### 1.3 Roles del Sistema
+
+| Rol | Descripción | Alcance |
+|-----|-------------|---------|
+| **Owner** | Super administrador | Acceso total a todas las áreas y configuración del sistema |
+| **Admin** | Administrador de área | Gestión completa de vehículos/rentas/mantenimientos en sus áreas asignadas |
+| **Editor** | Editor de área | Registrar salidas y mantenimientos en sus áreas asignadas |
+
+### 1.4 Middleware RBAC - Implementación
+
+```php
+<?php
+/**
+ * Middleware.php - Sistema RBAC por Áreas
+ */
+class Middleware
+{
+    /**
+     * Verificar si el usuario está autenticado
+     */
+    public static function requireAuth(): void
+    {
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: ' . BASE_URL . '/login.php');
+            exit;
+        }
+    }
+    
+    /**
+     * Verificar si el usuario tiene uno de los roles especificados
+     * @param array|string $roles Rol o array de roles permitidos
+     */
+    public static function requireRole(array|string $roles): void
+    {
+        self::requireAuth();
+        
+        $roles = is_array($roles) ? $roles : [$roles];
+        $userRole = $_SESSION['user_role'] ?? '';
+        
+        if (!in_array($userRole, $roles)) {
+            http_response_code(403);
+            setFlashMessage('error', 'No tienes permisos para acceder a esta sección');
+            header('Location: ' . BASE_URL . '/dashboard.php');
+            exit;
+        }
+    }
+    
+    /**
+     * Verificar si el usuario tiene acceso a un área específica
+     * @param string $areaId ID del área
+     * @param string $requiredRole Rol mínimo requerido ('admin' o 'editor')
+     */
+    public static function requireAreaAccess(string $areaId, string $requiredRole = 'editor'): bool
+    {
+        self::requireAuth();
+        
+        $userId = $_SESSION['user_id'];
+        $userRole = $_SESSION['user_role'];
+        
+        // Owner tiene acceso a todo
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        $areaManager = new AreaManager();
+        $area = $areaManager->getById($areaId);
+        
+        if (!$area) {
+            return false;
+        }
+        
+        // Verificar si es admin del área
+        if (in_array($userId, $area['admins'] ?? [])) {
+            return true;
+        }
+        
+        // Verificar si es editor del área (solo si el rol requerido es editor)
+        if ($requiredRole === 'editor' && in_array($userId, $area['editors'] ?? [])) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Verificar si el usuario tiene acceso a un vehículo específico
+     * @param string $vehicleId ID del vehículo
+     * @param string $requiredRole Rol mínimo requerido
+     */
+    public static function requireVehicleAccess(string $vehicleId, string $requiredRole = 'editor'): bool
+    {
+        self::requireAuth();
+        
+        $userRole = $_SESSION['user_role'];
+        
+        // Owner tiene acceso a todo
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Buscar en qué área está el vehículo
+        $areaManager = new AreaManager();
+        $area = $areaManager->getAreaByVehicle($vehicleId);
+        
+        if (!$area) {
+            return false;
+        }
+        
+        return self::requireAreaAccess($area['id'], $requiredRole);
+    }
+    
+    /**
+     * Obtener todas las áreas a las que el usuario tiene acceso
+     * @param string $requiredRole Rol mínimo requerido
+     * @return array Lista de áreas accesibles
+     */
+    public static function getUserAreas(string $requiredRole = 'editor'): array
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return [];
+        }
+        
+        $userId = $_SESSION['user_id'];
+        $userRole = $_SESSION['user_role'];
+        
+        $areaManager = new AreaManager();
+        $allAreas = $areaManager->getAll();
+        
+        // Owner ve todas las áreas
+        if ($userRole === 'owner') {
+            return $allAreas;
+        }
+        
+        $accessibleAreas = [];
+        
+        foreach ($allAreas as $area) {
+            // Es admin del área
+            if (in_array($userId, $area['admins'] ?? [])) {
+                $accessibleAreas[] = $area;
+                continue;
+            }
+            
+            // Es editor del área (si solo se requiere rol editor)
+            if ($requiredRole === 'editor' && in_array($userId, $area['editors'] ?? [])) {
+                $accessibleAreas[] = $area;
+            }
+        }
+        
+        return $accessibleAreas;
+    }
+    
+    /**
+     * Obtener todos los vehículos a los que el usuario tiene acceso
+     * @return array Lista de IDs de vehículos accesibles
+     */
+    public static function getUserVehicleIds(): array
+    {
+        $areas = self::getUserAreas();
+        $vehicleIds = [];
+        
+        foreach ($areas as $area) {
+            $vehicleIds = array_merge($vehicleIds, $area['vehicles'] ?? []);
+        }
+        
+        return array_unique($vehicleIds);
+    }
+    
+    /**
+     * Verificar CSRF token
+     */
+    public static function requireCsrf(): void
+    {
+        $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        
+        if (!validateCsrfToken($token)) {
+            http_response_code(403);
+            if (self::isAjaxRequest()) {
+                jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+            }
+            die('Token CSRF inválido');
+        }
+    }
+    
+    /**
+     * Middleware para APIs - requiere autenticación
+     */
+    public static function apiRequireAuth(): void
+    {
+        if (!isset($_SESSION['user_id'])) {
+            jsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
+        }
+    }
+    
+    /**
+     * Verificar si es una petición AJAX
+     */
+    private static function isAjaxRequest(): bool
+    {
+        return !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && 
+               strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    }
+}
+```
+
+### 1.5 Matriz de Permisos por Rol
+
+| Permiso | Owner | Admin (en su área) | Editor (en su área) |
+|---------|-------|--------------------|--------------------|
+| Ver Dashboard | ✅ | ✅ (filtrado) | ✅ (filtrado) |
+| Gestionar Áreas | ✅ | ❌ | ❌ |
+| Crear Usuarios | ✅ | ❌ | ❌ |
+| Asignar usuarios a áreas | ✅ | ✅ | ❌ |
+| Ver Vehículos del área | ✅ | ✅ | ✅ |
+| Crear/Editar Vehículos | ✅ | ✅ | ❌ |
+| Eliminar Vehículos | ✅ | ✅ | ❌ |
+| Registrar Salidas | ✅ | ✅ | ✅ |
+| Check-in Retornos | ✅ | ✅ | ✅ |
+| Registrar Mantenimientos | ✅ | ✅ | ✅ |
+| Completar Mantenimientos | ✅ | ✅ | ❌ |
+| Ver Reportes | ✅ | ✅ (filtrado) | ❌ |
+| Configuración Sistema | ✅ | ❌ | ❌ |
+| Backups | ✅ | ❌ | ❌ |
+
+---
+
+## Fase 2: Sistema de Autenticación con Imagen de Perfil
+
+### 2.1 Estructura users.json
+```json
+[
+    {
+        "id": "user_c452f2",
+        "username": "admin",
+        "email": "admin@example.com",
+        "password": "$2y$10$...",
+        "role": "owner",
+        "full_name": "Administrador Principal",
+        "phone": "+52 555 123 4567",
+        "profile_image": "uploads/profiles/user_c452f2.jpg",
+        "active": true,
+        "created_at": "2024-01-01T00:00:00",
+        "last_login": "2024-11-30T10:30:00"
+    },
+    {
+        "id": "user_b72680",
+        "username": "juan",
+        "email": "juan@example.com",
+        "password": "$2y$10$...",
+        "role": "admin",
+        "full_name": "Juan Pérez",
+        "phone": "+52 555 987 6543",
+        "profile_image": null,
+        "active": true,
+        "created_at": "2024-01-15T00:00:00",
+        "last_login": "2024-11-29T08:00:00"
+    }
+]
+```
+
+### 2.2 Gestión de Imagen de Perfil
+
+**Subida de imagen al crear/editar usuario:**
+```php
+// En users.php o api/users.php
+if (isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] === UPLOAD_ERR_OK) {
+    $uploadDir = UPLOADS_PATH . '/profiles/';
+    $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    $maxSize = 2 * 1024 * 1024; // 2MB
+    
+    $fileType = mime_content_type($_FILES['profile_image']['tmp_name']);
+    $fileSize = $_FILES['profile_image']['size'];
+    
+    if (in_array($fileType, $allowedTypes) && $fileSize <= $maxSize) {
+        $extension = pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION);
+        $filename = $userId . '.' . $extension;
+        $destination = $uploadDir . $filename;
+        
+        // Redimensionar imagen a 200x200 si es posible
+        if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $destination)) {
+            $userData['profile_image'] = 'uploads/profiles/' . $filename;
+        }
+    }
+}
+```
+
+**Mostrar avatar en header/sidebar:**
+```php
+// En header.php
+$userProfileImage = $_SESSION['profile_image'] ?? null;
+$userInitial = strtoupper(substr($_SESSION['username'] ?? 'U', 0, 1));
+$userFullName = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Usuario';
+?>
+
+<div class="user-avatar">
+    <?php if ($userProfileImage && file_exists(ROOT_PATH . '/' . $userProfileImage)): ?>
+        <img src="<?= BASE_URL ?>/<?= $userProfileImage ?>" 
+             alt="<?= htmlspecialchars($userFullName) ?>" 
+             class="rounded-circle" 
+             width="40" height="40"
+             style="object-fit: cover;">
+    <?php else: ?>
+        <div class="avatar-initial rounded-circle d-flex align-items-center justify-content-center"
+             style="width: 40px; height: 40px; background: var(--primary-gradient-start); color: white; font-weight: bold;">
+            <?= $userInitial ?>
+        </div>
+    <?php endif; ?>
+</div>
+```
+
+---
+
+## Fase 3: Selector de Área y Vehículo al Iniciar Sesión
+
+### 3.1 Flujo de Inicio de Sesión
+
+1. Usuario ingresa credenciales
+2. Sistema valida y obtiene áreas accesibles
+3. Si tiene acceso a **múltiples áreas**: muestra selector de área
+4. Dentro del área, muestra **selector de vehículo** para trabajar
+5. Dashboard y tablas se filtran por el vehículo/área seleccionado
+
+### 3.2 Selector de Área (en header o página dedicada)
+```php
+<?php
+// Obtener áreas del usuario
+$userAreas = Middleware::getUserAreas();
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+$selectedVehicleId = $_SESSION['selected_vehicle_id'] ?? null;
+?>
+
+<div class="area-selector mb-4">
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label fw-bold">Área de Trabajo</label>
+            <select class="form-select" id="areaSelector" onchange="changeArea(this.value)">
+                <option value="">Seleccionar área...</option>
+                <?php foreach ($userAreas as $area): ?>
+                    <option value="<?= $area['id'] ?>" 
+                            data-color="<?= $area['color'] ?>"
+                            <?= $area['id'] === $selectedAreaId ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($area['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        
+        <div class="col-md-6" id="vehicleSelectorContainer" style="<?= $selectedAreaId ? '' : 'display:none;' ?>">
+            <label class="form-label fw-bold">Vehículo</label>
+            <select class="form-select" id="vehicleSelector" onchange="changeVehicle(this.value)">
+                <option value="">Todos los vehículos del área</option>
+                <!-- Poblado dinámicamente -->
+            </select>
+        </div>
+    </div>
+</div>
+```
+
+### 3.3 Dashboard Filtrado por Vehículo
+
+```php
+// En dashboard.php
+Middleware::requireAuth();
+
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+$selectedVehicleId = $_SESSION['selected_vehicle_id'] ?? null;
+
+// Si no hay área seleccionada, redirigir a selección
+if (!$selectedAreaId && $_SESSION['user_role'] !== 'owner') {
+    header('Location: ' . BASE_URL . '/select-area.php');
+    exit;
+}
+
+// Obtener datos filtrados
+if ($selectedVehicleId) {
+    // Estadísticas de un solo vehículo
+    $vehicle = $vehicleManager->getById($selectedVehicleId);
+    $rentals = $rentalManager->getByVehicle($selectedVehicleId);
+    $maintenances = $maintenanceManager->getByVehicle($selectedVehicleId);
+} else {
+    // Estadísticas del área completa
+    $vehicleIds = Middleware::getUserVehicleIds();
+    // ... filtrar datos por esos IDs
+}
+```
+
+---
+
+## Fase 4: AreaManager - Gestión de Áreas
+
+```php
+<?php
+/**
+ * AreaManager.php - Gestión de Áreas Organizacionales
+ */
+class AreaManager
+{
+    private JsonHandler $jsonHandler;
+    private string $dataFile = 'areas';
+    
+    public function __construct()
+    {
+        $this->jsonHandler = new JsonHandler();
+    }
+    
+    /**
+     * Obtener todas las áreas
+     */
+    public function getAll(): array
+    {
+        return $this->jsonHandler->read($this->dataFile) ?: [];
+    }
+    
+    /**
+     * Obtener área por ID
+     */
+    public function getById(string $id): ?array
+    {
+        $areas = $this->getAll();
+        foreach ($areas as $area) {
+            if ($area['id'] === $id) {
+                return $area;
+            }
+        }
+        return null;
+    }
+    
+    /**
+     * Obtener el área a la que pertenece un vehículo
+     */
+    public function getAreaByVehicle(string $vehicleId): ?array
+    {
+        $areas = $this->getAll();
+        foreach ($areas as $area) {
+            if (in_array($vehicleId, $area['vehicles'] ?? [])) {
+                return $area;
+            }
+        }
+        return null;
+    }
+    
+    /**
+     * Obtener áreas donde el usuario es admin
+     */
+    public function getAreasAsAdmin(string $userId): array
+    {
+        $areas = $this->getAll();
+        return array_filter($areas, function($area) use ($userId) {
+            return in_array($userId, $area['admins'] ?? []);
+        });
+    }
+    
+    /**
+     * Obtener áreas donde el usuario es editor
+     */
+    public function getAreasAsEditor(string $userId): array
+    {
+        $areas = $this->getAll();
+        return array_filter($areas, function($area) use ($userId) {
+            return in_array($userId, $area['editors'] ?? []);
+        });
+    }
+    
+    /**
+     * Crear nueva área
+     */
+    public function create(array $data): array
+    {
+        $areas = $this->getAll();
+        
+        $newArea = [
+            'id' => generateUUID(),
+            'name' => trim($data['name']),
+            'description' => trim($data['description'] ?? ''),
+            'admins' => $data['admins'] ?? [],
+            'editors' => $data['editors'] ?? [],
+            'vehicles' => $data['vehicles'] ?? [],
+            'color' => $data['color'] ?? '#667eea',
+            'created_at' => date('c'),
+            'active' => true
+        ];
+        
+        $areas[] = $newArea;
+        
+        if ($this->jsonHandler->write($this->dataFile, $areas)) {
+            return ['success' => true, 'message' => 'Área creada exitosamente', 'area' => $newArea];
+        }
+        
+        return ['success' => false, 'message' => 'Error al crear el área'];
+    }
+    
+    /**
+     * Actualizar área
+     */
+    public function update(string $id, array $data): array
+    {
+        $areas = $this->getAll();
+        $index = null;
+        
+        foreach ($areas as $i => $area) {
+            if ($area['id'] === $id) {
+                $index = $i;
+                break;
+            }
+        }
+        
+        if ($index === null) {
+            return ['success' => false, 'message' => 'Área no encontrada'];
+        }
+        
+        // Actualizar campos
+        $areas[$index]['name'] = trim($data['name'] ?? $areas[$index]['name']);
+        $areas[$index]['description'] = trim($data['description'] ?? $areas[$index]['description']);
+        $areas[$index]['admins'] = $data['admins'] ?? $areas[$index]['admins'];
+        $areas[$index]['editors'] = $data['editors'] ?? $areas[$index]['editors'];
+        $areas[$index]['vehicles'] = $data['vehicles'] ?? $areas[$index]['vehicles'];
+        $areas[$index]['color'] = $data['color'] ?? $areas[$index]['color'];
+        $areas[$index]['updated_at'] = date('c');
+        
+        if ($this->jsonHandler->write($this->dataFile, $areas)) {
+            return ['success' => true, 'message' => 'Área actualizada exitosamente'];
+        }
+        
+        return ['success' => false, 'message' => 'Error al actualizar el área'];
+    }
+    
+    /**
+     * Asignar vehículo a un área
+     */
+    public function assignVehicle(string $areaId, string $vehicleId): array
+    {
+        // Primero remover el vehículo de cualquier área anterior
+        $this->unassignVehicle($vehicleId);
+        
+        $areas = $this->getAll();
+        
+        foreach ($areas as &$area) {
+            if ($area['id'] === $areaId) {
+                if (!in_array($vehicleId, $area['vehicles'])) {
+                    $area['vehicles'][] = $vehicleId;
+                }
+                break;
+            }
+        }
+        
+        if ($this->jsonHandler->write($this->dataFile, $areas)) {
+            return ['success' => true, 'message' => 'Vehículo asignado al área'];
+        }
+        
+        return ['success' => false, 'message' => 'Error al asignar vehículo'];
+    }
+    
+    /**
+     * Desasignar vehículo de todas las áreas
+     */
+    public function unassignVehicle(string $vehicleId): bool
+    {
+        $areas = $this->getAll();
+        $modified = false;
+        
+        foreach ($areas as &$area) {
+            $key = array_search($vehicleId, $area['vehicles'] ?? []);
+            if ($key !== false) {
+                unset($area['vehicles'][$key]);
+                $area['vehicles'] = array_values($area['vehicles']);
+                $modified = true;
+            }
+        }
+        
+        if ($modified) {
+            return $this->jsonHandler->write($this->dataFile, $areas);
+        }
+        
+        return true;
+    }
+}
+```
+
+---
+
+## Fase 4.5: Sidebar Responsivo con Scroll y Modo Colapsado
+
+### 4.5.1 Características del Sidebar
+
+El sidebar del sistema incluye las siguientes características avanzadas:
+
+| Característica | Descripción |
+|----------------|-------------|
+| **Scroll automático** | Cuando hay muchos elementos de menú, aparece scroll vertical con estilizado personalizado |
+| **Modo colapsado** | Botón para colapsar a solo iconos (70px) manteniendo funcionalidad con tooltips |
+| **Persistencia** | El estado colapsado/expandido se guarda en localStorage |
+| **Responsivo móvil** | En pantallas pequeñas usa overlay y botón hamburguesa |
+| **Tooltips** | En modo colapsado, muestra nombre del menú al pasar el cursor |
+
+### 4.5.2 Estructura del Sidebar
+
+```html
+<aside class="sidebar" id="sidebar">
+    <!-- Cabecera con logo/icono y nombre del área -->
+    <div class="sidebar-brand">
+        <!-- Logo del área o icono predeterminado -->
+        <img src="..." class="rounded-circle" width="80" height="80">
+        <h4>CarTracker</h4>
+        <small>Nombre del Área</small>
+        <a href="..." class="website-link">Sitio Web</a>
+    </div>
+    
+    <!-- Contenedor scrollable del menú -->
+    <div class="sidebar-menu-container">
+        <ul class="sidebar-menu">
+            <li><a href="..." data-tooltip="Dashboard"><i class="bi bi-..."></i><span>Dashboard</span></a></li>
+            <!-- ... más elementos -->
+        </ul>
+    </div>
+    
+    <!-- Botón de colapsar (solo desktop) -->
+    <div class="sidebar-footer">
+        <button class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()">
+            <i class="bi bi-chevron-double-left"></i>
+            <span>Colapsar menú</span>
+        </button>
+    </div>
+</aside>
+```
+
+### 4.5.3 CSS del Sidebar
+
+```css
+:root {
+    --sidebar-width: 280px;
+    --sidebar-collapsed-width: 70px;
+    --sidebar-transition: all 0.3s ease;
+}
+
+/* Sidebar base */
+.sidebar {
+    width: var(--sidebar-width);
+    height: 100vh;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    transition: var(--sidebar-transition);
+}
+
+/* Sidebar colapsado */
+.sidebar.collapsed {
+    width: var(--sidebar-collapsed-width);
+}
+
+.sidebar.collapsed .sidebar-brand h4,
+.sidebar.collapsed .sidebar-brand small,
+.sidebar.collapsed .sidebar-menu span,
+.sidebar.collapsed .sidebar-section-title {
+    opacity: 0;
+    visibility: hidden;
+    width: 0;
+}
+
+.sidebar.collapsed .sidebar-menu a {
+    justify-content: center;
+}
+
+.sidebar.collapsed .sidebar-menu i {
+    margin-right: 0;
+}
+
+/* Tooltips en modo colapsado */
+.sidebar.collapsed .sidebar-menu a::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    background: #333;
+    color: white;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.375rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.sidebar.collapsed .sidebar-menu a:hover::after {
+    opacity: 1;
+}
+
+/* Contenedor scrollable */
+.sidebar-menu-container {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.3) transparent;
+}
+
+.sidebar-menu-container::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-menu-container::-webkit-scrollbar-thumb {
+    background-color: rgba(255,255,255,0.3);
+    border-radius: 3px;
+}
+
+/* Botón de toggle */
+.sidebar-footer {
+    padding: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.sidebar-toggle-btn {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    border-radius: 0.5rem;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+}
+
+.sidebar.collapsed .sidebar-toggle-btn i {
+    transform: rotate(180deg);
+}
+
+/* Main content ajuste */
+.main-wrapper {
+    margin-left: var(--sidebar-width);
+    transition: var(--sidebar-transition);
+}
+
+body.sidebar-collapsed .main-wrapper {
+    margin-left: var(--sidebar-collapsed-width);
+}
+
+/* Responsive móvil */
+@media (max-width: 992px) {
+    .sidebar {
+        transform: translateX(-100%);
+        width: var(--sidebar-width) !important;
+    }
+    
+    .sidebar.show {
+        transform: translateX(0);
+    }
+    
+    .main-wrapper {
+        margin-left: 0 !important;
+    }
+    
+    .sidebar-footer {
+        display: none;
+    }
+}
+```
+
+### 4.5.4 JavaScript del Sidebar
+
+```javascript
+// Toggle sidebar mobile (show/hide)
+function toggleSidebarMobile() {
+    document.getElementById('sidebar').classList.toggle('show');
+    document.getElementById('sidebarOverlay').classList.toggle('show');
+}
+
+// Toggle sidebar collapse (desktop - solo iconos)
+function toggleSidebarCollapse() {
+    const sidebar = document.getElementById('sidebar');
+    const body = document.body;
+    
+    sidebar.classList.toggle('collapsed');
+    body.classList.toggle('sidebar-collapsed');
+    
+    // Guardar preferencia en localStorage
+    const isCollapsed = sidebar.classList.contains('collapsed');
+    localStorage.setItem('sidebarCollapsed', isCollapsed);
+}
+
+// Restaurar estado del sidebar al cargar
+document.addEventListener('DOMContentLoaded', function() {
+    const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
+    
+    if (isCollapsed && window.innerWidth > 992) {
+        document.getElementById('sidebar').classList.add('collapsed');
+        document.body.classList.add('sidebar-collapsed');
+    }
+});
+
+// Cerrar sidebar al hacer clic en overlay (mobile)
+document.getElementById('sidebarOverlay')?.addEventListener('click', function() {
+    document.getElementById('sidebar').classList.remove('show');
+    this.classList.remove('show');
+});
+```
+
+### 4.5.5 Comportamiento
+
+| Pantalla | Modo Normal | Modo Colapsado |
+|----------|-------------|----------------|
+| **Desktop (>992px)** | Sidebar 280px fijo | Sidebar 70px con solo iconos + tooltips |
+| **Tablet/Mobile (≤992px)** | Oculto con overlay | No aplica (siempre menú completo) |
+
+---
+
+## Fase 4.6: Tema Claro/Oscuro (Light/Dark Mode) - Bootstrap 5.3
+
+### 4.6.1 Descripción
+
+El sistema implementa el modo claro/oscuro nativo de Bootstrap 5.3 usando el atributo `data-bs-theme`. Esta funcionalidad permite a los usuarios alternar entre un tema claro y uno oscuro según sus preferencias.
+
+### 4.6.2 Características
+
+| Característica | Descripción |
+|----------------|-------------|
+| **Toggle visual** | Botón con iconos de sol/luna en el navbar |
+| **Persistencia** | La preferencia se guarda en cookie (365 días) |
+| **Detección automática** | Si no hay preferencia, detecta el tema del sistema operativo |
+| **Transiciones suaves** | Animación CSS de 0.3s al cambiar de tema |
+| **Componentes adaptados** | Navbar, cards, tablas, footer se adaptan automáticamente |
+
+### 4.6.3 Implementación en HTML
+
+El atributo `data-bs-theme` se agrega al tag `<html>`:
+
+```html
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="<?= $_COOKIE['theme'] ?? 'light' ?>">
+```
+
+### 4.6.4 Botón Toggle en Navbar
+
+```html
+<!-- Botón toggle tema claro/oscuro -->
+<button class="btn btn-link theme-toggle-btn me-2" onclick="toggleTheme()" title="Cambiar tema">
+    <i class="bi bi-sun-fill" id="themeIconLight"></i>
+    <i class="bi bi-moon-fill d-none" id="themeIconDark"></i>
+</button>
+```
+
+### 4.6.5 CSS para Modo Oscuro
+
+```css
+/* Botón de tema */
+.theme-toggle-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+}
+
+.theme-toggle-btn:hover {
+    background: var(--bs-tertiary-bg);
+}
+
+.theme-toggle-btn .bi-sun-fill {
+    color: #ffc107;
+}
+
+.theme-toggle-btn .bi-moon-fill {
+    color: #6c757d;
+}
+
+/* Transición suave al cambiar de tema */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+    transition: background-color 0.3s ease, color 0.3s ease, 
+                border-color 0.3s ease, box-shadow 0.3s ease !important;
+}
+
+/* Top navbar en modo oscuro */
+[data-bs-theme="dark"] .top-navbar {
+    background: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .top-navbar .btn-link {
+    color: var(--bs-body-color) !important;
+}
+
+/* Cards en modo oscuro */
+[data-bs-theme="dark"] .card {
+    border-color: var(--bs-border-color);
+}
+
+/* DataTables en modo oscuro */
+[data-bs-theme="dark"] table.dataTable tbody tr {
+    background-color: var(--bs-body-bg);
+}
+
+[data-bs-theme="dark"] table.dataTable tbody tr:hover {
+    background-color: var(--bs-tertiary-bg);
+}
+```
+
+### 4.6.6 JavaScript para Toggle de Tema
+
+```javascript
+/**
+ * Obtener el tema actual
+ */
+function getCurrentTheme() {
+    return document.documentElement.getAttribute('data-bs-theme') || 'light';
+}
+
+/**
+ * Establecer el tema y guardarlo en cookie
+ */
+function setTheme(theme) {
+    // Agregar clase de transición para animación suave
+    document.documentElement.classList.add('theme-transition');
+    
+    // Cambiar el tema
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    
+    // Guardar en cookie (expira en 365 días)
+    const d = new Date();
+    d.setTime(d.getTime() + (365 * 24 * 60 * 60 * 1000));
+    document.cookie = `theme=${theme};expires=${d.toUTCString()};path=/`;
+    
+    // Actualizar iconos
+    updateThemeIcons(theme);
+    
+    // Remover clase de transición después de la animación
+    setTimeout(() => {
+        document.documentElement.classList.remove('theme-transition');
+    }, 300);
+}
+
+/**
+ * Alternar entre tema claro y oscuro
+ */
+function toggleTheme() {
+    const currentTheme = getCurrentTheme();
+    const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+}
+
+/**
+ * Actualizar iconos del botón de tema
+ */
+function updateThemeIcons(theme) {
+    const lightIcon = document.getElementById('themeIconLight');
+    const darkIcon = document.getElementById('themeIconDark');
+    
+    if (lightIcon && darkIcon) {
+        if (theme === 'dark') {
+            lightIcon.classList.add('d-none');
+            darkIcon.classList.remove('d-none');
+        } else {
+            lightIcon.classList.remove('d-none');
+            darkIcon.classList.add('d-none');
+        }
+    }
+}
+
+/**
+ * Detectar preferencia del sistema operativo
+ */
+function getSystemThemePreference() {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+    }
+    return 'light';
+}
+
+/**
+ * Inicializar tema al cargar la página
+ */
+function initializeTheme() {
+    const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+    
+    if (themeCookie) {
+        const theme = themeCookie.split('=')[1];
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        updateThemeIcons(theme);
+    } else {
+        // Si no hay cookie, usar preferencia del sistema
+        const systemTheme = getSystemThemePreference();
+        setTheme(systemTheme);
+    }
+}
+
+// Escuchar cambios en la preferencia del sistema
+if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+        const themeCookie = document.cookie.split('; ').find(row => row.startsWith('theme='));
+        if (!themeCookie) {
+            setTheme(e.matches ? 'dark' : 'light');
+        }
+    });
+}
+```
+
+### 4.6.7 Variables CSS de Bootstrap 5.3
+
+Bootstrap 5.3 proporciona variables CSS que se adaptan automáticamente al tema:
+
+| Variable | Tema Claro | Tema Oscuro |
+|----------|------------|-------------|
+| `--bs-body-bg` | #ffffff | #212529 |
+| `--bs-body-color` | #212529 | #dee2e6 |
+| `--bs-border-color` | #dee2e6 | #495057 |
+| `--bs-tertiary-bg` | #f8f9fa | #2b3035 |
+| `--bs-secondary-bg` | #e9ecef | #343a40 |
+
+### 4.6.8 Comportamiento del Sistema
+
+| Escenario | Comportamiento |
+|-----------|----------------|
+| **Primera visita** | Detecta preferencia del sistema operativo |
+| **Usuario cambia tema** | Guarda en cookie por 365 días |
+| **Visitas posteriores** | Usa tema guardado en cookie |
+| **Sistema cambia a oscuro** | Solo cambia si no hay cookie guardada |
+
+### 4.6.9 Notas de Implementación
+
+1. **El sidebar mantiene su color personalizado** (color del área) independientemente del tema
+2. **Los gráficos de Chart.js** pueden requerir configuración adicional para adaptarse al tema oscuro
+3. **Las imágenes y logos** no se ven afectados por el cambio de tema
+4. **La transición es suave** (0.3s) para evitar cambios bruscos
+
+---
+
+## Fase 4.7: Asignación de Usuarios a Áreas (Administradores y Editores)
+
+Esta funcionalidad permite asignar usuarios con rol `admin` o `editor` a las áreas organizacionales. Es una mejora crítica para el sistema RBAC que controla qué usuarios pueden acceder a qué áreas.
+
+### 4.7.1 Funcionalidad
+
+#### En el Modal de Crear/Editar Área
+
+Se agregaron selectores múltiples para asignar usuarios directamente al crear o editar un área:
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| Administradores | select multiple | Usuarios que pueden gestionar vehículos, rentas y usuarios del área |
+| Editores | select multiple | Usuarios que pueden registrar salidas y mantenimientos |
+
+**Características:**
+- Selección múltiple con Ctrl+clic
+- Un usuario no puede ser admin y editor simultáneamente (se prioriza admin)
+- Solo se muestran usuarios activos con rol `admin` o `editor`
+
+#### Modal de Gestión de Usuarios (Mejorado)
+
+El icono de "Gestionar Usuarios" en las tarjetas de área ahora abre un modal mejorado con:
+
+1. **Sistema de Tabs**: Separación visual entre Administradores y Editores
+2. **Contadores en tiempo real**: Badges que muestran cuántos usuarios hay en cada rol
+3. **Lista visual de usuarios**: Muestra avatar, nombre y email de cada usuario asignado
+4. **Agregar usuarios**: Dropdown con usuarios disponibles + botón "Agregar"
+5. **Eliminar usuarios**: Botón de eliminar en cada usuario de la lista
+6. **Validación**: Un usuario solo puede estar en un rol (admin o editor), no ambos
+
+### 4.7.2 Estructura HTML del Modal de Gestión de Usuarios
+
+```html
+<!-- Modal de Gestión de Usuarios del Área -->
+<div class="modal fade" id="usersModal">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-people me-2"></i>Gestionar Usuarios: <span id="usersModalAreaName"></span>
+                </h5>
+            </div>
+            <div class="modal-body">
+                <!-- Tabs -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#adminsTab">
+                            <i class="bi bi-shield-check text-success me-1"></i>Administradores
+                            <span class="badge bg-success ms-1" id="adminsCount">0</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#editorsTab">
+                            <i class="bi bi-pencil-square text-info me-1"></i>Editores
+                            <span class="badge bg-info ms-1" id="editorsCount">0</span>
+                        </button>
+                    </li>
+                </ul>
+                
+                <div class="tab-content">
+                    <!-- Tab Administradores -->
+                    <div class="tab-pane fade show active" id="adminsTab">
+                        <!-- Selector para agregar -->
+                        <div class="input-group mb-3">
+                            <select class="form-select" id="addAdminSelect">...</select>
+                            <button class="btn btn-success" onclick="addUserToRole('admin')">
+                                <i class="bi bi-plus-lg"></i> Agregar
+                            </button>
+                        </div>
+                        <!-- Lista de admins -->
+                        <div id="adminsList" class="user-list">...</div>
+                    </div>
+                    
+                    <!-- Tab Editores (estructura similar) -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveUsers()">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+### 4.7.3 Estilos CSS para Lista de Usuarios
+
+```css
+.user-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+}
+
+.user-list-item {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.user-list-item .user-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    margin-right: 1rem;
+}
+
+.user-list-item .user-avatar-placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+```
+
+### 4.7.4 API Endpoint: update_users
+
+```php
+// api/areas.php - Nuevo endpoint
+case 'update_users':
+    Middleware::apiRequireRole('owner');
+    
+    // Validar CSRF
+    $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!validateCsrfToken($csrfToken)) {
+        jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+    }
+    
+    $areaId = $input['id'] ?? '';
+    $admins = $input['admins'] ?? [];
+    $editors = $input['editors'] ?? [];
+    
+    // Asegurar que un usuario no esté en ambos arrays
+    $editors = array_filter($editors, fn($e) => !in_array($e, $admins));
+    
+    $result = $areaManager->update($areaId, [
+        'admins' => array_values($admins),
+        'editors' => array_values($editors)
+    ]);
+    
+    jsonResponse(['success' => true, 'message' => 'Usuarios actualizados']);
+```
+
+### 4.7.5 Funciones JavaScript
+
+```javascript
+// Agregar usuario a un rol
+function addUserToRole(role) {
+    const selectId = role === 'admin' ? 'addAdminSelect' : 'addEditorSelect';
+    const select = document.getElementById(selectId);
+    const userId = select.value;
+    
+    if (!userId) return;
+    
+    let admins = JSON.parse(document.getElementById('currentAdmins').value);
+    let editors = JSON.parse(document.getElementById('currentEditors').value);
+    
+    // Verificar si ya está asignado
+    if (admins.includes(userId) || editors.includes(userId)) {
+        showAlert('El usuario ya está asignado', 'warning');
+        return;
+    }
+    
+    // Agregar al array correspondiente
+    if (role === 'admin') {
+        admins.push(userId);
+    } else {
+        editors.push(userId);
+    }
+    
+    // Re-renderizar y actualizar
+    renderUserList(role, role === 'admin' ? admins : editors);
+    updateAvailableUsers();
+}
+
+// Eliminar usuario de un rol
+function removeUserFromRole(role, userId) {
+    // Filtra el usuario del array correspondiente
+    // Re-renderiza la lista
+}
+
+// Guardar cambios
+async function saveUsers() {
+    const areaId = document.getElementById('usersAreaId').value;
+    const admins = JSON.parse(document.getElementById('currentAdmins').value);
+    const editors = JSON.parse(document.getElementById('currentEditors').value);
+    
+    const response = await fetch('/api/areas.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        body: JSON.stringify({ action: 'update_users', id: areaId, admins, editors })
+    });
+    
+    // Manejar respuesta...
+}
+```
+
+### 4.7.6 Flujo de Asignación de Usuarios
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    ASIGNACIÓN DE USUARIOS                    │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐                      ┌──────────────┐     │
+│  │   OWNER      │                      │    ÁREA      │     │
+│  │ (admin user) │ ───────────────────▶ │  Centro      │     │
+│  │              │    Crea/Edita        │  Mateo       │     │
+│  └──────────────┘                      └──────────────┘     │
+│         │                                     │              │
+│         │ Asigna usuarios                     │              │
+│         ▼                                     ▼              │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │              MODAL DE GESTIÓN DE USUARIOS            │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │  ┌─────────────────────┐  ┌─────────────────────┐    │   │
+│  │  │  ADMINISTRADORES    │  │     EDITORES        │    │   │
+│  │  │  ───────────────    │  │  ───────────────    │    │   │
+│  │  │  [+] Agregar        │  │  [+] Agregar        │    │   │
+│  │  │                     │  │                     │    │   │
+│  │  │  👤 User A    [x]   │  │  👤 User C    [x]   │    │   │
+│  │  │  👤 User B    [x]   │  │  👤 User D    [x]   │    │   │
+│  │  └─────────────────────┘  └─────────────────────┘    │   │
+│  │                                                      │   │
+│  │           [Guardar Cambios]                          │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                              │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │                    PERMISOS                          │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │  ADMINISTRADOR del área puede:                       │   │
+│  │  ✓ Ver/Editar/Eliminar vehículos del área           │   │
+│  │  ✓ Gestionar rentas y mantenimientos                │   │
+│  │  ✓ Asignar editores al área                         │   │
+│  │                                                      │   │
+│  │  EDITOR del área puede:                              │   │
+│  │  ✓ Ver vehículos del área                           │   │
+│  │  ✓ Registrar salidas y mantenimientos               │   │
+│  │  ✗ No puede editar configuración del área           │   │
+│  └──────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Fase 5: Footer Personalizado
+
+### 5.1 Implementación en footer.php
+
+```php
+<?php
+/**
+ * footer.php - Footer personalizado
+ */
+?>
+    </main>
+    <!-- /Main Content -->
+    
+    <footer class="text-center py-3 mt-auto">
+        <div class="container">
+            <p class="mb-0 mt-2">
+                Hecho con <i class="fas fa-heart text-danger"></i> por 
+                <a href="https://github.com/digiraldo" target="_blank" class="text-decoration-none">
+                    <i class="fab fa-github me-1"></i>DiGiraldo
+                </a>
+                &copy; <?php echo date('Y'); ?> 
+            </p>
+        </div>
+    </footer>
+    
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    
+    <!-- DataTables -->
+    <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    
+    <!-- App JS -->
+    <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
+    
+    <?php if (isset($extraScripts)) echo $extraScripts; ?>
+</body>
+</html>
+```
+
+### 5.2 Incluir Font Awesome en header.php
+
+```html
+<!-- En la sección <head> de header.php -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+```
+
+---
+
+## Fase 6: Estructura de Vehículos con Área
+
+### 6.1 vehicles.json actualizado
+
+```json
+[
+    {
+        "id": "vehicle_abc123",
+        "plate": "ABC-123",
+        "brand": "Toyota",
+        "model": "Corolla",
+        "year": 2022,
+        "color": "Blanco",
+        "type": "sedan",
+        "vin": "1HGBH41JXMN109186",
+        "status": "available",
+        "mileage": 45000,
+        "rate_per_km": 2.50,
+        "fuel_type": "gasoline",
+        "transmission": "automatic",
+        "area_id": "682c2695244f3",
+        "photos": ["uploads/vehicles/abc123_1.jpg"],
+        "notes": "",
+        "created_at": "2024-01-01T00:00:00",
+        "updated_at": "2024-01-15T10:30:00"
+    }
+]
+```
+
+### 6.2 Gestión de Fotos de Vehículos
+
+La funcionalidad de fotos permite subir, visualizar y eliminar imágenes asociadas a cada vehículo.
+
+#### Características
+
+- **Subida múltiple**: Permite seleccionar y subir varias fotos a la vez
+- **Drag & Drop**: Zona de arrastre para facilitar la carga de imágenes
+- **Vista previa**: Visualización instantánea antes de guardar
+- **Validaciones**: 
+  - Tamaño máximo: 2MB por imagen
+  - Formatos permitidos: JPG, PNG, GIF, WebP
+- **Galería**: Visualización de fotos en modal de detalles
+- **Eliminación**: Posibilidad de eliminar fotos existentes
+
+#### Endpoints API
+
+| Endpoint | Método | Descripción |
+|----------|--------|-------------|
+| `api/vehicles.php?action=upload_photo` | POST | Subir foto (FormData con `photo`, `id`, `csrf_token`) |
+| `api/vehicles.php?action=remove_photo` | POST | Eliminar foto (`id`, `photo_path`, `csrf_token`) |
+
+#### Almacenamiento
+
+Las fotos se almacenan en: `uploads/vehicles/`
+- Nomenclatura: `{vehicle_id}_{unique_id}.{extension}`
+- La ruta relativa se guarda en el array `photos` del vehículo
+
+#### Interfaz de Usuario
+
+El modal de crear/editar vehículo incluye una sección "Fotos del Vehículo" con:
+
+1. **Fotos existentes** (solo en edición): Muestra las fotos actuales con opción de eliminar
+2. **Zona de carga**: Área de drag & drop con input de archivos múltiple
+3. **Vista previa**: Grid con las imágenes seleccionadas antes de subir
+
+---
+
+## Fase 7: API de Sesión para Área/Vehículo Seleccionado
+
+### api/session.php
+
+```php
+<?php
+/**
+ * API para gestionar la sesión del usuario
+ */
+require_once __DIR__ . '/../config.php';
+
+Middleware::apiRequireAuth();
+
+$input = json_decode(file_get_contents('php://input'), true);
+$action = $input['action'] ?? $_GET['action'] ?? '';
+
+switch ($action) {
+    case 'set_area':
+        $areaId = $input['area_id'] ?? '';
+        
+        // Verificar que el usuario tiene acceso al área
+        if (!Middleware::requireAreaAccess($areaId)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta área'], 403);
+        }
+        
+        $_SESSION['selected_area_id'] = $areaId;
+        $_SESSION['selected_vehicle_id'] = null; // Limpiar vehículo seleccionado
+        
+        jsonResponse(['success' => true, 'message' => 'Área seleccionada']);
+        break;
+        
+    case 'set_vehicle':
+        $vehicleId = $input['vehicle_id'] ?? '';
+        
+        if ($vehicleId) {
+            // Verificar que el usuario tiene acceso al vehículo
+            if (!Middleware::requireVehicleAccess($vehicleId)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+            }
+        }
+        
+        $_SESSION['selected_vehicle_id'] = $vehicleId ?: null;
+        
+        jsonResponse(['success' => true, 'message' => 'Vehículo seleccionado']);
+        break;
+        
+    case 'get_context':
+        jsonResponse([
+            'success' => true,
+            'context' => [
+                'user_id' => $_SESSION['user_id'],
+                'user_role' => $_SESSION['user_role'],
+                'selected_area_id' => $_SESSION['selected_area_id'] ?? null,
+                'selected_vehicle_id' => $_SESSION['selected_vehicle_id'] ?? null
+            ]
+        ]);
+        break;
+        
+    default:
+        jsonResponse(['success' => false, 'message' => 'Acción no válida'], 400);
+}
+```
+
+---
+
+## Fase 8: Página de Selección de Área (select-area.php)
+
+```php
+<?php
+/**
+ * select-area.php - Selección de área de trabajo
+ */
+require_once __DIR__ . '/config.php';
+
+Middleware::requireAuth();
+
+$userAreas = Middleware::getUserAreas();
+
+// Si solo tiene una área, seleccionarla automáticamente
+if (count($userAreas) === 1) {
+    $_SESSION['selected_area_id'] = $userAreas[0]['id'];
+    header('Location: ' . BASE_URL . '/dashboard.php');
+    exit;
+}
+
+// Si es Owner y no seleccionó área, puede ver todo
+if ($_SESSION['user_role'] === 'owner' && isset($_GET['skip'])) {
+    $_SESSION['selected_area_id'] = null;
+    header('Location: ' . BASE_URL . '/dashboard.php');
+    exit;
+}
+
+$pageTitle = 'Seleccionar Área de Trabajo';
+?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= $pageTitle ?> - CarTracker</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, var(--primary-gradient-start, #667eea), var(--primary-gradient-end, #764ba2));
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .area-card {
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border-radius: 1rem;
+            overflow: hidden;
+        }
+        .area-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .area-header {
+            padding: 2rem;
+            color: white;
+            text-align: center;
+        }
+        .area-body {
+            padding: 1.5rem;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="text-center text-white mb-5">
+            <h1><i class="bi bi-building me-2"></i>Seleccionar Área de Trabajo</h1>
+            <p class="lead">Elige el área con la que deseas trabajar</p>
+        </div>
+        
+        <div class="row g-4 justify-content-center">
+            <?php foreach ($userAreas as $area): ?>
+            <div class="col-md-4">
+                <div class="area-card card h-100" onclick="selectArea('<?= $area['id'] ?>')">
+                    <div class="area-header" style="background-color: <?= $area['color'] ?>">
+                        <i class="bi bi-building fs-1 mb-2 d-block"></i>
+                        <h4 class="mb-0"><?= htmlspecialchars($area['name']) ?></h4>
+                    </div>
+                    <div class="area-body">
+                        <p class="text-muted mb-2"><?= htmlspecialchars($area['description']) ?></p>
+                        <div class="d-flex justify-content-between text-muted small">
+                            <span><i class="bi bi-car-front me-1"></i><?= count($area['vehicles'] ?? []) ?> vehículos</span>
+                            <span><i class="bi bi-people me-1"></i><?= count($area['admins'] ?? []) + count($area['editors'] ?? []) ?> usuarios</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        
+        <?php if ($_SESSION['user_role'] === 'owner'): ?>
+        <div class="text-center mt-4">
+            <a href="?skip=1" class="btn btn-outline-light">
+                <i class="bi bi-grid me-2"></i>Ver Todas las Áreas
+            </a>
+        </div>
+        <?php endif; ?>
+    </div>
+    
+    <script>
+    function selectArea(areaId) {
+        fetch('<?= BASE_URL ?>/api/session.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'set_area', area_id: areaId })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                window.location.href = '<?= BASE_URL ?>/dashboard.php';
+            }
+        });
+    }
+    </script>
+</body>
+</html>
+```
+
+---
+
+## Datos Iniciales
+
+### areas.json
+```json
+[
+    {
+        "id": "682c2695244f3",
+        "name": "Hadime Raíces",
+        "description": "La experiencia de HADIME es una oportunidad única de separar un tiempo para enfocarte completamente en profundizar tu relación con Dios.",
+        "admins": ["user_c452f2", "user_b72680", "user_96a2b6", "user_2b6711", "user_1af019"],
+        "editors": ["user_c649aa"],
+        "color": "#860223",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c26aeee58a",
+        "name": "Hadime Más",
+        "description": "No es un programa para aquellos que deseen vivir una experiencia de solitud y tranquilidad, es más un tiempo de mucha acción y dedicación, viviendo constantemente en comunidad y aprendiendo a trabajar en equipo.",
+        "admins": ["user_c452f2", "user_b72680", "user_f20b97", "user_2b6711"],
+        "editors": ["user_cb8efd"],
+        "color": "#00431e",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c26c5b884b",
+        "name": "Hadime Junior",
+        "description": "Durante HADIME Jr los adolescentes experimentan una variedad de enseñanzas, dinámicas y tiempos de servicio, proveemos un espacio donde pueden conocer a otros jóvenes, divertirse, y crecer en su vida espiritual.",
+        "admins": ["user_c452f2", "user_b72680", "user_f20b97", "user_2b6711"],
+        "editors": [],
+        "color": "#f0e600",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c26e52309a",
+        "name": "Hadime Familias",
+        "description": "Aprender, compartir, servir y disfrutar como familia es nuestro objetivo. Un retiro familiar para todos que les permitirá escuchar la voz de Dios y reconocerlo diariamente en sus vidas.",
+        "admins": ["user_c452f2", "user_b72680", "user_2b6711"],
+        "editors": [],
+        "color": "#002b53",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c271d63a9a",
+        "name": "Hadime Misioneros",
+        "description": "Este programa es una formación integral del candidato misionero, incluye el discipulado personal, cursos académicos sobre misiones, y la experiencia práctica.",
+        "admins": ["user_c452f2", "user_b72680", "user_2b6711"],
+        "editors": ["user_2d5189"],
+        "color": "#492613",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c2744b5f8e",
+        "name": "Vive la Misión",
+        "description": "La misión es de todos y todos nos unimos para ser parte de ella, durante este tiempo nos capacitamos y aprendemos a través de la experiencia.",
+        "admins": ["user_c452f2", "user_b72680", "user_2b6711"],
+        "editors": [],
+        "color": "#474747",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    },
+    {
+        "id": "682c2763582f0",
+        "name": "CEM Rentas",
+        "description": "Un lugar para tener encuentro con Dios",
+        "admins": ["user_c452f2", "user_b72680", "user_2b6711", "user_1af019"],
+        "editors": [],
+        "color": "#620952",
+        "vehicles": [],
+        "created_at": "2024-01-01T00:00:00",
+        "active": true
+    }
+]
+```
+
+---
+
+## Fase 9: Rediseño del Sistema RBAC con Asignación de Áreas al Crear Usuario
+
+### 9.1 Problema Identificado
+
+El sistema RBAC actual presenta las siguientes inconsistencias:
+
+1. **Duplicación de roles**: El campo `role` en `users.json` (owner/admin/editor) no se sincroniza con los arrays `admins[]` y `editors[]` de `areas.json`
+2. **Usuarios huérfanos**: Al crear un usuario admin/editor, no se asigna a ningún área, quedando sin acceso
+3. **Falta de Admin Principal**: No existe concepto de administrador principal por área que pueda delegar
+4. **Creación de usuarios limitada**: Solo el Owner puede crear usuarios, pero un Admin de área debería poder crear usuarios para sus áreas
+
+### 9.2 Nuevo Diseño RBAC
+
+#### 9.2.1 Jerarquía de Roles
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    JERARQUÍA DE ROLES                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐                                           │
+│  │    OWNER     │ ← Super Administrador Global              │
+│  │  (Global)    │   • Acceso total a todas las áreas        │
+│  │              │   • Crear/eliminar áreas                  │
+│  │              │   • Crear cualquier tipo de usuario       │
+│  │              │   • Configuración del sistema             │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │ ADMIN PPAL   │ ← Administrador Principal del Área        │
+│  │  (por área)  │   • Gestión completa de su área          │
+│  │              │   • Crear usuarios admin/editor para      │
+│  │              │     SUS áreas asignadas                   │
+│  │              │   • Asignar admins/editores a su área     │
+│  │              │   • Un área puede tener 1+ admin ppal     │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │    ADMIN     │ ← Administrador del Área                  │
+│  │  (por área)  │   • Gestión de vehículos, rentas,        │
+│  │              │     mantenimientos en su área             │
+│  │              │   • NO puede crear usuarios               │
+│  │              │   • NO puede asignar otros admins         │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────┐                                           │
+│  │   EDITOR     │ ← Editor del Área                         │
+│  │  (por área)  │   • Registrar salidas/entradas           │
+│  │              │   • Registrar mantenimientos              │
+│  │              │   • Solo lectura de vehículos             │
+│  └──────────────┘                                           │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.2.2 Nueva Estructura de users.json
+
+El campo `role` en `users.json` define el **nivel máximo de permisos** del usuario:
+
+```json
+[
+    {
+        "id": "user_ba06a3",
+        "username": "admin",
+        "email": "admin@example.com",
+        "password": "$2y$10$...",
+        "role": "owner",
+        "full_name": "Administrador Principal",
+        "phone": "",
+        "profile_image": "uploads/profiles/user_ba06a3.png",
+        "active": true,
+        "created_at": "2024-01-01T00:00:00",
+        "last_login": "2024-11-30T10:30:00",
+        "created_by": null
+    },
+    {
+        "id": "user_0da2d6",
+        "username": "didier",
+        "email": "didier@example.com",
+        "password": "$2y$10$...",
+        "role": "admin",
+        "full_name": "Didier Giraldo",
+        "phone": "+52 555 123 4567",
+        "profile_image": null,
+        "active": true,
+        "created_at": "2024-01-15T00:00:00",
+        "last_login": "2024-11-29T08:00:00",
+        "created_by": "user_ba06a3"
+    }
+]
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `role` | string | Nivel máximo de permisos: `owner`, `admin`, `editor` |
+| `created_by` | string\|null | ID del usuario que lo creó (null para owner inicial) |
+
+#### 9.2.3 Nueva Estructura de areas.json
+
+Se agrega el concepto de `primary_admins` (administradores principales):
+
+```json
+[
+    {
+        "id": "682c2695244f3",
+        "name": "Centro Mateo",
+        "description": "Nuestra meta es ver cientos de obreros...",
+        "primary_admins": ["user_0da2d6"],
+        "admins": ["user_abc123"],
+        "editors": ["user_xyz789"],
+        "color": "#000b29",
+        "logo": "uploads/areas/682c2695244f3.png",
+        "website": "https://www.centromateo.org",
+        "vehicles": ["vehicle_40e397"],
+        "created_at": "2024-01-01T00:00:00",
+        "updated_at": "2024-12-01T00:22:53-05:00",
+        "active": true
+    }
+]
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `primary_admins` | array | IDs de administradores principales (pueden crear usuarios) |
+| `admins` | array | IDs de administradores regulares (gestión del área) |
+| `editors` | array | IDs de editores (registro de operaciones) |
+
+#### 9.2.4 Matriz de Permisos Actualizada
+
+| Permiso | Owner | Admin Ppal (área) | Admin (área) | Editor (área) |
+|---------|-------|-------------------|--------------|---------------|
+| Gestionar todas las áreas | ✅ | ❌ | ❌ | ❌ |
+| Crear áreas | ✅ | ❌ | ❌ | ❌ |
+| Eliminar áreas | ✅ | ❌ | ❌ | ❌ |
+| Configuración sistema | ✅ | ❌ | ❌ | ❌ |
+| Backups | ✅ | ❌ | ❌ | ❌ |
+| **Crear usuarios (cualquier rol)** | ✅ | ❌ | ❌ | ❌ |
+| **Crear usuarios admin/editor** | ✅ | ✅ (su área) | ❌ | ❌ |
+| **Asignar usuarios a área** | ✅ | ✅ (su área) | ❌ | ❌ |
+| Gestionar vehículos | ✅ | ✅ | ✅ | ❌ |
+| Registrar rentas/salidas | ✅ | ✅ | ✅ | ✅ |
+| Check-in retornos | ✅ | ✅ | ✅ | ✅ |
+| Registrar mantenimientos | ✅ | ✅ | ✅ | ✅ |
+| Completar mantenimientos | ✅ | ✅ | ✅ | ❌ |
+| Ver reportes | ✅ | ✅ | ✅ | ❌ |
+
+### 9.3 Flujo de Creación de Usuario
+
+#### 9.3.1 Owner Crea Usuario
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│              OWNER CREA USUARIO                             │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  1. Abre modal "Nuevo Usuario"                              │
+│  2. Completa datos básicos (nombre, email, contraseña)      │
+│  3. Selecciona ROL: admin | editor                          │
+│     ↓                                                        │
+│  4. SI rol = admin o editor:                                │
+│     → Aparece selector de áreas (multi-select)              │
+│     → OPCIONAL: Marcar como "Admin Principal"               │
+│  5. Guarda usuario                                          │
+│     → Se crea en users.json con role asignado               │
+│     → Se agrega a arrays de áreas seleccionadas             │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.3.2 Admin Principal Crea Usuario
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│          ADMIN PRINCIPAL CREA USUARIO                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  1. Abre modal "Nuevo Usuario" (desde área de trabajo)      │
+│  2. Completa datos básicos                                  │
+│  3. Selecciona ROL: admin | editor                          │
+│     ↓                                                        │
+│  4. ÁREAS: Solo puede asignar a las áreas donde             │
+│     él es Admin Principal                                    │
+│  5. Guarda usuario                                          │
+│     → Se crea con created_by = ID del admin ppal            │
+│     → Se agrega a arrays de áreas seleccionadas             │
+│                                                              │
+│  RESTRICCIONES:                                              │
+│  ✗ No puede crear usuarios Owner                            │
+│  ✗ No puede asignar usuarios a áreas donde NO es            │
+│    Admin Principal                                           │
+│  ✗ No puede asignar a otros como Admin Principal            │
+│    (solo Owner puede hacerlo)                               │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 9.4 Modificaciones al Modal de Crear/Editar Usuario
+
+El modal de usuarios en `users.php` debe incluir:
+
+1. **Selector de Rol**: admin | editor
+2. **Selector de Áreas** (aparece cuando rol ≠ owner):
+   - Lista de áreas disponibles (según permisos del creador)
+   - Checkbox múltiple para seleccionar áreas
+   - Para cada área: indicar si es Admin Principal (solo Owner)
+
+```html
+<!-- Sección de Asignación de Áreas (visible cuando rol != owner) -->
+<div class="mb-3" id="areaAssignmentSection" style="display: none;">
+    <label class="form-label fw-bold">
+        <i class="bi bi-building me-1"></i>Asignar a Áreas <span class="text-danger">*</span>
+    </label>
+    <div class="alert alert-info small mb-2">
+        <i class="bi bi-info-circle me-1"></i>
+        Un usuario admin/editor debe estar asignado al menos a un área para poder acceder al sistema.
+    </div>
+    
+    <div class="area-assignment-list">
+        <!-- Generado dinámicamente -->
+        <?php foreach ($availableAreas as $area): ?>
+        <div class="form-check mb-2 p-3 border rounded area-assignment-item" 
+             style="border-left: 4px solid <?= $area['color'] ?> !important;">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <input class="form-check-input" type="checkbox" 
+                           name="assigned_areas[]" value="<?= $area['id'] ?>"
+                           id="area_<?= $area['id'] ?>">
+                    <label class="form-check-label fw-semibold" for="area_<?= $area['id'] ?>">
+                        <?= htmlspecialchars($area['name']) ?>
+                    </label>
+                    <br>
+                    <small class="text-muted"><?= htmlspecialchars($area['description']) ?></small>
+                </div>
+                
+                <!-- Checkbox Admin Principal (solo visible para Owner) -->
+                <?php if (Middleware::isOwner()): ?>
+                <div class="form-check form-switch ms-3" id="primaryAdmin_<?= $area['id'] ?>_container" style="display: none;">
+                    <input class="form-check-input" type="checkbox" 
+                           name="primary_admin_areas[]" value="<?= $area['id'] ?>"
+                           id="primaryAdmin_<?= $area['id'] ?>">
+                    <label class="form-check-label small" for="primaryAdmin_<?= $area['id'] ?>">
+                        Admin Principal
+                    </label>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+```
+
+### 9.5 Lógica JavaScript para el Modal
+
+```javascript
+// Mostrar/ocultar sección de áreas según el rol seleccionado
+document.getElementById('role')?.addEventListener('change', function() {
+    const areaSection = document.getElementById('areaAssignmentSection');
+    const selectedRole = this.value;
+    
+    if (selectedRole === 'admin' || selectedRole === 'editor') {
+        areaSection.style.display = 'block';
+    } else {
+        areaSection.style.display = 'none';
+    }
+    
+    // Actualizar visibilidad de checkboxes "Admin Principal"
+    updatePrimaryAdminVisibility(selectedRole);
+});
+
+// Mostrar checkbox de Admin Principal solo cuando se selecciona admin
+function updatePrimaryAdminVisibility(role) {
+    const primaryAdminContainers = document.querySelectorAll('[id^="primaryAdmin_"][id$="_container"]');
+    
+    primaryAdminContainers.forEach(container => {
+        const areaId = container.id.replace('primaryAdmin_', '').replace('_container', '');
+        const areaCheckbox = document.getElementById('area_' + areaId);
+        
+        if (role === 'admin' && areaCheckbox?.checked) {
+            container.style.display = 'block';
+        } else {
+            container.style.display = 'none';
+            // Desmarcar el checkbox de Admin Principal
+            document.getElementById('primaryAdmin_' + areaId).checked = false;
+        }
+    });
+}
+
+// Cuando se marca/desmarca un área, actualizar visibilidad de Admin Principal
+document.querySelectorAll('input[name="assigned_areas[]"]').forEach(checkbox => {
+    checkbox.addEventListener('change', function() {
+        const role = document.getElementById('role').value;
+        updatePrimaryAdminVisibility(role);
+    });
+});
+```
+
+### 9.6 Actualización de api/users.php (action: create)
+
+```php
+case 'create':
+    // Validar CSRF
+    Middleware::requireCsrf($input);
+    
+    // Determinar permisos del creador
+    $creatorId = $_SESSION['user_id'];
+    $creatorRole = $_SESSION['user_role'];
+    $isOwner = $creatorRole === 'owner';
+    
+    // Si es Admin Principal, solo puede crear admin/editor
+    if (!$isOwner) {
+        // Verificar que sea Admin Principal de al menos un área
+        $adminPrimaryAreas = $areaManager->getAreasAsPrimaryAdmin($creatorId);
+        if (empty($adminPrimaryAreas)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para crear usuarios'], 403);
+        }
+        
+        // Solo puede crear admin o editor
+        if (!in_array($input['role'], ['admin', 'editor'])) {
+            jsonResponse(['success' => false, 'message' => 'Solo puedes crear usuarios admin o editor'], 403);
+        }
+    }
+    
+    // Validar datos requeridos
+    $username = trim($input['username'] ?? '');
+    $email = trim($input['email'] ?? '');
+    $password = $input['password'] ?? '';
+    $role = $input['role'] ?? 'editor';
+    $assignedAreas = $input['assigned_areas'] ?? [];
+    $primaryAdminAreas = $input['primary_admin_areas'] ?? [];
+    
+    // Si el rol es admin o editor, debe tener al menos un área asignada
+    if (in_array($role, ['admin', 'editor']) && empty($assignedAreas)) {
+        jsonResponse(['success' => false, 'message' => 'Debes asignar al menos un área al usuario'], 400);
+    }
+    
+    // Si no es Owner, validar que solo asigne a sus áreas
+    if (!$isOwner) {
+        $allowedAreaIds = array_column($adminPrimaryAreas, 'id');
+        foreach ($assignedAreas as $areaId) {
+            if (!in_array($areaId, $allowedAreaIds)) {
+                jsonResponse(['success' => false, 'message' => 'No tienes permiso para asignar usuarios a esa área'], 403);
+            }
+        }
+        // Admin Principal no puede asignar otros como Admin Principal
+        $primaryAdminAreas = [];
+    }
+    
+    // Crear usuario
+    $userData = [
+        'username' => strtolower($username),
+        'email' => strtolower($email),
+        'password' => $password,
+        'role' => $role,
+        'full_name' => trim($input['full_name'] ?? ''),
+        'phone' => trim($input['phone'] ?? ''),
+        'created_by' => $creatorId
+    ];
+    
+    $result = $authManager->createUser($userData);
+    
+    if ($result['success']) {
+        $newUserId = $result['user']['id'];
+        
+        // Asignar usuario a las áreas seleccionadas
+        foreach ($assignedAreas as $areaId) {
+            $isPrimaryAdmin = in_array($areaId, $primaryAdminAreas);
+            
+            if ($role === 'admin') {
+                if ($isPrimaryAdmin) {
+                    $areaManager->addPrimaryAdmin($areaId, $newUserId);
+                } else {
+                    $areaManager->addAdmin($areaId, $newUserId);
+                }
+            } else {
+                $areaManager->addEditor($areaId, $newUserId);
+            }
+        }
+        
+        jsonResponse([
+            'success' => true,
+            'message' => 'Usuario creado y asignado a las áreas exitosamente',
+            'user' => $result['user']
+        ]);
+    } else {
+        jsonResponse(['success' => false, 'message' => $result['message']], 400);
+    }
+    break;
+```
+
+### 9.7 Nuevos Métodos en AreaManager.php
+
+```php
+/**
+ * Obtener áreas donde el usuario es Admin Principal
+ * @param string $userId
+ * @return array
+ */
+public function getAreasAsPrimaryAdmin(string $userId): array
+{
+    $areas = $this->getAll();
+    return array_filter($areas, function($area) use ($userId) {
+        return in_array($userId, $area['primary_admins'] ?? []);
+    });
+}
+
+/**
+ * Verificar si el usuario es Admin Principal de un área
+ * @param string $areaId
+ * @param string $userId
+ * @return bool
+ */
+public function isPrimaryAdmin(string $areaId, string $userId): bool
+{
+    $area = $this->getById($areaId);
+    if (!$area) return false;
+    return in_array($userId, $area['primary_admins'] ?? []);
+}
+
+/**
+ * Agregar Admin Principal a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addPrimaryAdmin(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // Inicializar array si no existe
+            if (!isset($area['primary_admins'])) {
+                $area['primary_admins'] = [];
+            }
+            
+            // Agregar si no existe
+            if (!in_array($userId, $area['primary_admins'])) {
+                $area['primary_admins'][] = $userId;
+            }
+            
+            // Remover de admins regulares si está
+            $area['admins'] = array_values(array_diff($area['admins'] ?? [], [$userId]));
+            // Remover de editores si está
+            $area['editors'] = array_values(array_diff($area['editors'] ?? [], [$userId]));
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Admin Principal agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Admin Principal'];
+}
+
+/**
+ * Agregar Admin regular a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addAdmin(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // No agregar si ya es Admin Principal
+            if (in_array($userId, $area['primary_admins'] ?? [])) {
+                return ['success' => true, 'message' => 'Usuario ya es Admin Principal'];
+            }
+            
+            if (!in_array($userId, $area['admins'] ?? [])) {
+                $area['admins'][] = $userId;
+            }
+            
+            // Remover de editores si está
+            $area['editors'] = array_values(array_diff($area['editors'] ?? [], [$userId]));
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Admin agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Admin'];
+}
+
+/**
+ * Agregar Editor a un área
+ * @param string $areaId
+ * @param string $userId
+ * @return array
+ */
+public function addEditor(string $areaId, string $userId): array
+{
+    $areas = $this->getAll();
+    
+    foreach ($areas as &$area) {
+        if ($area['id'] === $areaId) {
+            // No agregar si ya es Admin
+            if (in_array($userId, $area['primary_admins'] ?? []) || 
+                in_array($userId, $area['admins'] ?? [])) {
+                return ['success' => true, 'message' => 'Usuario ya es Admin'];
+            }
+            
+            if (!in_array($userId, $area['editors'] ?? [])) {
+                $area['editors'][] = $userId;
+            }
+            
+            $area['updated_at'] = date('c');
+            break;
+        }
+    }
+    
+    if ($this->jsonHandler->write($this->dataFile, $areas)) {
+        return ['success' => true, 'message' => 'Editor agregado'];
+    }
+    return ['success' => false, 'message' => 'Error al agregar Editor'];
+}
+```
+
+### 9.8 Actualización de Middleware.php
+
+```php
+/**
+ * Verificar si el usuario puede crear usuarios
+ * @return bool
+ */
+public static function canCreateUsers(): bool
+{
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+    
+    // Owner siempre puede
+    if (self::isOwner()) {
+        return true;
+    }
+    
+    // Admin Principal puede crear usuarios para sus áreas
+    $areaManager = new AreaManager();
+    $primaryAdminAreas = $areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']);
+    
+    return !empty($primaryAdminAreas);
+}
+
+/**
+ * Verificar si el usuario es Admin Principal de un área
+ * @param string $areaId
+ * @return bool
+ */
+public static function isPrimaryAdmin(string $areaId): bool
+{
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+    
+    if (self::isOwner()) {
+        return true;
+    }
+    
+    $areaManager = new AreaManager();
+    return $areaManager->isPrimaryAdmin($areaId, $_SESSION['user_id']);
+}
+
+/**
+ * Obtener las áreas donde el usuario puede crear usuarios
+ * @return array
+ */
+public static function getAreasForUserCreation(): array
+{
+    if (!isset($_SESSION['user_id'])) {
+        return [];
+    }
+    
+    if (self::isOwner()) {
+        $areaManager = new AreaManager();
+        return $areaManager->getAll();
+    }
+    
+    $areaManager = new AreaManager();
+    return array_values($areaManager->getAreasAsPrimaryAdmin($_SESSION['user_id']));
+}
+```
+
+### 9.9 Migración de Datos Existentes
+
+Script para agregar el campo `primary_admins` a las áreas existentes:
+
+```php
+<?php
+/**
+ * migrate_primary_admins.php
+ * Ejecutar una vez para agregar el campo primary_admins a las áreas
+ */
+require_once __DIR__ . '/config.php';
+
+$areaManager = new AreaManager();
+$areas = $areaManager->getAll();
+
+foreach ($areas as &$area) {
+    if (!isset($area['primary_admins'])) {
+        // Por defecto, los admins existentes se convierten en admins regulares
+        // El owner debe asignar manualmente los Admin Principales
+        $area['primary_admins'] = [];
+        $area['updated_at'] = date('c');
+    }
+}
+
+$jsonHandler = new JsonHandler();
+if ($jsonHandler->write('areas', $areas)) {
+    echo "Migración completada exitosamente\n";
+} else {
+    echo "Error en la migración\n";
+}
+```
+
+### 9.10 Resumen de Cambios
+
+| Archivo | Cambios |
+|---------|---------|
+| `data/areas.json` | Nuevo campo `primary_admins[]` |
+| `data/users.json` | Nuevo campo `created_by` |
+| `includes/AreaManager.php` | Métodos: `getAreasAsPrimaryAdmin()`, `isPrimaryAdmin()`, `addPrimaryAdmin()`, `addAdmin()`, `addEditor()` |
+| `includes/Middleware.php` | Métodos: `canCreateUsers()`, `isPrimaryAdmin()`, `getAreasForUserCreation()`, `getUserRoleInArea()`, `getCurrentAreaRole()`, `getRoleName()`, `getUserAreaAssignments()` |
+| `users.php` | Modal con selector de áreas y checkbox Admin Principal |
+| `api/users.php` | Lógica de creación con asignación de áreas |
+| `areas.php` | Mostrar distinción Admin Principal vs Admin regular |
+
+### 9.11 Sistema de Roles Contextuales
+
+#### 9.11.1 Concepto de Rol Contextual
+
+Un usuario puede tener **diferentes roles en diferentes áreas**. El sistema muestra siempre el **rol contextual** según el área donde el usuario está trabajando.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│              ROLES CONTEXTUALES POR ÁREA                    │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  Usuario: Didier Giraldo (user_0da2d6)                      │
+│  Rol Global (users.json): admin                              │
+│                                                              │
+│  Asignaciones en áreas:                                      │
+│  ┌──────────────────┬──────────────────┐                    │
+│  │ Área             │ Rol en el Área    │                    │
+│  ├──────────────────┼──────────────────┤                    │
+│  │ Centro Mateo     │ Admin Principal   │ ← Puede crear     │
+│  │ Hadime Raíces    │ Administrador     │   usuarios aquí   │
+│  │ Hadime Más       │ Editor            │                    │
+│  └──────────────────┴──────────────────┘                    │
+│                                                              │
+│  Cuando navega a:                                            │
+│  • Centro Mateo   → Muestra "Admin Principal"               │
+│  • Hadime Raíces  → Muestra "Administrador"                 │
+│  • Hadime Más     → Muestra "Editor"                        │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 9.11.2 Métodos del Middleware para Roles Contextuales
+
+```php
+/**
+ * Obtener el rol del usuario en un área específica
+ * @param string $areaId ID del área
+ * @param string|null $userId ID del usuario (opcional, usa el actual)
+ * @return string|null 'owner', 'primary_admin', 'admin', 'editor' o null
+ */
+public static function getUserRoleInArea(string $areaId, ?string $userId = null): ?string
+{
+    $userId = $userId ?? $_SESSION['user_id'] ?? null;
+    
+    if (!$userId) {
+        return null;
+    }
+    
+    // Owner siempre tiene rol 'owner' en todas las áreas
+    if ($_SESSION['user_role'] === 'owner') {
+        return 'owner';
+    }
+    
+    $areaManager = new AreaManager();
+    $area = $areaManager->getById($areaId);
+    
+    if (!$area) return null;
+    
+    // Verificar en orden de prioridad
+    if (in_array($userId, $area['primary_admins'] ?? [])) {
+        return 'primary_admin';
+    }
+    if (in_array($userId, $area['admins'] ?? [])) {
+        return 'admin';
+    }
+    if (in_array($userId, $area['editors'] ?? [])) {
+        return 'editor';
+    }
+    
+    return null;
+}
+
+/**
+ * Obtener el rol del usuario en el área actualmente seleccionada
+ * @return string|null
+ */
+public static function getCurrentAreaRole(): ?string
+{
+    $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+    
+    if (!$selectedAreaId) {
+        return $_SESSION['user_role'] ?? null;
+    }
+    
+    return self::getUserRoleInArea($selectedAreaId);
+}
+
+/**
+ * Obtener nombre legible del rol
+ */
+public static function getRoleName(?string $role): string
+{
+    return match($role) {
+        'owner' => 'Super Admin',
+        'primary_admin' => 'Admin Principal',
+        'admin' => 'Administrador',
+        'editor' => 'Editor',
+        default => 'Usuario'
+    };
+}
+
+/**
+ * Obtener todas las asignaciones de áreas del usuario con sus roles
+ */
+public static function getUserAreaAssignments(?string $userId = null): array
+{
+    // Devuelve array con: id, name, color, role, role_name
+}
+```
+
+#### 9.11.3 Uso en Interfaz de Usuario
+
+**En el perfil (`profile.php`):**
+```php
+// Obtener rol contextual del área actual
+$contextualRole = Middleware::getCurrentAreaRole();
+
+// Badges de roles
+$roleBadges = [
+    'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Super Admin'],
+    'primary_admin' => ['bg' => 'warning', 'icon' => 'star-fill', 'text' => 'Admin Principal'],
+    'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Administrador'],
+    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
+];
+```
+
+**En el header (`header.php`):**
+```php
+// Mostrar el rol contextual, no el rol global
+$contextualRole = Middleware::getCurrentAreaRole() ?? $userRole;
+$roleName = $roleNames[$contextualRole] ?? 'Usuario';
+```
+
+**En la lista de áreas del perfil:**
+```php
+$userAreas = Middleware::getUserAreaAssignments($userId);
+
+foreach ($userAreas as $area): ?>
+    <div class="area-item">
+        <span class="area-name"><?= $area['name'] ?></span>
+        <span class="badge bg-<?= $roleBadges[$area['role']]['bg'] ?>">
+            <?= $area['role_name'] ?>
+        </span>
+    </div>
+<?php endforeach;
+```
+
+#### 9.11.4 Diferencia entre Rol Global y Rol Contextual
+
+| Concepto | Ubicación | Uso |
+|----------|-----------|-----|
+| **Rol Global** | `users.json → role` | Define el nivel máximo de permisos del usuario en el sistema. Valores: `owner`, `admin`, `editor` |
+| **Rol Contextual** | `areas.json → primary_admins/admins/editors` | Define el rol específico del usuario en cada área. Valores: `owner`, `primary_admin`, `admin`, `editor` |
+
+**Ejemplo:**
+- Usuario con rol global `admin` puede ser:
+  - `primary_admin` en "Centro Mateo" (puede crear usuarios)
+  - `admin` en "Hadime Raíces" (gestiona el área)
+  - `editor` en "Hadime Más" (solo registra operaciones)
+
+**El rol global limita las opciones:**
+- Usuario con rol global `editor` NO puede ser `admin` o `primary_admin` en ningún área
+- Usuario con rol global `admin` puede ser `primary_admin`, `admin` o `editor` según el área
+
+### 9.12 Jerarquía de Permisos para Gestión de Usuarios
+
+#### 9.12.1 Matriz de Permisos por Rol
+
+```
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                    JERARQUÍA DE PERMISOS PARA USUARIOS                        ║
+╠═══════════════════════════════════════════════════════════════════════════════╣
+║  ROL ACTUAL       │  PUEDE CREAR    │  PUEDE EDITAR   │  PUEDE VER         ║
+╠═══════════════════╪═════════════════╪═════════════════╪════════════════════╣
+║  Owner            │  PA, Admin, Ed  │  PA, Admin, Ed  │  Todos             ║
+║  Primary Admin    │  Admin, Editor  │  Admin, Editor  │  Admin, Editor     ║
+║  Admin            │  Editor         │  Editor         │  Editor            ║
+║  Editor           │  ❌ Ninguno     │  ❌ Ninguno     │  ❌ No accede      ║
+╚═══════════════════╧═════════════════╧═════════════════╧════════════════════╝
+
+PA = Primary Admin (Admin Principal)
+Ed = Editor
+```
+
+#### 9.12.2 Reglas de Negocio
+
+1. **Owner (Super Admin)**:
+   - Acceso total a todos los usuarios del sistema
+   - Puede crear: Primary Admin, Admin, Editor
+   - Puede editar: Primary Admin, Admin, Editor
+   - Puede asignar usuarios a cualquier área
+   - Puede ver la página de usuarios siempre
+
+2. **Primary Admin (Admin Principal)**:
+   - Solo ve usuarios asignados al área actual
+   - Puede crear: Admin, Editor (solo para su área)
+   - Puede editar: Admin, Editor (de su área)
+   - NO puede crear otros Primary Admin
+   - NO puede ver ni editar Owners
+   - Menú "Usuarios" visible solo en áreas donde es Primary Admin
+
+3. **Admin (Administrador)**:
+   - Solo ve Editors asignados al área actual
+   - Puede crear: Editor (solo para su área)
+   - Puede editar: Editor (de su área)
+   - NO puede crear Admin ni Primary Admin
+   - NO puede ver ni editar usuarios de rol superior
+   - Menú "Usuarios" visible solo en áreas donde es Admin
+
+4. **Editor**:
+   - NO puede acceder a la gestión de usuarios
+   - NO puede crear usuarios
+   - NO puede editar otros usuarios (solo su propio perfil)
+   - Menú "Usuarios" NUNCA visible para Editor
+
+#### 9.12.3 Métodos del Middleware
+
+```php
+/**
+ * Verificar si puede ver la página de usuarios (según rol contextual)
+ * @return bool
+ */
+public static function canManageUsers(): bool
+{
+    // Owner siempre puede
+    if (self::isOwner()) return true;
+    
+    // Verificar rol contextual
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    // Editor NO puede, Primary Admin y Admin SÍ pueden
+    return in_array($contextualRole, ['primary_admin', 'admin']);
+}
+
+/**
+ * Obtener los roles que el usuario puede crear
+ * @return array ['primary_admin', 'admin', 'editor'] según permisos
+ */
+public static function getAllowedRolesToCreate(): array
+{
+    if (self::isOwner()) return ['primary_admin', 'admin', 'editor'];
+    
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    if ($contextualRole === 'primary_admin') return ['admin', 'editor'];
+    if ($contextualRole === 'admin') return ['editor'];
+    
+    return []; // Editor no puede crear
+}
+
+/**
+ * Verificar si puede editar un usuario específico
+ * @param string $targetUserId ID del usuario a editar
+ * @param string $targetRole Rol del usuario a editar  
+ * @return bool
+ */
+public static function canEditUser(string $targetUserId, string $targetRole): bool
+{
+    // Usuario puede editar su propio perfil
+    if ($targetUserId === $_SESSION['user_id']) return true;
+    
+    // Owner puede editar todos excepto otros owners
+    if (self::isOwner()) return $targetRole !== 'owner';
+    
+    $contextualRole = self::getUserRoleInSelectedArea();
+    
+    // Primary Admin puede editar Admin y Editor
+    if ($contextualRole === 'primary_admin') {
+        return in_array($targetRole, ['admin', 'editor']);
+    }
+    
+    // Admin puede editar solo Editor
+    if ($contextualRole === 'admin') {
+        return $targetRole === 'editor';
+    }
+    
+    return false;
+}
+```
+
+#### 9.12.4 Implementación en Header (Menú Lateral)
+
+```php
+<?php 
+// Verificar si el usuario puede gestionar usuarios según rol contextual
+// Editor NO puede ver el menú de Usuarios
+$canManageUsers = Middleware::canManageUsers();
+?>
+
+<?php if ($isOwner || $canManageUsers): ?>
+<div class="sidebar-divider"></div>
+<div class="sidebar-section-title">Administración</div>
+
+<?php if ($isOwner): ?>
+<li><a href="/areas.php">Áreas</a></li>
+<?php endif; ?>
+
+<?php if ($canManageUsers): ?>
+<li><a href="/users.php">Usuarios</a></li>
+<?php endif; ?>
+
+<?php if ($isOwner): ?>
+<li><a href="/settings.php">Configuración</a></li>
+<?php endif; ?>
+<?php endif; ?>
+```
+
+#### 9.12.5 Filtrado de Usuarios en Vista
+
+```php
+// users.php
+$isOwner = Middleware::isOwner();
+$contextualRole = Middleware::getUserRoleInSelectedArea();
+$selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+
+if ($isOwner) {
+    // Owner ve todos los usuarios
+    $users = $authManager->getAllUsers(true);
+} else {
+    $area = $areaManager->getById($selectedAreaId);
+    $users = [];
+    
+    foreach ($allUsers as $user) {
+        // Nunca mostrar owners a no-owners
+        if ($user['role'] === 'owner') continue;
+        
+        if ($contextualRole === 'admin') {
+            // Admin solo ve Editors de su área
+            if (in_array($user['id'], $area['editors'] ?? [])) {
+                $users[] = $user;
+            }
+        } else if ($contextualRole === 'primary_admin') {
+            // Primary Admin ve Admin y Editor de su área
+            if (in_array($user['id'], $area['admins'] ?? []) ||
+                in_array($user['id'], $area['editors'] ?? [])) {
+                $users[] = $user;
+            }
+        }
+    }
+}
+```
+
+#### 9.12.6 Validación en API de Creación
+
+```php
+// api/users.php - case 'create'
+$allowedRoles = Middleware::getAllowedRolesToCreate();
+
+if (empty($allowedRoles)) {
+    jsonResponse(['success' => false, 'message' => 'No tienes permiso para crear usuarios'], 403);
+}
+
+// Validar que el rol solicitado esté permitido
+if (!in_array($role, $allowedRoles)) {
+    $roleLabels = [
+        'primary_admin' => 'Admin Principal',
+        'admin' => 'Administrador', 
+        'editor' => 'Editor'
+    ];
+    $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+    jsonResponse([
+        'success' => false, 
+        'message' => 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels)
+    ], 403);
+}
+```
+
+#### 9.12.7 Visualización Contextual en Tabla de Usuarios
+
+La tabla de usuarios debe mostrar información contextual según el rol del usuario que la visualiza:
+
+##### Columna "Rol" - Comportamiento por Visor:
+| Visor | Qué se muestra |
+|-------|----------------|
+| **Owner** | **Todos los roles contextuales** del usuario en sus áreas (ej: "Admin Ppal", "Admin (2)", "Editor") |
+| **Primary Admin** | Rol contextual del usuario en el área actual seleccionada |
+| **Admin** | Rol contextual del usuario en el área actual seleccionada |
+
+> **Nota**: Para Owner, si un usuario es Admin Principal en 1 área, Admin en 2 áreas y Editor en 1 área, se mostrarán badges: `Admin Ppal` `Admin (2)` `Editor`
+
+##### Columna "Áreas Asignadas" - Comportamiento por Visor:
+| Visor | Qué se muestra |
+|-------|----------------|
+| **Owner** | Todas las áreas del usuario con sus roles (PA/A/E) |
+| **Primary Admin** | Solo el área actual seleccionada |
+| **Admin** | Solo el área actual seleccionada |
+
+##### Lista de Usuarios Visibles - Por Visor:
+| Visor | Usuarios que ve |
+|-------|-----------------|
+| **Owner** | Todos los usuarios del sistema |
+| **Primary Admin** | Admin, Editor del área actual + **sí mismo** |
+| **Admin** | Editor del área actual + **sí mismo** |
+
+**IMPORTANTE**: El usuario que inició sesión debe aparecer siempre en su propia lista con el badge "Tú".
+
+##### Implementación en `users.php`:
+
+```php
+// Para la columna ROL:
+if ($user['role'] === 'owner') {
+    // Usuario Owner: mostrar badge Owner
+    echo '<span class="badge bg-danger">Owner</span>';
+} elseif ($isOwner) {
+    // Vista de Owner: mostrar TODOS los roles contextuales del usuario
+    $uniqueRoles = [];
+    foreach ($userAreasList as $areaInfo) {
+        $role = $areaInfo['role'];
+        $uniqueRoles[$role] = ($uniqueRoles[$role] ?? 0) + 1;
+    }
+    // Mostrar cada rol único con contador si > 1
+    foreach ($uniqueRoles as $role => $count) {
+        echo "<span class='badge'>{$roleLabels[$role]}";
+        if ($count > 1) echo " ({$count})";
+        echo "</span>";
+    }
+} else {
+    // Vista de PA/Admin: mostrar rol en el área actual
+    $displayRole = Middleware::getUserRoleInArea($selectedAreaId, $user['id']);
+    echo "<span class='badge'>{$roleLabels[$displayRole]}</span>";
+}
+
+// Incluir al usuario actual en la lista
+$currentUserId = $_SESSION['user_id'];
+foreach ($allUsers as $user) {
+    // Siempre incluir al usuario que inició sesión
+    if ($user['id'] === $currentUserId) {
+        $users[] = $user;
+        continue;
+    }
+    // ... resto del filtrado por permisos
+}
+```
+
+---
+
+## Notas Técnicas Importantes
+
+### Errores Comunes a Evitar
+
+1. **Conflicto de nombres de variables con header.php**:
+   ```php
+   // ❌ INCORRECTO - $userAreas se sobrescribe en header.php
+   $userAreas = [];
+   foreach ($areas as $area) {
+       // construir mapa...
+   }
+   require_once ROOT_PATH . '/views/layout/header.php'; // ¡Sobrescribe $userAreas!
+   
+   // ✅ CORRECTO - usar nombre único para evitar conflicto
+   $userAreasMap = [];  // Nombre diferente
+   foreach ($areas as $area) {
+       // construir mapa...
+   }
+   require_once ROOT_PATH . '/views/layout/header.php'; // $userAreasMap no se afecta
+   ```
+   
+   > **Nota**: `views/layout/header.php` define `$userAreas = Middleware::getUserAreas()` para el menú de áreas. Cualquier variable con el mismo nombre será sobrescrita.
+
+2. **Verificar acceso antes de mostrar datos**:
+   ```php
+   // ❌ INCORRECTO - muestra todos los vehículos
+   $vehicles = $vehicleManager->getAll();
+   
+   // ✅ CORRECTO - solo vehículos accesibles
+   $vehicleIds = Middleware::getUserVehicleIds();
+   $vehicles = $vehicleManager->getByIds($vehicleIds);
+   ```
+
+3. **Siempre verificar permisos en APIs**:
+   ```php
+   // En api/vehicles.php
+   case 'delete':
+       $vehicleId = $input['id'];
+       
+       // Verificar acceso como admin del área
+       if (!Middleware::requireVehicleAccess($vehicleId, 'admin')) {
+           jsonResponse(['success' => false, 'message' => 'Sin permisos'], 403);
+       }
+       // ... proceder con eliminación
+   ```
+
+4. **Filtrar datos en reportes según área seleccionada**:
+   ```php
+   $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+   $selectedVehicleId = $_SESSION['selected_vehicle_id'] ?? null;
+   
+   if ($selectedVehicleId) {
+       $filter = ['vehicle_id' => $selectedVehicleId];
+   } elseif ($selectedAreaId) {
+       $areaVehicles = $areaManager->getById($selectedAreaId)['vehicles'] ?? [];
+       $filter = ['vehicle_ids' => $areaVehicles];
+   } else {
+       $filter = ['vehicle_ids' => Middleware::getUserVehicleIds()];
+   }
+   ```
+
+4. **Heredoc PHP - No usar etiquetas PHP dentro**:
+   ```php
+   // ❌ INCORRECTO
+   $html = <<<HTML
+   <script>let url = '<?= BASE_URL ?>/api';</script>
+   HTML;
+   
+   // ✅ CORRECTO
+   $baseUrl = BASE_URL;
+   $html = <<<HTML
+   <script>let url = '{$baseUrl}/api';</script>
+   HTML;
+   ```
+
+---
+
+## Instrucción Inicial
+
+Para comenzar este proyecto desde cero:
+
+1. **Fase 1**: Implementar el sistema RBAC Middleware con `Middleware.php` y `AreaManager.php`
+2. **Fase 2**: Crear el sistema de autenticación con soporte para imagen de perfil
+3. **Fase 3**: Implementar el selector de área y vehículo post-login
+4. **Fase 4**: Crear el archivo `areas.json` con los datos proporcionados
+5. **Fase 5**: Actualizar el footer con el diseño solicitado
+6. **Fase 6**: Modificar todas las páginas para filtrar datos según área/vehículo seleccionado
+
+¿Deseas comenzar con la Fase 1?

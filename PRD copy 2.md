@@ -116,10 +116,6 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
     - En columna Áreas Asignadas: Sin áreas asignadas
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
-
-
-
- 
 - En la tabla de usuarios en el rol de Owner, las columnas de Rol y Áreas Asignadas, deben mostrar todos los roles de el rol contextual y todas las áreas asignadas de acuerdo al rol contextual, no el rol general del usuario. Solo haz esto para el rol de Owner.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
@@ -130,8 +126,13 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
-- en el Modal de Nuevo Usuario o Editar Usuario en el input de Rol, cambiamelo por algo donde si lo marco ese usuario va a ser tambien otro Ownwer que va por encima de los demas roles.
-- 
+- En vehiculos http://localhost/car/vehicles.php y en http://localhost/car/dashboard.php, tiene parametros o clasificaciones tipo contadores como:Total, Disponible, En Uso y Mantenimiento:
+    - Quiero que cree uno nuevo donde pueda contar los vehiculos que ya no estan disponibles porque fueron dados de baja o vendidos, y que este contador se llame `No Disponibles` y que cuando este clasificado así un vehiculo solo pueda ver los registros de salidas mantenimientos y reportes pero no pueda ingresar mas valores porque no esta en la organizacion. Recuerda realizar un especie de selector o ckeckbox en el formulario de agregar o editar vehiculo, para marcar el vehiculo como No Disponible.
+    - Si no es buena practica lo anterior, analiza el poder eliminar un vehiculo de la lista de vehiculos, pero que este vehiculo eliminado se mueva a una lista de vehiculos dados de baja o vendidos `No Disponibles`, y que desde esa lista pueda ver los registros de salidas mantenimientos y reportes pero no pueda ingresar mas valores porque no esta en la organizacion.
+
+- Requiero poder mover un vehiculo de un Area a otra Area, y que al moverlo de Area, se mantenga todo el historial de registros de salidas mantenimientos y reportes pero no pueda ingresar mas valores en el area anterior, solo en el area nueva a la que se movió.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
 
