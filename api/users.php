@@ -315,7 +315,8 @@ switch ($action) {
             $roleLabels = [
                 'primary_admin' => 'Admin Principal',
                 'admin' => 'Administrador', 
-                'editor' => 'Editor'
+                'editor' => 'Editor',
+                'driver' => 'Conductor'
             ];
             $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
             $errors[] = 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels);
@@ -1130,7 +1131,8 @@ switch ($action) {
             $roleLabels = [
                 'primary_admin' => 'Admin Principal',
                 'admin' => 'Administrador', 
-                'editor' => 'Editor'
+                'editor' => 'Editor',
+                'driver' => 'Conductor'
             ];
             $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
             jsonResponse(['success' => false, 'message' => 'Solo puedes asignar usuarios con rol: ' . implode(', ', $allowedLabels)], 403);

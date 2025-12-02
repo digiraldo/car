@@ -489,3 +489,11 @@ Ejemplo:
 Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
 
 Warning: Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
+
+
+
+Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, para campos que puedan necesitar una explicación adicional, como por ejemplo:
+
+
+- Que en el modal de Nuevo Usuario o Editar Usuario, en users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
+-

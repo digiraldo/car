@@ -130,19 +130,19 @@ class Middleware
         
         // Owner puede crear cualquier rol excepto owner
         if (self::isOwner()) {
-            return ['primary_admin', 'admin', 'editor'];
+            return ['primary_admin', 'admin', 'editor', 'driver'];
         }
         
         $contextualRole = self::getUserRoleInSelectedArea();
         
-        // Primary Admin puede crear Admin y Editor
+        // Primary Admin puede crear Admin, Editor y Driver
         if ($contextualRole === 'primary_admin') {
-            return ['admin', 'editor'];
+            return ['admin', 'editor', 'driver'];
         }
         
-        // Admin solo puede crear Editor
+        // Admin solo puede crear Editor y Driver
         if ($contextualRole === 'admin') {
-            return ['editor'];
+            return ['editor', 'driver'];
         }
         
         // Editor no puede crear usuarios

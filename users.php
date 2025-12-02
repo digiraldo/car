@@ -199,6 +199,7 @@ require_once ROOT_PATH . '/views/layout/header.php';
                         <?php endif; ?>
                         <option value="admin">Administrador</option>
                         <option value="editor">Editor</option>
+                        <option value="driver">Conductor</option>
                     </select>
                 </div>
                 <div class="col-md-3">
@@ -278,7 +279,8 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
                                     'primary_admin' => ['bg' => 'purple', 'icon' => 'shield-lock-fill', 'text' => 'Admin Ppal'],
                                     'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin'],
-                                    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor']
+                                    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor'],
+                                    'driver' => ['bg' => 'warning', 'icon' => 'truck', 'text' => 'Conductor']
                                 ];
                                 
                                 if ($user['role'] === 'owner'):
@@ -572,7 +574,8 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                             $roleLabels = [
                                                 'primary_admin' => 'Admin Principal',
                                                 'admin' => 'Administrador',
-                                                'editor' => 'Editor'
+                                                'editor' => 'Editor',
+                                                'driver' => 'Conductor'
                                             ];
                                         ?>
                                         <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
@@ -652,7 +655,8 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                                     $roleLabels = [
                                                         'primary_admin' => 'Admin Principal',
                                                         'admin' => 'Admin',
-                                                        'editor' => 'Editor'
+                                                        'editor' => 'Editor',
+                                                        'driver' => 'Conductor'
                                                     ];
                                                 ?>
                                                 <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
@@ -1353,14 +1357,16 @@ function renderAvailableUsers(users) {
         'owner': 'Propietario',
         'primary_admin': 'Admin Principal',
         'admin': 'Administrador',
-        'editor': 'Editor'
+        'editor': 'Editor',
+        'driver': 'Conductor'
     };
     
     const roleBadgeClasses = {
         'owner': 'bg-danger',
         'primary_admin': 'bg-warning text-dark',
         'admin': 'bg-info',
-        'editor': 'bg-secondary'
+        'editor': 'bg-secondary',
+        'driver': 'bg-warning'
     };
     
     listContainer.innerHTML = users.map(user => {
@@ -1438,7 +1444,8 @@ function selectUserToAssign(userId) {
         'owner': 'Propietario',
         'primary_admin': 'Admin Principal',
         'admin': 'Administrador',
-        'editor': 'Editor'
+        'editor': 'Editor',
+        'driver': 'Conductor'
     };
     
     const imageContainer = document.getElementById('assignRoleUserImage');
@@ -1461,7 +1468,8 @@ function selectUserToAssign(userId) {
     const roleOptionsLabels = {
         'primary_admin': 'Admin Principal',
         'admin': 'Administrador',
-        'editor': 'Editor'
+        'editor': 'Editor',
+        'driver': 'Conductor'
     };
     
     roleSelect.innerHTML = allowedRoles.map(role => 
@@ -1593,7 +1601,8 @@ async function viewUser(userId) {
             'owner': { label: 'Propietario', color: 'danger', icon: 'shield-fill' },
             'primary_admin': { label: 'Admin Principal', color: 'primary', icon: 'shield-lock-fill' },
             'admin': { label: 'Administrador', color: 'warning', icon: 'shield-check' },
-            'editor': { label: 'Editor', color: 'info', icon: 'pencil-square' }
+            'editor': { label: 'Editor', color: 'info', icon: 'pencil-square' },
+            'driver': { label: 'Conductor', color: 'warning', icon: 'truck' }
         };
         
         const roleInfo = roleLabels[user.role] || { label: user.role, color: 'secondary', icon: 'person' };
