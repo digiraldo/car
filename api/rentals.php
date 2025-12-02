@@ -13,6 +13,11 @@
  * - POST action=delete         → Eliminar renta (soft delete)
  */
 
+// Para APIs, SIEMPRE desactivar display_errors para evitar HTML en respuestas JSON
+ini_set('display_errors', 0);
+ini_set('display_startup_errors', 0);
+error_reporting(E_ALL);
+
 // Capturar errores PHP y convertirlos a JSON
 set_error_handler(function($severity, $message, $file, $line) {
     throw new ErrorException($message, 0, $severity, $file, $line);
