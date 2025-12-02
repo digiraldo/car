@@ -507,4 +507,8 @@ Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, 
 
 
 ok
-Que en la tabla del Admin Principal en http://localhost/car/vehicles.php tambien muestre el Asignar Driver y el codigo QR, como aparece en la tabla del Owner.# Product Requirements Document (PRD)
+- Que en la tabla del Admin Principal en http://localhost/car/vehicles.php tambien muestre el Asignar Driver y el codigo QR, como aparece en la tabla del Owner.# Product Requirements Document (PRD)
+
+- Que en la tabla del `Editor` en http://localhost/car/vehicles.php tambien muestre solo el boton de el codigo QR. # Product Requirements Document (PRD)
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

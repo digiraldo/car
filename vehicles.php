@@ -28,7 +28,10 @@ $selectedAreaName = $selectedArea ? $selectedArea['name'] : 'Todas las áreas';
 // Obtener rol contextual del usuario en el área seleccionada
 $contextualRole = Middleware::getUserRoleInSelectedArea();
 $isPrimaryAdmin = $contextualRole === 'primary_admin';
-$canManageDrivers = $isOwner || $isPrimaryAdmin; // Owner y Admin Principal pueden gestionar conductores y QR
+$isAdmin = $contextualRole === 'admin';
+$isEditor = $contextualRole === 'editor';
+$canManageDrivers = $isOwner || $isPrimaryAdmin; // Owner y Admin Principal pueden gestionar conductores
+$canViewQR = $isOwner || $isPrimaryAdmin || $isAdmin || $isEditor; // Todos los roles pueden ver QR
 
 // Verificar permisos para crear/editar
 $canCreate = Middleware::can('create_vehicles', $selectedAreaId);
@@ -456,7 +459,10 @@ include ROOT_PATH . '/views/layout/header.php';
                                             <span class="d-none d-xl-inline ms-1"><?= htmlspecialchars(mb_substr($driverName, 0, 10)) ?><?= mb_strlen($driverName) > 10 ? '...' : '' ?></span>
                                             <?php endif; ?>
                                         </button>
-                                        <!-- Código QR - Owner y Admin Principal -->
+                                        <?php endif; ?>
+                                        
+                                        <?php if ($canViewQR): ?>
+                                        <!-- Código QR - Visible para todos los roles -->
                                         <button type="button" class="btn btn-sm btn-outline-dark" 
                                                 onclick="openQRModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
                                                 title="Ver código QR">
@@ -976,7 +982,9 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
+<?php if ($canViewQR): ?>
 <!-- Modal Código QR -->
 <div class="modal fade" id="qrModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -1024,6 +1032,7 @@ const baseUrl = '<?= BASE_URL ?>';
 const csrfToken = '<?= generateCsrfToken() ?>';
 const isOwner = <?= $isOwner ? 'true' : 'false' ?>;
 const canManageDrivers = <?= $canManageDrivers ? 'true' : 'false' ?>;
+const canViewQR = <?= $canViewQR ? 'true' : 'false' ?>;
 const canDelete = <?= $canDelete ? 'true' : 'false' ?>;
 let vehicleTable = null;
 let currentVehicleId = null;
