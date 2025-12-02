@@ -41,13 +41,7 @@ if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'])) {
 // Verificar autenticación
 Middleware::apiRequireAuth();
 
-// Función helper para respuestas JSON
-function jsonResponse(array $data, int $code = 200): void
-{
-    http_response_code($code);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE);
-    exit;
-}
+// Nota: jsonResponse() ya está definida en config.php
 
 // Instancias necesarias
 $rentalManager = new RentalManager();
