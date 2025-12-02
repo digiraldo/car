@@ -117,6 +117,21 @@ switch ($action) {
             $vehicle['area_color'] = '#6c757d';
         }
         
+        // Añadir información del conductor asignado
+        if (!empty($vehicle['assigned_driver_id'])) {
+            $authManager = new AuthManager();
+            $driver = $authManager->getUserById($vehicle['assigned_driver_id']);
+            if ($driver) {
+                $vehicle['assigned_driver'] = [
+                    'id' => $driver['id'],
+                    'username' => $driver['username'],
+                    'full_name' => $driver['full_name'] ?? $driver['username'],
+                    'email' => $driver['email'] ?? '',
+                    'phone' => $driver['phone'] ?? ''
+                ];
+            }
+        }
+        
         jsonResponse([
             'success' => true,
             'vehicle' => $vehicle

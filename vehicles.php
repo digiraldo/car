@@ -53,7 +53,8 @@ if ($isOwner && !$selectedAreaId) {
     $vehicles = array_values($vehicles);
 }
 
-// Añadir información del área a cada vehículo
+// Añadir información del área y conductor a cada vehículo
+$authManager = new AuthManager();
 foreach ($vehicles as $key => $vehicle) {
     if (!empty($vehicle['area_id'])) {
         $area = $areaManager->getById($vehicle['area_id']);
@@ -62,6 +63,20 @@ foreach ($vehicles as $key => $vehicle) {
     } else {
         $vehicles[$key]['area_name'] = 'Sin asignar';
         $vehicles[$key]['area_color'] = '#6c757d';
+    }
+    
+    // Agregar información del conductor asignado
+    if (!empty($vehicle['assigned_driver_id'])) {
+        $driver = $authManager->getUserById($vehicle['assigned_driver_id']);
+        if ($driver) {
+            $vehicles[$key]['assigned_driver'] = [
+                'id' => $driver['id'],
+                'username' => $driver['username'],
+                'full_name' => $driver['full_name'] ?? $driver['username'],
+                'email' => $driver['email'] ?? '',
+                'phone' => $driver['phone'] ?? ''
+            ];
+        }
     }
 }
 
@@ -424,10 +439,17 @@ include ROOT_PATH . '/views/layout/header.php';
                                         
                                         <?php if ($isOwner): ?>
                                         <!-- Asignar Conductor - Solo Owner (siempre visible) -->
-                                        <button type="button" class="btn btn-sm btn-outline-info" 
+                                        <?php 
+                                        $hasDriver = !empty($vehicle['assigned_driver']);
+                                        $driverName = $hasDriver ? ($vehicle['assigned_driver']['full_name'] ?? $vehicle['assigned_driver']['username']) : '';
+                                        ?>
+                                        <button type="button" class="btn btn-sm <?= $hasDriver ? 'btn-warning' : 'btn-outline-warning' ?>" 
                                                 onclick="openDriverModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>', <?= htmlspecialchars(json_encode($vehicle['assigned_driver'] ?? null)) ?>)"
-                                                title="Asignar conductor">
-                                            <i class="bi bi-person-badge"></i>
+                                                title="<?= $hasDriver ? 'Conductor: ' . htmlspecialchars($driverName) : 'Asignar conductor' ?>">
+                                            <i class="bi bi-<?= $hasDriver ? 'person-check' : 'person-plus' ?>"></i>
+                                            <?php if ($hasDriver): ?>
+                                            <span class="d-none d-xl-inline ms-1"><?= htmlspecialchars(mb_substr($driverName, 0, 10)) ?><?= mb_strlen($driverName) > 10 ? '...' : '' ?></span>
+                                            <?php endif; ?>
                                         </button>
                                         <!-- Código QR - Solo Owner (siempre visible) -->
                                         <button type="button" class="btn btn-sm btn-outline-dark" 
@@ -1235,6 +1257,32 @@ function viewVehicle(id) {
                         <p class="text-muted mb-0">${v.notes}</p>
                     </div>
                     ` : ''}
+                    
+                    ${v.assigned_driver ? `
+                    <div class="mt-3 pt-3 border-top">
+                        <h6 class="text-warning">
+                            <i class="bi bi-person-badge me-2"></i>Conductor Asignado
+                        </h6>
+                        <div class="d-flex align-items-center p-3 bg-warning bg-opacity-10 rounded border border-warning">
+                            <div class="rounded-circle bg-warning d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px;">
+                                <i class="bi bi-person-fill fs-4"></i>
+                            </div>
+                            <div>
+                                <strong>${v.assigned_driver.full_name || v.assigned_driver.username}</strong>
+                                <br>
+                                <small class="text-muted">@${v.assigned_driver.username}</small>
+                                ${v.assigned_driver.phone ? `<br><small class="text-muted"><i class="bi bi-telephone me-1"></i>${v.assigned_driver.phone}</small>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    ` : `
+                    <div class="mt-3 pt-3 border-top">
+                        <h6 class="text-muted">
+                            <i class="bi bi-person-x me-2"></i>Sin Conductor Asignado
+                        </h6>
+                        <p class="text-muted small mb-0">Este vehículo no tiene un conductor asignado actualmente.</p>
+                    </div>
+                    `}
                     
                     ${v.status === 'unavailable' && v.unavailable_info ? `
                     <div class="mt-3 pt-3 border-top">
