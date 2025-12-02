@@ -626,6 +626,205 @@ switch ($action) {
         break;
     
     // =========================================================================
+    // ASIGNAR CONDUCTOR A VEHÍCULO
+    // =========================================================================
+    case 'assign_driver':
+        // Solo Owner y Admin pueden asignar conductores
+        if (!$isOwner && !Middleware::isAreaAdmin($selectedAreaId)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para asignar conductores'], 403);
+        }
+        
+        Middleware::requireCsrf($input);
+        
+        $vehicleId = $input['vehicle_id'] ?? '';
+        $driverId = $input['driver_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        if (empty($driverId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de conductor requerido'], 400);
+        }
+        
+        // Verificar acceso al vehículo
+        if (!$isOwner && !in_array($vehicleId, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->assignDriver($vehicleId, $driverId);
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // DESASIGNAR CONDUCTOR DE VEHÍCULO
+    // =========================================================================
+    case 'unassign_driver':
+        // Solo Owner y Admin pueden desasignar conductores
+        if (!$isOwner && !Middleware::isAreaAdmin($selectedAreaId)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para desasignar conductores'], 403);
+        }
+        
+        Middleware::requireCsrf($input);
+        
+        $vehicleId = $input['vehicle_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        // Verificar acceso al vehículo
+        if (!$isOwner && !in_array($vehicleId, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->unassignDriver($vehicleId);
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // GENERAR CÓDIGO QR PARA VEHÍCULO
+    // =========================================================================
+    case 'generate_qr':
+        // Solo Owner y Admin pueden generar QR
+        if (!$isOwner && !Middleware::isAreaAdmin($selectedAreaId)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para generar códigos QR'], 403);
+        }
+        
+        Middleware::requireCsrf($input);
+        
+        $vehicleId = $input['vehicle_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        // Verificar acceso al vehículo
+        if (!$isOwner && !in_array($vehicleId, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        $result = $vehicleManager->generateQRToken($vehicleId);
+        
+        if ($result['success']) {
+            // Agregar URL de imagen QR
+            $result['qr_image_url'] = QRGenerator::generateQRUrl($result['url']);
+        }
+        
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // INVALIDAR CÓDIGO QR DE VEHÍCULO
+    // =========================================================================
+    case 'invalidate_qr':
+        // Solo Owner y Admin pueden invalidar QR
+        if (!$isOwner && !Middleware::isAreaAdmin($selectedAreaId)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para invalidar códigos QR'], 403);
+        }
+        
+        Middleware::requireCsrf($input);
+        
+        $vehicleId = $input['vehicle_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        $result = $vehicleManager->invalidateQRToken($vehicleId);
+        jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // =========================================================================
+    // OBTENER INFORMACIÓN QR DE VEHÍCULO
+    // =========================================================================
+    case 'get_qr_info':
+        $vehicleId = $input['vehicle_id'] ?? $_GET['vehicle_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        // Verificar acceso al vehículo
+        if (!$isOwner && !in_array($vehicleId, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        $vehicle = $vehicleManager->getById($vehicleId);
+        
+        if (!$vehicle) {
+            jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
+        }
+        
+        $hasQR = !empty($vehicle['qr_token']);
+        $qrInfo = [
+            'has_qr' => $hasQR,
+            'qr_generated_at' => $vehicle['qr_generated_at'] ?? null
+        ];
+        
+        if ($hasQR) {
+            $accessUrl = BASE_URL . "/driver-checkout.php?v={$vehicleId}&token={$vehicle['qr_token']}";
+            $qrInfo['qr_image_url'] = QRGenerator::generateQRUrl($accessUrl);
+            $qrInfo['access_url'] = $accessUrl;
+        }
+        
+        // Agregar info del conductor asignado
+        $driver = $vehicleManager->getAssignedDriver($vehicleId);
+        $qrInfo['assigned_driver'] = $driver ? [
+            'id' => $driver['id'],
+            'username' => $driver['username'],
+            'full_name' => $driver['full_name'] ?? ''
+        ] : null;
+        
+        jsonResponse([
+            'success' => true,
+            'qr_info' => $qrInfo
+        ]);
+        break;
+    
+    // =========================================================================
+    // OBTENER CONDUCTORES DISPONIBLES PARA ASIGNAR
+    // =========================================================================
+    case 'available_drivers':
+        $areaId = $input['area_id'] ?? $_GET['area_id'] ?? $selectedAreaId;
+        
+        // Obtener usuarios con rol driver del área
+        $authManager = new AuthManager();
+        $allUsers = $authManager->getAllUsers(true);
+        
+        $drivers = array_filter($allUsers, function($user) use ($areaId) {
+            // Solo usuarios con rol driver
+            if ($user['role'] !== 'driver') {
+                return false;
+            }
+            // Verificar que el usuario pertenece al área (si se especifica)
+            if ($areaId && isset($user['area_id']) && $user['area_id'] !== $areaId) {
+                return false;
+            }
+            return $user['active'] ?? true;
+        });
+        
+        // Formatear respuesta
+        $driverList = array_map(function($driver) use ($vehicleManager) {
+            $assignedVehicle = $vehicleManager->getVehicleByDriver($driver['id']);
+            return [
+                'id' => $driver['id'],
+                'username' => $driver['username'],
+                'full_name' => $driver['full_name'] ?? '',
+                'assigned_vehicle' => $assignedVehicle ? [
+                    'id' => $assignedVehicle['id'],
+                    'plate' => $assignedVehicle['plate']
+                ] : null
+            ];
+        }, array_values($drivers));
+        
+        jsonResponse([
+            'success' => true,
+            'drivers' => $driverList
+        ]);
+        break;
+    
+    // =========================================================================
     // ACCIÓN NO VÁLIDA
     // =========================================================================
     default:

@@ -476,3 +476,16 @@ Ejemplo:
 
 - Tambien ayudame a poder crear un usuario con el fin de registrar una salida de un vehiculo (A cada vehiculo se le podra asignar un usuario) donde solo ingrese el Destino, el propósito, km inicial y notas adicionales(respuesta no obligatoria), sin necesidad de registrar datos de cliente, ni tarifa por km, ya que este usuario solo se encargará de registrar salidas internas de la empresa, al igual que pueda registrar el retorno del vehiculo con km final, costos (combustible, aceite, liquido limpiavidrio, o accesorios del propio vehiculo) y notas adicionales, sin necesidad de registrar aportes adicionales o descuentos. Que al escanear un codigo QR en el vehiculo, me redirija a un formulario donde inicie seccion simple para registrar la salida y retorno del vehiculo, que este bien adaptado a dispositivos moviles como celulares.
 - Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusiones.
+- 
+- 
+- 
+- 
+- continúe con la implementación del rol Driver y la página móvil de la Fase 10
+- 
+- 
+
+
+- Al editar una salida de Vehiculo, no me guarda el cambio y me sale esto en pantalla:
+Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
+
+Warning: Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617

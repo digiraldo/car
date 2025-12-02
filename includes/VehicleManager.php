@@ -822,4 +822,201 @@ class VehicleManager
         
         return ['success' => false, 'message' => 'Error al transferir el vehículo'];
     }
+    
+    // =====================================================
+    // MÉTODOS PARA CONDUCTOR (DRIVER)
+    // =====================================================
+    
+    /**
+     * Asignar un conductor a un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @param string $driverId ID del usuario conductor
+     * @return array Resultado de la operación
+     */
+    public function assignDriver(string $vehicleId, string $driverId): array
+    {
+        $vehicle = $this->getById($vehicleId);
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        // Verificar que el driver existe y tiene rol driver
+        $authManager = new AuthManager();
+        $driver = $authManager->getUserById($driverId);
+        
+        if (!$driver) {
+            return ['success' => false, 'message' => 'Conductor no encontrado'];
+        }
+        
+        if ($driver['role'] !== 'driver') {
+            return ['success' => false, 'message' => 'El usuario no tiene rol de conductor'];
+        }
+        
+        // Verificar que el driver no esté asignado a otro vehículo
+        $existingVehicle = $this->getVehicleByDriver($driverId);
+        if ($existingVehicle && $existingVehicle['id'] !== $vehicleId) {
+            return [
+                'success' => false, 
+                'message' => "El conductor ya está asignado al vehículo {$existingVehicle['plate']}"
+            ];
+        }
+        
+        // Asignar conductor
+        $updates = [
+            'assigned_driver_id' => $driverId,
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $vehicleId, $updates)) {
+            return [
+                'success' => true,
+                'message' => 'Conductor asignado exitosamente'
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al asignar conductor'];
+    }
+    
+    /**
+     * Quitar conductor de un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @return array Resultado de la operación
+     */
+    public function unassignDriver(string $vehicleId): array
+    {
+        $vehicle = $this->getById($vehicleId);
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        $updates = [
+            'assigned_driver_id' => null,
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $vehicleId, $updates)) {
+            return [
+                'success' => true,
+                'message' => 'Conductor desasignado exitosamente'
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al desasignar conductor'];
+    }
+    
+    /**
+     * Obtener vehículo asignado a un conductor
+     * @param string $driverId ID del conductor
+     * @return array|null Vehículo o null
+     */
+    public function getVehicleByDriver(string $driverId): ?array
+    {
+        $vehicles = $this->getAll();
+        
+        foreach ($vehicles as $vehicle) {
+            if (($vehicle['assigned_driver_id'] ?? '') === $driverId) {
+                return $vehicle;
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Generar código QR único para un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @return array Resultado con el token QR
+     */
+    public function generateQRToken(string $vehicleId): array
+    {
+        $vehicle = $this->getById($vehicleId);
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        // Generar token único
+        $token = bin2hex(random_bytes(16));
+        
+        $updates = [
+            'qr_token' => $token,
+            'qr_generated_at' => date('c'),
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $vehicleId, $updates)) {
+            // Construir URL del QR
+            $qrUrl = BASE_URL . "/driver-checkout.php?v={$vehicleId}&token={$token}";
+            
+            return [
+                'success' => true,
+                'message' => 'Código QR generado exitosamente',
+                'token' => $token,
+                'url' => $qrUrl
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al generar código QR'];
+    }
+    
+    /**
+     * Invalidar código QR de un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @return array Resultado de la operación
+     */
+    public function invalidateQRToken(string $vehicleId): array
+    {
+        $vehicle = $this->getById($vehicleId);
+        if (!$vehicle) {
+            return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        $updates = [
+            'qr_token' => null,
+            'qr_generated_at' => null,
+            'updated_at' => date('c')
+        ];
+        
+        if ($this->jsonHandler->update($this->dataFile, $vehicleId, $updates)) {
+            return [
+                'success' => true,
+                'message' => 'Código QR invalidado'
+            ];
+        }
+        
+        return ['success' => false, 'message' => 'Error al invalidar código QR'];
+    }
+    
+    /**
+     * Validar token QR de un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @param string $token Token a validar
+     * @return bool True si es válido
+     */
+    public function validateQRToken(string $vehicleId, string $token): bool
+    {
+        $vehicle = $this->getById($vehicleId);
+        
+        if (!$vehicle) {
+            return false;
+        }
+        
+        return ($vehicle['qr_token'] ?? '') === $token && !empty($token);
+    }
+    
+    /**
+     * Obtener información del conductor asignado a un vehículo
+     * @param string $vehicleId ID del vehículo
+     * @return array|null Datos del conductor o null
+     */
+    public function getAssignedDriver(string $vehicleId): ?array
+    {
+        $vehicle = $this->getById($vehicleId);
+        
+        if (!$vehicle || empty($vehicle['assigned_driver_id'])) {
+            return null;
+        }
+        
+        $authManager = new AuthManager();
+        return $authManager->getUserById($vehicle['assigned_driver_id']);
+    }
 }

@@ -420,6 +420,18 @@ include ROOT_PATH . '/views/layout/header.php';
                                                 title="Transferir a otra área">
                                             <i class="bi bi-arrow-left-right"></i>
                                         </button>
+                                        <!-- Asignar Conductor - Solo Owner -->
+                                        <button type="button" class="btn btn-sm btn-outline-info" 
+                                                onclick="openDriverModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>', <?= htmlspecialchars(json_encode($vehicle['assigned_driver'] ?? null)) ?>)"
+                                                title="Asignar conductor">
+                                            <i class="bi bi-person-badge"></i>
+                                        </button>
+                                        <!-- Código QR - Solo Owner -->
+                                        <button type="button" class="btn btn-sm btn-outline-dark" 
+                                                onclick="openQRModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
+                                                title="Ver código QR">
+                                            <i class="bi bi-qr-code"></i>
+                                        </button>
                                         <?php endif; ?>
                                         
                                         <?php if ($canDelete): ?>
@@ -845,6 +857,108 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
 </div>
+
+<?php if ($isOwner): ?>
+<!-- Modal Asignar Conductor -->
+<div class="modal fade" id="driverModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-badge me-2"></i>Asignar Conductor
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center mb-4">
+                    <div id="driverVehiclePhoto" class="bg-secondary rounded me-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px; overflow: hidden;">
+                        <i class="bi bi-car-front text-white fs-4"></i>
+                    </div>
+                    <div>
+                        <h6 class="mb-0" id="driverVehicleName"></h6>
+                        <span class="badge bg-dark" id="driverVehiclePlate"></span>
+                    </div>
+                </div>
+                
+                <div class="mb-3" id="currentDriverContainer" style="display: none;">
+                    <label class="form-label fw-bold">Conductor actual:</label>
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-person-circle text-info fs-4 me-2"></i>
+                            <span id="currentDriverName">Sin asignar</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="unassignDriver()">
+                            <i class="bi bi-x-circle me-1"></i>Quitar
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="mb-3" id="selectDriverContainer">
+                    <label for="selectDriver" class="form-label fw-bold">Seleccionar Conductor:</label>
+                    <select class="form-select" id="selectDriver">
+                        <option value="">Seleccionar conductor...</option>
+                        <!-- Se llena dinámicamente -->
+                    </select>
+                    <small class="text-muted">Solo se muestran usuarios con rol "driver"</small>
+                </div>
+                
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    El conductor asignado podrá registrar salidas y entradas del vehículo desde la página móvil.
+                </div>
+                
+                <input type="hidden" id="driverVehicleId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-info" onclick="assignDriver()">
+                    <i class="bi bi-person-check me-1"></i>Asignar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Código QR -->
+<div class="modal fade" id="qrModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-qr-code me-2"></i>Código QR del Vehículo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center">
+                <div class="mb-3">
+                    <h6 id="qrVehicleName" class="mb-1"></h6>
+                    <span class="badge bg-dark fs-6" id="qrVehiclePlate"></span>
+                </div>
+                
+                <div class="bg-white p-3 rounded d-inline-block mb-3" id="qrImageContainer">
+                    <!-- QR se carga dinámicamente -->
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                </div>
+                
+                <p class="text-muted small mb-3">
+                    Escanea este código QR para acceder a la página de checkout del vehículo.
+                </p>
+                
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-outline-primary" onclick="downloadQR()">
+                        <i class="bi bi-download me-2"></i>Descargar QR
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="printQR()">
+                        <i class="bi bi-printer me-2"></i>Imprimir
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <script>
 // Variables globales
@@ -1843,6 +1957,302 @@ async function confirmTransfer() {
         console.error('Error:', error);
         showAlert('error', 'Error de conexión');
     }
+}
+
+// =============================================
+// FUNCIONES PARA CONDUCTOR Y QR
+// =============================================
+
+/**
+ * Abrir modal para asignar conductor
+ */
+async function openDriverModal(vehicleId, vehicleName, plate, photoPath, currentDriver) {
+    document.getElementById('driverVehicleId').value = vehicleId;
+    document.getElementById('driverVehicleName').textContent = vehicleName;
+    document.getElementById('driverVehiclePlate').textContent = plate;
+    
+    // Foto del vehículo
+    const photoContainer = document.getElementById('driverVehiclePhoto');
+    if (photoPath) {
+        photoContainer.innerHTML = `<img src="${baseUrl}/${photoPath}" alt="${vehicleName}" style="width: 100%; height: 100%; object-fit: cover;">`;
+    } else {
+        photoContainer.innerHTML = '<i class="bi bi-car-front text-white fs-4"></i>';
+    }
+    
+    // Mostrar conductor actual si existe
+    const currentDriverContainer = document.getElementById('currentDriverContainer');
+    const selectDriverContainer = document.getElementById('selectDriverContainer');
+    
+    if (currentDriver && currentDriver.id) {
+        currentDriverContainer.style.display = 'block';
+        document.getElementById('currentDriverName').textContent = currentDriver.name || currentDriver.username || 'Conductor asignado';
+        selectDriverContainer.querySelector('label').textContent = 'Cambiar conductor:';
+    } else {
+        currentDriverContainer.style.display = 'none';
+        selectDriverContainer.querySelector('label').textContent = 'Seleccionar Conductor:';
+    }
+    
+    // Cargar lista de conductores disponibles
+    try {
+        const response = await fetch(`${baseUrl}/api/users.php?action=list&role=driver`);
+        const data = await response.json();
+        
+        const selectDriver = document.getElementById('selectDriver');
+        selectDriver.innerHTML = '<option value="">Seleccionar conductor...</option>';
+        
+        if (data.success && data.users) {
+            data.users.forEach(user => {
+                // No mostrar el conductor actual en la lista
+                if (!currentDriver || user.id !== currentDriver.id) {
+                    const option = document.createElement('option');
+                    option.value = user.id;
+                    option.textContent = `${user.name || user.username} (${user.username})`;
+                    if (user.assigned_vehicle_id && user.assigned_vehicle_id !== vehicleId) {
+                        option.textContent += ' - Ya asignado a otro vehículo';
+                        option.disabled = true;
+                    }
+                    selectDriver.appendChild(option);
+                }
+            });
+        }
+    } catch (error) {
+        console.error('Error cargando conductores:', error);
+    }
+    
+    const modal = new bootstrap.Modal(document.getElementById('driverModal'));
+    modal.show();
+}
+
+/**
+ * Asignar conductor al vehículo
+ */
+async function assignDriver() {
+    const vehicleId = document.getElementById('driverVehicleId').value;
+    const driverId = document.getElementById('selectDriver').value;
+    
+    if (!driverId) {
+        showAlert('error', 'Debes seleccionar un conductor');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'assign_driver',
+                vehicle_id: vehicleId,
+                driver_id: driverId,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        bootstrap.Modal.getInstance(document.getElementById('driverModal')).hide();
+        
+        if (data.success) {
+            showAlert('success', data.message || 'Conductor asignado exitosamente');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert('error', data.message || 'Error al asignar conductor');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('error', 'Error de conexión');
+    }
+}
+
+/**
+ * Quitar conductor del vehículo
+ */
+async function unassignDriver() {
+    const vehicleId = document.getElementById('driverVehicleId').value;
+    
+    if (!confirm('¿Estás seguro de quitar el conductor asignado?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'unassign_driver',
+                vehicle_id: vehicleId,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        bootstrap.Modal.getInstance(document.getElementById('driverModal')).hide();
+        
+        if (data.success) {
+            showAlert('success', data.message || 'Conductor removido exitosamente');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert('error', data.message || 'Error al quitar conductor');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('error', 'Error de conexión');
+    }
+}
+
+/**
+ * Abrir modal de código QR
+ */
+async function openQRModal(vehicleId, vehicleName, plate) {
+    document.getElementById('qrVehicleName').textContent = vehicleName;
+    document.getElementById('qrVehiclePlate').textContent = plate;
+    
+    const qrContainer = document.getElementById('qrImageContainer');
+    qrContainer.innerHTML = `
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+    `;
+    
+    const modal = new bootstrap.Modal(document.getElementById('qrModal'));
+    modal.show();
+    
+    // Cargar QR desde la API
+    try {
+        const response = await fetch(`${baseUrl}/api/vehicles.php?action=generate_qr&vehicle_id=${vehicleId}`);
+        const data = await response.json();
+        
+        if (data.success && data.qr_url) {
+            qrContainer.innerHTML = `<img src="${data.qr_url}" alt="Código QR" id="qrImage" style="max-width: 250px;">`;
+            qrContainer.dataset.vehicleId = vehicleId;
+            qrContainer.dataset.plate = plate;
+        } else {
+            qrContainer.innerHTML = `
+                <div class="text-danger">
+                    <i class="bi bi-exclamation-triangle fs-1"></i>
+                    <p class="mb-0 mt-2">Error al generar QR</p>
+                </div>
+            `;
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        qrContainer.innerHTML = `
+            <div class="text-danger">
+                <i class="bi bi-exclamation-triangle fs-1"></i>
+                <p class="mb-0 mt-2">Error de conexión</p>
+            </div>
+        `;
+    }
+}
+
+/**
+ * Descargar código QR
+ */
+function downloadQR() {
+    const qrImage = document.getElementById('qrImage');
+    const qrContainer = document.getElementById('qrImageContainer');
+    
+    if (!qrImage) {
+        showAlert('error', 'No hay código QR para descargar');
+        return;
+    }
+    
+    const plate = qrContainer.dataset.plate || 'vehiculo';
+    
+    // Crear enlace de descarga
+    const link = document.createElement('a');
+    link.href = qrImage.src;
+    link.download = `QR_${plate}.png`;
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+/**
+ * Imprimir código QR
+ */
+function printQR() {
+    const qrImage = document.getElementById('qrImage');
+    const qrContainer = document.getElementById('qrImageContainer');
+    
+    if (!qrImage) {
+        showAlert('error', 'No hay código QR para imprimir');
+        return;
+    }
+    
+    const vehicleName = document.getElementById('qrVehicleName').textContent;
+    const plate = document.getElementById('qrVehiclePlate').textContent;
+    
+    // Crear ventana de impresión
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>QR - ${plate}</title>
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    text-align: center;
+                    padding: 20px;
+                }
+                .qr-container {
+                    border: 2px solid #333;
+                    padding: 20px;
+                    display: inline-block;
+                    border-radius: 10px;
+                }
+                .vehicle-name {
+                    font-size: 18px;
+                    font-weight: bold;
+                    margin-bottom: 10px;
+                }
+                .plate {
+                    font-size: 24px;
+                    font-weight: bold;
+                    background: #333;
+                    color: white;
+                    padding: 5px 15px;
+                    border-radius: 5px;
+                    display: inline-block;
+                    margin-bottom: 15px;
+                }
+                .qr-image {
+                    max-width: 300px;
+                }
+                .instructions {
+                    margin-top: 15px;
+                    font-size: 12px;
+                    color: #666;
+                }
+                @media print {
+                    body { margin: 0; }
+                    .qr-container { border: 2px solid #000; }
+                }
+            </style>
+        </head>
+        <body onload="window.print(); window.close();">
+            <div class="qr-container">
+                <div class="vehicle-name">${vehicleName}</div>
+                <div class="plate">${plate}</div>
+                <div>
+                    <img src="${qrImage.src}" class="qr-image" alt="QR Code">
+                </div>
+                <div class="instructions">
+                    Escanea para registrar salida/entrada
+                </div>
+            </div>
+        </body>
+        </html>
+    `);
+    printWindow.document.close();
 }
 </script>
 

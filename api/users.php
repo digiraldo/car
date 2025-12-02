@@ -90,8 +90,11 @@ switch ($action) {
         $canManageUsers = Middleware::canManageUsers();
         $contextualRole = Middleware::getUserRoleInSelectedArea();
         
-        // Editor NO puede listar usuarios
-        if (!$canManageUsers) {
+        // Filtro por rol específico (ej: ?role=driver)
+        $roleFilter = $_GET['role'] ?? '';
+        
+        // Editor NO puede listar usuarios (excepto filtro por conductor para asignación de vehículos)
+        if (!$canManageUsers && $roleFilter !== 'driver') {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para listar usuarios'], 403);
         }
         
@@ -99,13 +102,21 @@ switch ($action) {
         
         $users = $authManager->getAllUsers($includeInactive);
         
+        // Aplicar filtro por rol si se especifica
+        if (!empty($roleFilter)) {
+            $users = array_filter($users, function($user) use ($roleFilter) {
+                return ($user['role'] ?? '') === $roleFilter;
+            });
+            $users = array_values($users);
+        }
+        
         // Remover contraseñas y agregar info de áreas
         $areaManager = new AreaManager();
         $allAreas = $areaManager->getAll();
         $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
         
-        // Filtrar usuarios según rol contextual
-        if (!$isOwner && $selectedAreaId) {
+        // Filtrar usuarios según rol contextual (excepto si hay filtro por rol)
+        if (!$isOwner && $selectedAreaId && empty($roleFilter)) {
             $area = $areaManager->getById($selectedAreaId);
             $filteredUsers = [];
             
@@ -133,6 +144,12 @@ switch ($action) {
             $users = $filteredUsers;
         }
         
+        // Para conductores, agregar información del vehículo asignado
+        $vehicleManager = null;
+        if ($roleFilter === 'driver') {
+            $vehicleManager = new VehicleManager();
+        }
+        
         foreach ($users as &$user) {
             unset($user['password']);
             
@@ -148,6 +165,18 @@ switch ($action) {
                 }
             }
             $user['assigned_areas'] = $userAreas;
+            
+            // Agregar vehículo asignado si es conductor
+            if ($roleFilter === 'driver' && $vehicleManager) {
+                $assignedVehicle = $vehicleManager->getVehicleByDriver($user['id']);
+                $user['assigned_vehicle_id'] = $assignedVehicle ? $assignedVehicle['id'] : null;
+                $user['assigned_vehicle'] = $assignedVehicle ? [
+                    'id' => $assignedVehicle['id'],
+                    'plate' => $assignedVehicle['plate'],
+                    'brand' => $assignedVehicle['brand'],
+                    'model' => $assignedVehicle['model']
+                ] : null;
+            }
         }
         
         jsonResponse([

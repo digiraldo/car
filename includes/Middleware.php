@@ -914,4 +914,135 @@ class Middleware
         // Solo admins del área pueden cancelar
         return self::isAreaAdmin($areaId);
     }
+    
+    // =====================================================
+    // MÉTODOS PARA ROL DRIVER (CONDUCTOR)
+    // =====================================================
+    
+    /**
+     * Verificar si el usuario actual es un Driver
+     * @return bool
+     */
+    public static function isDriver(): bool
+    {
+        return isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'driver';
+    }
+    
+    /**
+     * Verificar si el driver tiene acceso al vehículo especificado
+     * @param string $vehicleId ID del vehículo
+     * @return bool
+     */
+    public static function isDriverForVehicle(string $vehicleId): bool
+    {
+        if (!self::isDriver()) {
+            return false;
+        }
+        
+        $userId = self::getUserId();
+        if (!$userId) {
+            return false;
+        }
+        
+        // Verificar que el vehículo está asignado a este conductor
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($vehicleId);
+        
+        return $vehicle && ($vehicle['assigned_driver_id'] ?? '') === $userId;
+    }
+    
+    /**
+     * Obtener el vehículo asignado al driver actual
+     * @return array|null Datos del vehículo o null
+     */
+    public static function getDriverVehicle(): ?array
+    {
+        if (!self::isDriver()) {
+            return null;
+        }
+        
+        $userId = self::getUserId();
+        if (!$userId) {
+            return null;
+        }
+        
+        $vehicleManager = new VehicleManager();
+        $vehicles = $vehicleManager->getAll();
+        
+        foreach ($vehicles as $vehicle) {
+            if (($vehicle['assigned_driver_id'] ?? '') === $userId) {
+                return $vehicle;
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Verificar si el driver puede crear una salida en su vehículo
+     * @param string $vehicleId ID del vehículo
+     * @return bool
+     */
+    public static function canDriverCheckout(string $vehicleId): bool
+    {
+        if (!self::isDriverForVehicle($vehicleId)) {
+            return false;
+        }
+        
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($vehicleId);
+        
+        // Solo puede salir si el vehículo está disponible
+        return $vehicle && $vehicle['status'] === 'available';
+    }
+    
+    /**
+     * Verificar si el driver puede registrar retorno de una salida
+     * @param string $rentalId ID de la renta
+     * @return bool
+     */
+    public static function canDriverCheckin(string $rentalId): bool
+    {
+        if (!self::isDriver()) {
+            return false;
+        }
+        
+        $userId = self::getUserId();
+        $rentalManager = new RentalManager();
+        $rental = $rentalManager->getById($rentalId);
+        
+        if (!$rental) {
+            return false;
+        }
+        
+        // El driver solo puede cerrar sus propias salidas activas
+        return $rental['created_by'] === $userId && $rental['status'] === 'in_progress';
+    }
+    
+    /**
+     * Verificar acceso a la página de driver (driver-checkout.php)
+     * Requiere ser driver o tener token QR válido
+     * @param string|null $vehicleId ID del vehículo
+     * @param string|null $qrToken Token del QR
+     * @return bool
+     */
+    public static function canAccessDriverPage(?string $vehicleId = null, ?string $qrToken = null): bool
+    {
+        // Si es driver con vehículo asignado
+        if (self::isDriver() && $vehicleId && self::isDriverForVehicle($vehicleId)) {
+            return true;
+        }
+        
+        // Si tiene token QR válido
+        if ($vehicleId && $qrToken) {
+            $vehicleManager = new VehicleManager();
+            $vehicle = $vehicleManager->getById($vehicleId);
+            
+            if ($vehicle && ($vehicle['qr_token'] ?? '') === $qrToken) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
 }
