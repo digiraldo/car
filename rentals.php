@@ -35,6 +35,14 @@ $canDelete = $contextualRole === 'primary_admin' || $isOwner;
 $rentalManager = new RentalManager();
 $vehicleManager = new VehicleManager();
 $areaManager = new AreaManager();
+$tripConfigManager = new TripConfigManager();
+
+// Obtener configuración de salidas (destinos y propósitos)
+$tripDestinations = $tripConfigManager->getDestinations();
+$tripPurposes = $tripConfigManager->getPurposes();
+$vehicleExpenses = $tripConfigManager->getVehicleExpenses();
+$allowCustomDestination = $tripConfigManager->allowCustomDestination();
+$allowCustomPurpose = $tripConfigManager->allowCustomPurpose();
 
 // Obtener IDs de vehículos accesibles
 if ($selectedVehicleId) {
@@ -312,7 +320,8 @@ include ROOT_PATH . '/views/layout/header.php';
                     <thead>
                         <tr>
                             <th>Vehículo</th>
-                            <th>Responsable</th>
+                            <th>Tipo</th>
+                            <th>Cliente/Responsable</th>
                             <th>Destino</th>
                             <th>Salida</th>
                             <th>Retorno</th>
@@ -322,7 +331,25 @@ include ROOT_PATH . '/views/layout/header.php';
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($rentals as $rental): ?>
+                        <?php foreach ($rentals as $rental): 
+                            $tripType = $rental['trip_type'] ?? 'rental';
+                            $tripTypes = RentalManager::getTripTypes();
+                            $tripTypeInfo = $tripTypes[$tripType] ?? ['label' => $tripType, 'color' => 'secondary', 'icon' => 'question'];
+                            
+                            // Obtener responsable según tipo
+                            $responsable = $rental['assigned_to'];
+                            if ($tripType === 'rental' && isset($rental['client']['name'])) {
+                                $responsable = $rental['client']['name'];
+                            } elseif (isset($rental['internal']['responsible'])) {
+                                $responsable = $rental['internal']['responsible'];
+                            }
+                            
+                            // Obtener destino según tipo
+                            $destino = $rental['destination'] ?? '';
+                            if (isset($rental['internal']['destination'])) {
+                                $destino = $rental['internal']['destination'];
+                            }
+                        ?>
                         <tr data-status="<?= htmlspecialchars($rental['status']) ?>">
                             <td>
                                 <div class="d-flex align-items-center">
@@ -333,11 +360,16 @@ include ROOT_PATH . '/views/layout/header.php';
                                     </div>
                                 </div>
                             </td>
-                            <td><?= htmlspecialchars($rental['assigned_to']) ?></td>
                             <td>
-                                <?php if ($rental['destination']): ?>
-                                    <span title="<?= htmlspecialchars($rental['purpose'] ?? '') ?>">
-                                        <?= htmlspecialchars($rental['destination']) ?>
+                                <span class="badge bg-<?= $tripTypeInfo['color'] ?>">
+                                    <i class="bi bi-<?= $tripTypeInfo['icon'] ?> me-1"></i><?= $tripTypeInfo['label'] ?>
+                                </span>
+                            </td>
+                            <td><?= htmlspecialchars($responsable) ?></td>
+                            <td>
+                                <?php if ($destino): ?>
+                                    <span title="<?= htmlspecialchars($rental['internal']['purpose'] ?? $rental['purpose'] ?? '') ?>">
+                                        <?= htmlspecialchars($destino) ?>
                                     </span>
                                 <?php else: ?>
                                     <span class="text-muted">-</span>
@@ -345,17 +377,21 @@ include ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td>
                                 <small>
-                                    <?= date('d/m/Y H:i', strtotime($rental['departure_datetime'])) ?>
+                                    <?= date('d/m/Y H:i', strtotime($rental['departure']['datetime'] ?? $rental['departure_datetime'])) ?>
                                     <br>
-                                    <span class="text-muted"><?= number_format($rental['departure_odometer']) ?> km</span>
+                                    <span class="text-muted"><?= number_format($rental['departure']['odometer'] ?? $rental['departure_odometer']) ?> km</span>
                                 </small>
                             </td>
                             <td>
-                                <?php if ($rental['return_datetime']): ?>
+                                <?php 
+                                $returnDatetime = $rental['return']['datetime'] ?? $rental['return_datetime'] ?? null;
+                                $returnOdometer = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? null;
+                                ?>
+                                <?php if ($returnDatetime): ?>
                                 <small>
-                                    <?= date('d/m/Y H:i', strtotime($rental['return_datetime'])) ?>
+                                    <?= date('d/m/Y H:i', strtotime($returnDatetime)) ?>
                                     <br>
-                                    <span class="text-muted"><?= number_format($rental['return_odometer']) ?> km</span>
+                                    <span class="text-muted"><?= number_format($returnOdometer) ?> km</span>
                                 </small>
                                 <?php else: ?>
                                     <span class="text-muted">-</span>
@@ -434,101 +470,180 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
-<!-- Modal Nueva/Editar Salida -->
+<!-- Modal Nueva/Editar Salida (Check-out) -->
 <div class="modal fade" id="rentalModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <div class="modal-header">
+            <div class="modal-header bg-success text-white">
                 <h5 class="modal-title" id="rentalModalTitle">
-                    <i class="bi bi-car-front me-2"></i>Nueva Salida
+                    <i class="bi bi-box-arrow-right me-2"></i>Nueva Salida
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form id="rentalForm">
                 <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                 <input type="hidden" name="id" id="rentalId">
                 <input type="hidden" name="action" id="rentalAction" value="create">
+                <input type="hidden" name="trip_type" id="tripTypeValue" value="rental">
                 
                 <div class="modal-body">
                     <div class="row g-3">
+                        <!-- Tipo de Salida - 3 Botones Grandes -->
+                        <div class="col-12">
+                            <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
+                            <div class="row g-2" id="tripTypeSelector">
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
+                                        <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Renta</span>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
+                                        <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Diligencia</span>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
+                                        <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Otro</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
                         <!-- Vehículo -->
                         <div class="col-12">
                             <label for="vehicleSelect" class="form-label fw-bold">
                                 <i class="bi bi-car-front me-1"></i>Vehículo <span class="text-danger">*</span>
                             </label>
                             <select class="form-select" id="vehicleSelect" name="vehicle_id" required>
-                                <option value="">Seleccionar vehículo...</option>
+                                <option value="">Seleccionar vehículo disponible...</option>
                                 <?php foreach ($availableVehicles as $vehicle): ?>
                                 <option value="<?= $vehicle['id'] ?>" 
                                         data-mileage="<?= $vehicle['mileage'] ?>"
+                                        data-rate="<?= $vehicle['rate_per_km'] ?? 0 ?>"
                                         data-info="<?= htmlspecialchars($vehicle['info']) ?>">
-                                    <?= htmlspecialchars($vehicle['info']) ?> - 
-                                    <span class="text-muted"><?= htmlspecialchars($vehicle['area_name']) ?></span>
+                                    <?= htmlspecialchars($vehicle['plate'] . ' - ' . $vehicle['brand'] . ' ' . $vehicle['model']) ?>
+                                    (<?= number_format($vehicle['mileage']) ?> km) - <?= htmlspecialchars($vehicle['area_name']) ?>
                                 </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
                         
-                        <!-- Responsable -->
-                        <div class="col-md-6">
-                            <label for="assignedTo" class="form-label fw-bold">
-                                <i class="bi bi-person me-1"></i>Responsable <span class="text-danger">*</span>
-                            </label>
-                            <input type="text" class="form-control" id="assignedTo" name="assigned_to" 
-                                   required placeholder="Nombre del conductor/responsable">
+                        <!-- ======== SECCIÓN CLIENTE (solo para Renta) ======== -->
+                        <div class="col-12" id="clientSection">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-person me-2"></i>Datos del Cliente</h6>
                         </div>
                         
-                        <!-- Destino -->
-                        <div class="col-md-6">
-                            <label for="destination" class="form-label fw-bold">
-                                <i class="bi bi-geo-alt me-1"></i>Destino
-                            </label>
-                            <input type="text" class="form-control" id="destination" name="destination" 
-                                   placeholder="Lugar de destino">
+                        <div class="col-md-6 client-field">
+                            <label for="clientName" class="form-label">Nombre <span class="text-danger client-required">*</span></label>
+                            <input type="text" class="form-control" id="clientName" name="client_name" placeholder="Nombre del cliente">
                         </div>
                         
-                        <!-- Motivo -->
+                        <div class="col-md-6 client-field">
+                            <label for="clientPhone" class="form-label">Teléfono</label>
+                            <input type="tel" class="form-control" id="clientPhone" name="client_phone" placeholder="+57 300 123 4567">
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="clientEmail" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="clientEmail" name="client_email" placeholder="correo@ejemplo.com">
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="clientDocument" class="form-label">Documento / Licencia</label>
+                            <input type="text" class="form-control" id="clientDocument" name="client_document" placeholder="CC / Pasaporte / Licencia">
+                        </div>
+                        
+                        <!-- ======== SECCIÓN INTERNA (Diligencia/Otro) ======== -->
+                        <div class="col-12 internal-section" style="display: none;">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-signpost-2 me-2"></i>Información del Viaje</h6>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="responsibleName" class="form-label">Responsable <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="responsibleName" name="responsible_name" placeholder="Nombre del responsable">
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="destinationSelect" class="form-label">Destino</label>
+                            <select class="form-select" id="destinationSelect" name="destination_select">
+                                <option value="">Seleccionar destino...</option>
+                                <?php foreach ($tripDestinations as $dest): ?>
+                                <option value="<?= htmlspecialchars($dest) ?>"><?= htmlspecialchars($dest) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($allowCustomDestination): ?>
+                                <option value="_custom">📝 Otro (especificar)</option>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field custom-destination-field" style="display: none;">
+                            <label for="customDestination" class="form-label">Destino Personalizado</label>
+                            <input type="text" class="form-control" id="customDestination" name="custom_destination" placeholder="Especifique el destino">
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="purposeSelect" class="form-label">Propósito</label>
+                            <select class="form-select" id="purposeSelect" name="purpose_select">
+                                <option value="">Seleccionar propósito...</option>
+                                <?php foreach ($tripPurposes as $purp): ?>
+                                <option value="<?= htmlspecialchars($purp) ?>"><?= htmlspecialchars($purp) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($allowCustomPurpose): ?>
+                                <option value="_custom">📝 Otro (especificar)</option>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field custom-purpose-field" style="display: none;">
+                            <label for="customPurpose" class="form-label">Propósito Personalizado</label>
+                            <input type="text" class="form-control" id="customPurpose" name="custom_purpose" placeholder="Especifique el propósito">
+                        </div>
+                        
+                        <div class="col-12 internal-field" style="display: none;">
+                            <label for="tripDescription" class="form-label">Descripción adicional</label>
+                            <input type="text" class="form-control" id="tripDescription" name="trip_description" placeholder="Detalles adicionales del viaje...">
+                        </div>
+                        
+                        <!-- ======== DATOS DE SALIDA (siempre visible) ======== -->
                         <div class="col-12">
-                            <label for="purpose" class="form-label fw-bold">
-                                <i class="bi bi-card-text me-1"></i>Motivo/Propósito
-                            </label>
-                            <input type="text" class="form-control" id="purpose" name="purpose" 
-                                   placeholder="Motivo de la salida">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-calendar-event me-2"></i>Datos de Salida</h6>
                         </div>
                         
-                        <!-- Fecha/Hora Salida -->
-                        <div class="col-md-6">
-                            <label for="departureDatetime" class="form-label fw-bold">
-                                <i class="bi bi-calendar-event me-1"></i>Fecha/Hora Salida <span class="text-danger">*</span>
-                            </label>
-                            <input type="datetime-local" class="form-control" id="departureDatetime" 
-                                   name="departure_datetime" required>
+                        <div class="col-md-3">
+                            <label for="checkoutDate" class="form-label">Fecha <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="checkoutDate" name="checkout_date" value="<?= date('Y-m-d') ?>" required>
                         </div>
                         
-                        <!-- Fecha/Hora Retorno Esperado -->
-                        <div class="col-md-6">
-                            <label for="expectedReturn" class="form-label fw-bold">
-                                <i class="bi bi-calendar-check me-1"></i>Retorno Esperado
-                            </label>
-                            <input type="datetime-local" class="form-control" id="expectedReturn" 
-                                   name="expected_return">
+                        <div class="col-md-3">
+                            <label for="checkoutTime" class="form-label">Hora <span class="text-danger">*</span></label>
+                            <input type="time" class="form-control" id="checkoutTime" name="checkout_time" value="<?= date('H:i') ?>" required>
                         </div>
                         
-                        <!-- Kilometraje Salida -->
-                        <div class="col-md-6">
-                            <label for="departureOdometer" class="form-label fw-bold">
-                                <i class="bi bi-speedometer2 me-1"></i>Kilometraje Salida <span class="text-danger">*</span>
-                            </label>
+                        <div class="col-md-3">
+                            <label for="departureOdometer" class="form-label">Km Inicial <span class="text-danger">*</span></label>
                             <div class="input-group">
-                                <input type="number" class="form-control" id="departureOdometer" 
-                                       name="departure_odometer" required min="0">
+                                <input type="number" class="form-control" id="departureOdometer" name="departure_odometer" min="0" required>
                                 <span class="input-group-text">km</span>
                             </div>
                         </div>
                         
-                        <!-- Combustible Inicial -->
+                        <div class="col-md-3 rental-rate-field">
+                            <label for="ratePerKm" class="form-label">Tarifa/Km</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" class="form-control" id="ratePerKm" name="rate_per_km" step="0.01" min="0" value="0">
+                            </div>
+                        </div>
+                        
                         <div class="col-md-6">
-                            <label for="fuelStart" class="form-label fw-bold">
+                            <label for="fuelStart" class="form-label">
                                 <i class="bi bi-fuel-pump me-1"></i>Combustible Inicial
                             </label>
                             <select class="form-select" id="fuelStart" name="fuel_start">
@@ -540,9 +655,8 @@ include ROOT_PATH . '/views/layout/header.php';
                             </select>
                         </div>
                         
-                        <!-- Condición del Vehículo -->
                         <div class="col-md-6">
-                            <label for="vehicleConditionStart" class="form-label fw-bold">
+                            <label for="vehicleConditionStart" class="form-label">
                                 <i class="bi bi-check2-square me-1"></i>Condición del Vehículo
                             </label>
                             <select class="form-select" id="vehicleConditionStart" name="vehicle_condition_start">
@@ -554,21 +668,17 @@ include ROOT_PATH . '/views/layout/header.php';
                             </select>
                         </div>
                         
-                        <!-- Notas -->
                         <div class="col-12">
-                            <label for="notes" class="form-label fw-bold">
-                                <i class="bi bi-journal-text me-1"></i>Notas
-                            </label>
-                            <textarea class="form-control" id="notes" name="notes" rows="2" 
-                                      placeholder="Observaciones adicionales"></textarea>
+                            <label for="notesCheckout" class="form-label">Notas de salida</label>
+                            <textarea class="form-control" id="notesCheckout" name="notes" rows="2" placeholder="Observaciones sobre el estado del vehículo..."></textarea>
                         </div>
                     </div>
                 </div>
                 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-lg me-1"></i>Guardar
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-box-arrow-right me-2"></i>Registrar Salida
                     </button>
                 </div>
             </form>
@@ -578,11 +688,11 @@ include ROOT_PATH . '/views/layout/header.php';
 
 <!-- Modal Registrar Retorno (Check-in) -->
 <div class="modal fade" id="checkinModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <div class="modal-header bg-success text-white">
+            <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title">
-                    <i class="bi bi-box-arrow-in-down me-2"></i>Registrar Retorno
+                    <i class="bi bi-box-arrow-in-left me-2"></i>Check-in (Retorno)
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -590,41 +700,139 @@ include ROOT_PATH . '/views/layout/header.php';
                 <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                 <input type="hidden" name="id" id="checkinRentalId">
                 <input type="hidden" name="action" value="checkin">
+                <input type="hidden" name="trip_type" id="checkinTripType" value="rental">
+                <input type="hidden" name="rate_per_km" id="checkinRatePerKm" value="0">
                 
                 <div class="modal-body">
-                    <!-- Info del vehículo -->
-                    <div class="alert alert-info mb-3">
-                        <strong id="checkinVehicleInfo"></strong>
-                        <br>
-                        <small>Km salida: <span id="checkinDepartureKm"></span></small>
+                    <!-- Info del viaje -->
+                    <div class="alert alert-info mb-3" id="checkinRentalInfo">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong id="checkinVehicleInfo">Vehículo</strong>
+                                <br>
+                                <small>
+                                    <span id="checkinTripTypeLabel" class="badge bg-secondary me-1">Tipo</span>
+                                    <span id="checkinClientInfo">Cliente/Responsable</span>
+                                </small>
+                            </div>
+                            <div class="text-end">
+                                <small class="text-muted">Km salida</small>
+                                <br>
+                                <strong id="checkinDepartureKm">0</strong> km
+                            </div>
+                        </div>
                     </div>
                     
                     <div class="row g-3">
-                        <!-- Fecha/Hora Retorno -->
-                        <div class="col-12">
-                            <label for="returnDatetime" class="form-label fw-bold">
-                                <i class="bi bi-calendar-event me-1"></i>Fecha/Hora Retorno <span class="text-danger">*</span>
-                            </label>
-                            <input type="datetime-local" class="form-control" id="returnDatetime" 
-                                   name="return_datetime" required>
+                        <!-- Datos de retorno -->
+                        <div class="col-md-4">
+                            <label for="checkinDate" class="form-label">Fecha Retorno <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="checkinDate" name="checkin_date" value="<?= date('Y-m-d') ?>" required>
                         </div>
                         
-                        <!-- Kilometraje Retorno -->
-                        <div class="col-12">
-                            <label for="returnOdometer" class="form-label fw-bold">
-                                <i class="bi bi-speedometer2 me-1"></i>Kilometraje Retorno <span class="text-danger">*</span>
-                            </label>
+                        <div class="col-md-4">
+                            <label for="checkinTime" class="form-label">Hora Retorno <span class="text-danger">*</span></label>
+                            <input type="time" class="form-control" id="checkinTime" name="checkin_time" value="<?= date('H:i') ?>" required>
+                        </div>
+                        
+                        <div class="col-md-4">
+                            <label for="returnOdometer" class="form-label">Km Final <span class="text-danger">*</span></label>
                             <div class="input-group">
-                                <input type="number" class="form-control" id="returnOdometer" 
-                                       name="return_odometer" required min="0">
+                                <input type="number" class="form-control" id="returnOdometer" name="return_odometer" min="0" required>
                                 <span class="input-group-text">km</span>
                             </div>
-                            <div class="form-text" id="kmTraveledInfo"></div>
+                        </div>
+                        
+                        <!-- Cálculo de costos (solo para tipo rental) -->
+                        <div class="col-12 rental-costs-section">
+                            <div class="card border">
+                                <div class="card-header bg-transparent border-bottom py-2">
+                                    <i class="bi bi-calculator me-2"></i>Cálculo de Costos
+                                </div>
+                                <div class="card-body">
+                                    <div class="row g-3">
+                                        <div class="col-md-4 text-center">
+                                            <label class="form-label small text-muted">Km Recorridos</label>
+                                            <div class="fs-4 fw-bold text-primary" id="kmTraveledDisplay">0 km</div>
+                                        </div>
+                                        <div class="col-md-4 text-center">
+                                            <label class="form-label small text-muted">Tarifa/Km</label>
+                                            <div class="fs-4" id="rateDisplay">$0.00</div>
+                                        </div>
+                                        <div class="col-md-4 text-center">
+                                            <label class="form-label small text-muted">Costo Renta</label>
+                                            <div class="fs-4 fw-bold text-success" id="rentalCostDisplay">$0.00</div>
+                                        </div>
+                                    </div>
+                                    
+                                    <hr>
+                                    
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label for="additionalCharges" class="form-label">Aportes Adicionales (+)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control" id="additionalCharges" name="additional_charges" step="0.01" min="0" value="0">
+                                            </div>
+                                            <input type="text" class="form-control form-control-sm mt-1" id="additionalChargesDesc" name="additional_charges_desc" placeholder="Descripción (gasolina, peajes, etc.)">
+                                        </div>
+                                        
+                                        <div class="col-md-6">
+                                            <label for="discounts" class="form-label">Gastos a Reembolsar (-)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control" id="discounts" name="discounts" step="0.01" min="0" value="0">
+                                            </div>
+                                            <input type="text" class="form-control form-control-sm mt-1" id="discountsDesc" name="discounts_desc" placeholder="Descripción (descuento, reembolso, etc.)">
+                                        </div>
+                                    </div>
+                                    
+                                    <hr>
+                                    
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fs-5">TOTAL A PAGAR:</span>
+                                        <span class="fs-3 fw-bold text-success" id="totalAmountDisplay">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Gastos del vehículo (para errand/other) -->
+                        <div class="col-12 errand-expenses-section" style="display: none;">
+                            <div class="card border">
+                                <div class="card-header bg-transparent border-bottom py-2">
+                                    <i class="bi bi-receipt me-2"></i>Gastos del Vehículo
+                                </div>
+                                <div class="card-body">
+                                    <div class="row g-2" id="vehicleExpensesContainer">
+                                        <?php foreach ($vehicleExpenses as $expense): ?>
+                                        <div class="col-md-6">
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text" style="min-width: 140px;">
+                                                    <input type="checkbox" class="form-check-input me-2 expense-checkbox" 
+                                                           value="<?= htmlspecialchars($expense) ?>" data-expense="<?= htmlspecialchars($expense) ?>">
+                                                    <?= htmlspecialchars($expense) ?>
+                                                </span>
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control expense-amount" 
+                                                       data-expense="<?= htmlspecialchars($expense) ?>" 
+                                                       step="0.01" min="0" value="0" disabled>
+                                            </div>
+                                        </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <hr>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span>Total Gastos:</span>
+                                        <span class="fs-5 fw-bold text-danger" id="totalExpensesDisplay">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         
                         <!-- Combustible Final -->
                         <div class="col-md-6">
-                            <label for="fuelEnd" class="form-label fw-bold">
+                            <label for="fuelEnd" class="form-label">
                                 <i class="bi bi-fuel-pump me-1"></i>Combustible
                             </label>
                             <select class="form-select" id="fuelEnd" name="fuel_end">
@@ -636,7 +844,7 @@ include ROOT_PATH . '/views/layout/header.php';
                         
                         <!-- Condición Final -->
                         <div class="col-md-6">
-                            <label for="vehicleConditionEnd" class="form-label fw-bold">
+                            <label for="vehicleConditionEnd" class="form-label">
                                 <i class="bi bi-check2-square me-1"></i>Condición
                             </label>
                             <select class="form-select" id="vehicleConditionEnd" name="vehicle_condition_end">
@@ -651,8 +859,7 @@ include ROOT_PATH . '/views/layout/header.php';
                         <!-- Requiere mantenimiento -->
                         <div class="col-12">
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="needsMaintenance" 
-                                       name="needs_maintenance" value="1">
+                                <input class="form-check-input" type="checkbox" id="needsMaintenance" name="needs_maintenance" value="1">
                                 <label class="form-check-label" for="needsMaintenance">
                                     <i class="bi bi-tools me-1"></i>Requiere mantenimiento
                                 </label>
@@ -661,19 +868,17 @@ include ROOT_PATH . '/views/layout/header.php';
                         
                         <!-- Notas de retorno -->
                         <div class="col-12">
-                            <label for="returnNotes" class="form-label fw-bold">
-                                <i class="bi bi-journal-text me-1"></i>Observaciones
-                            </label>
+                            <label for="returnNotes" class="form-label">Observaciones</label>
                             <textarea class="form-control" id="returnNotes" name="return_notes" rows="2" 
-                                      placeholder="Novedades o comentarios del retorno"></textarea>
+                                      placeholder="Observaciones sobre el estado del vehículo al retorno..."></textarea>
                         </div>
                     </div>
                 </div>
                 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-success">
-                        <i class="bi bi-check-lg me-1"></i>Registrar Retorno
+                    <button type="submit" class="btn btn-primary" id="checkinSubmitBtn">
+                        <i class="bi bi-box-arrow-in-left me-2"></i>Registrar Retorno
                     </button>
                 </div>
             </form>
@@ -745,8 +950,18 @@ const csrfToken = '<?= generateCsrfToken() ?>';
 let currentRentalId = null;
 let currentRentalData = null;
 let dataTable = null;
+let currentTripType = 'rental';
+let departureKm = 0;
+let ratePerKm = 0;
 
-// Inicializar DataTable
+// Tipos de salida
+const tripTypes = {
+    rental: { label: 'Renta', color: 'success', icon: 'cash-stack' },
+    errand: { label: 'Diligencia', color: 'info', icon: 'signpost-2' },
+    other: { label: 'Otro', color: 'secondary', icon: 'three-dots' }
+};
+
+// Inicializar DataTable y eventos
 document.addEventListener('DOMContentLoaded', function() {
     // Inicializar DataTable si hay datos
     if (document.querySelector('#rentalsTable tbody tr')) {
@@ -754,60 +969,178 @@ document.addEventListener('DOMContentLoaded', function() {
             language: {
                 url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
             },
-            order: [[3, 'desc']], // Ordenar por fecha de salida descendente
+            order: [[4, 'desc']],
             pageLength: 25,
             responsive: true,
             columnDefs: [
-                { orderable: false, targets: -1 } // Deshabilitar orden en columna acciones
+                { orderable: false, targets: -1 }
             ]
         });
     }
-    
-    // Establecer fecha/hora actual por defecto
-    const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    document.getElementById('departureDatetime').value = now.toISOString().slice(0, 16);
-    document.getElementById('returnDatetime').value = now.toISOString().slice(0, 16);
     
     // Filtros de estado
     document.querySelectorAll('.filter-btn').forEach(btn => {
         btn.addEventListener('click', function() {
             document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
-            
-            const filter = this.dataset.filter;
-            filterTable(filter);
+            filterTable(this.dataset.filter);
         });
     });
     
-    // Actualizar kilometraje cuando cambia el vehículo
+    // Selector de tipo de salida
+    document.querySelectorAll('.trip-type-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            selectTripType(this.dataset.type);
+        });
+    });
+    
+    // Cambio de vehículo - actualizar km y tarifa
     document.getElementById('vehicleSelect').addEventListener('change', function() {
         const selected = this.options[this.selectedIndex];
         if (selected.value) {
             document.getElementById('departureOdometer').value = selected.dataset.mileage || 0;
+            document.getElementById('ratePerKm').value = selected.dataset.rate || 0;
         }
     });
     
-    // Calcular km recorridos en check-in
-    document.getElementById('returnOdometer').addEventListener('input', function() {
-        const departureKm = parseInt(document.getElementById('checkinDepartureKm').textContent.replace(/,/g, '')) || 0;
-        const returnKm = parseInt(this.value) || 0;
-        const traveled = returnKm - departureKm;
-        
-        if (traveled >= 0) {
-            document.getElementById('kmTraveledInfo').textContent = `Km recorridos: ${traveled.toLocaleString()} km`;
-            document.getElementById('kmTraveledInfo').classList.remove('text-danger');
+    // Destino personalizado
+    document.getElementById('destinationSelect')?.addEventListener('change', function() {
+        const customField = document.querySelector('.custom-destination-field');
+        if (this.value === '_custom') {
+            customField.style.display = 'block';
+            document.getElementById('customDestination').required = true;
         } else {
-            document.getElementById('kmTraveledInfo').textContent = 'El kilometraje no puede ser menor al de salida';
-            document.getElementById('kmTraveledInfo').classList.add('text-danger');
+            customField.style.display = 'none';
+            document.getElementById('customDestination').required = false;
+            document.getElementById('customDestination').value = '';
         }
     });
+    
+    // Propósito personalizado
+    document.getElementById('purposeSelect')?.addEventListener('change', function() {
+        const customField = document.querySelector('.custom-purpose-field');
+        if (this.value === '_custom') {
+            customField.style.display = 'block';
+            document.getElementById('customPurpose').required = true;
+        } else {
+            customField.style.display = 'none';
+            document.getElementById('customPurpose').required = false;
+            document.getElementById('customPurpose').value = '';
+        }
+    });
+    
+    // Calcular costos en check-in
+    document.getElementById('returnOdometer').addEventListener('input', calculateCheckinCosts);
+    document.getElementById('additionalCharges')?.addEventListener('input', calculateCheckinCosts);
+    document.getElementById('discounts')?.addEventListener('input', calculateCheckinCosts);
+    
+    // Checkboxes de gastos
+    document.querySelectorAll('.expense-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            const amountInput = this.closest('.input-group').querySelector('.expense-amount');
+            amountInput.disabled = !this.checked;
+            if (!this.checked) amountInput.value = 0;
+            calculateExpenses();
+        });
+    });
+    
+    document.querySelectorAll('.expense-amount').forEach(input => {
+        input.addEventListener('input', calculateExpenses);
+    });
 });
+
+// Seleccionar tipo de salida
+function selectTripType(type) {
+    currentTripType = type;
+    document.getElementById('tripTypeValue').value = type;
+    
+    // Actualizar botones
+    document.querySelectorAll('.trip-type-btn').forEach(btn => {
+        const btnType = btn.dataset.type;
+        btn.classList.remove('active', 'btn-success', 'btn-info', 'btn-secondary', 
+                            'btn-outline-success', 'btn-outline-info', 'btn-outline-secondary');
+        
+        if (btnType === type) {
+            btn.classList.add('active', `btn-${tripTypes[btnType].color}`);
+        } else {
+            btn.classList.add(`btn-outline-${tripTypes[btnType].color}`);
+        }
+    });
+    
+    // Mostrar/ocultar secciones según tipo
+    const clientSection = document.getElementById('clientSection');
+    const clientFields = document.querySelectorAll('.client-field');
+    const internalSection = document.querySelector('.internal-section');
+    const internalFields = document.querySelectorAll('.internal-field:not(.custom-destination-field):not(.custom-purpose-field)');
+    const rentalRateField = document.querySelector('.rental-rate-field');
+    
+    if (type === 'rental') {
+        // Mostrar cliente, ocultar interno
+        clientSection.style.display = 'block';
+        clientFields.forEach(f => f.style.display = 'block');
+        internalSection.style.display = 'none';
+        internalFields.forEach(f => f.style.display = 'none');
+        rentalRateField.style.display = 'block';
+        
+        // Cliente requerido
+        document.getElementById('clientName').required = true;
+        document.getElementById('responsibleName').required = false;
+    } else {
+        // Mostrar interno, ocultar cliente
+        clientSection.style.display = 'none';
+        clientFields.forEach(f => f.style.display = 'none');
+        internalSection.style.display = 'block';
+        internalFields.forEach(f => f.style.display = 'block');
+        rentalRateField.style.display = 'none';
+        
+        // Responsable requerido
+        document.getElementById('clientName').required = false;
+        document.getElementById('responsibleName').required = true;
+    }
+}
+
+// Calcular costos en check-in
+function calculateCheckinCosts() {
+    const returnKm = parseInt(document.getElementById('returnOdometer').value) || 0;
+    const kmTraveled = returnKm - departureKm;
+    const rentalCost = kmTraveled * ratePerKm;
+    const additionalCharges = parseFloat(document.getElementById('additionalCharges')?.value) || 0;
+    const discounts = parseFloat(document.getElementById('discounts')?.value) || 0;
+    const total = rentalCost + additionalCharges - discounts;
+    
+    // Actualizar displays
+    document.getElementById('kmTraveledDisplay').textContent = `${kmTraveled.toLocaleString()} km`;
+    document.getElementById('rateDisplay').textContent = formatMoney(ratePerKm);
+    document.getElementById('rentalCostDisplay').textContent = formatMoney(rentalCost);
+    document.getElementById('totalAmountDisplay').textContent = formatMoney(total);
+    
+    // Validación visual
+    if (kmTraveled < 0) {
+        document.getElementById('kmTraveledDisplay').classList.add('text-danger');
+        document.getElementById('kmTraveledDisplay').classList.remove('text-primary');
+    } else {
+        document.getElementById('kmTraveledDisplay').classList.remove('text-danger');
+        document.getElementById('kmTraveledDisplay').classList.add('text-primary');
+    }
+}
+
+// Calcular gastos del vehículo
+function calculateExpenses() {
+    let total = 0;
+    document.querySelectorAll('.expense-amount:not(:disabled)').forEach(input => {
+        total += parseFloat(input.value) || 0;
+    });
+    document.getElementById('totalExpensesDisplay').textContent = formatMoney(total);
+}
+
+// Formatear dinero
+function formatMoney(amount) {
+    return '$' + parseFloat(amount).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 // Filtrar tabla por estado
 function filterTable(status) {
     const rows = document.querySelectorAll('#rentalsTable tbody tr');
-    
     rows.forEach(row => {
         if (status === 'all' || row.dataset.status === status) {
             row.style.display = '';
@@ -815,27 +1148,26 @@ function filterTable(status) {
             row.style.display = 'none';
         }
     });
-    
-    // Actualizar DataTable si está activo
-    if (dataTable) {
-        dataTable.draw();
-    }
+    if (dataTable) dataTable.draw();
 }
 
 // Abrir modal de nueva salida
 function openCreateModal() {
-    document.getElementById('rentalModalTitle').innerHTML = '<i class="bi bi-car-front me-2"></i>Nueva Salida';
+    document.getElementById('rentalModalTitle').innerHTML = '<i class="bi bi-box-arrow-right me-2"></i>Nueva Salida';
     document.getElementById('rentalAction').value = 'create';
     document.getElementById('rentalId').value = '';
     document.getElementById('rentalForm').reset();
     
-    // Establecer fecha/hora actual
-    const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    document.getElementById('departureDatetime').value = now.toISOString().slice(0, 16);
+    // Reset tipo de salida a 'rental'
+    selectTripType('rental');
+    
+    // Fecha/hora actual
+    document.getElementById('checkoutDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('checkoutTime').value = new Date().toTimeString().slice(0, 5);
     
     // Habilitar selector de vehículo
     document.getElementById('vehicleSelect').disabled = false;
+    document.getElementById('departureOdometer').readOnly = false;
     
     new bootstrap.Modal(document.getElementById('rentalModal')).show();
 }
@@ -858,19 +1190,39 @@ async function openEditModal(rentalId) {
         document.getElementById('rentalAction').value = 'update';
         document.getElementById('rentalId').value = rental.id;
         
-        // Llenar formulario
+        // Seleccionar tipo de salida
+        selectTripType(rental.trip_type || 'rental');
+        
+        // Llenar formulario según tipo
         document.getElementById('vehicleSelect').value = rental.vehicle_id;
-        document.getElementById('vehicleSelect').disabled = true; // No permitir cambiar vehículo
-        document.getElementById('assignedTo').value = rental.assigned_to || '';
-        document.getElementById('destination').value = rental.destination || '';
-        document.getElementById('purpose').value = rental.purpose || '';
-        document.getElementById('departureDatetime').value = rental.departure_datetime.slice(0, 16);
-        document.getElementById('expectedReturn').value = rental.expected_return ? rental.expected_return.slice(0, 16) : '';
-        document.getElementById('departureOdometer').value = rental.departure_odometer;
-        document.getElementById('departureOdometer').readOnly = true; // No permitir cambiar km de salida
-        document.getElementById('fuelStart').value = rental.fuel_start || 'full';
-        document.getElementById('vehicleConditionStart').value = rental.vehicle_condition_start || 'good';
-        document.getElementById('notes').value = rental.notes || '';
+        document.getElementById('vehicleSelect').disabled = true;
+        
+        if (rental.trip_type === 'rental' && rental.client) {
+            document.getElementById('clientName').value = rental.client.name || '';
+            document.getElementById('clientPhone').value = rental.client.phone || '';
+            document.getElementById('clientEmail').value = rental.client.email || '';
+            document.getElementById('clientDocument').value = rental.client.document || '';
+        } else if (rental.internal) {
+            document.getElementById('responsibleName').value = rental.internal.responsible || '';
+            document.getElementById('destinationSelect').value = rental.internal.destination || '';
+            document.getElementById('purposeSelect').value = rental.internal.purpose || '';
+            document.getElementById('tripDescription').value = rental.internal.description || '';
+        }
+        
+        // Datos de salida
+        const depDatetime = rental.departure?.datetime || rental.departure_datetime;
+        if (depDatetime) {
+            const dt = new Date(depDatetime);
+            document.getElementById('checkoutDate').value = dt.toISOString().split('T')[0];
+            document.getElementById('checkoutTime').value = dt.toTimeString().slice(0, 5);
+        }
+        
+        document.getElementById('departureOdometer').value = rental.departure?.odometer || rental.departure_odometer || 0;
+        document.getElementById('departureOdometer').readOnly = true;
+        document.getElementById('ratePerKm').value = rental.financials?.rate_per_km || 0;
+        document.getElementById('fuelStart').value = rental.departure?.fuel_level || rental.fuel_start || 'full';
+        document.getElementById('vehicleConditionStart').value = rental.departure?.vehicle_condition || rental.vehicle_condition_start || 'good';
+        document.getElementById('notesCheckout').value = rental.departure?.notes || rental.notes || '';
         
         new bootstrap.Modal(document.getElementById('rentalModal')).show();
     } catch (error) {
@@ -893,22 +1245,77 @@ async function openCheckinModal(rentalId) {
         const rental = data.rental;
         currentRentalData = rental;
         
+        // Obtener datos
+        const tripType = rental.trip_type || 'rental';
+        departureKm = rental.departure?.odometer || rental.departure_odometer || 0;
+        ratePerKm = rental.financials?.rate_per_km || 0;
+        
+        // Configurar hidden fields
         document.getElementById('checkinRentalId').value = rental.id;
-        document.getElementById('checkinVehicleInfo').textContent = rental.vehicle_info?.info || 
-            `${rental.vehicle_info?.brand} ${rental.vehicle_info?.model} (${rental.vehicle_info?.plate})`;
-        document.getElementById('checkinDepartureKm').textContent = rental.departure_odometer.toLocaleString();
-        document.getElementById('returnOdometer').min = rental.departure_odometer;
+        document.getElementById('checkinTripType').value = tripType;
+        document.getElementById('checkinRatePerKm').value = ratePerKm;
+        
+        // Info del viaje
+        const vehicleInfo = rental.vehicle_info || {};
+        document.getElementById('checkinVehicleInfo').textContent = 
+            `${vehicleInfo.plate || ''} - ${vehicleInfo.brand || ''} ${vehicleInfo.model || ''}`;
+        
+        // Tipo de salida badge
+        const tripTypeLabel = document.getElementById('checkinTripTypeLabel');
+        tripTypeLabel.textContent = tripTypes[tripType]?.label || tripType;
+        tripTypeLabel.className = `badge bg-${tripTypes[tripType]?.color || 'secondary'} me-1`;
+        
+        // Cliente/Responsable
+        let clientInfo = '';
+        if (tripType === 'rental' && rental.client) {
+            clientInfo = rental.client.name || rental.assigned_to || '';
+        } else if (rental.internal) {
+            clientInfo = rental.internal.responsible || rental.assigned_to || '';
+        } else {
+            clientInfo = rental.assigned_to || '';
+        }
+        document.getElementById('checkinClientInfo').textContent = clientInfo;
+        
+        // Km de salida
+        document.getElementById('checkinDepartureKm').textContent = departureKm.toLocaleString();
+        
+        // Mostrar/ocultar secciones según tipo
+        const rentalCostsSection = document.querySelector('.rental-costs-section');
+        const errandExpensesSection = document.querySelector('.errand-expenses-section');
+        
+        if (tripType === 'rental') {
+            rentalCostsSection.style.display = 'block';
+            errandExpensesSection.style.display = 'none';
+            document.getElementById('rateDisplay').textContent = formatMoney(ratePerKm);
+        } else {
+            rentalCostsSection.style.display = 'none';
+            errandExpensesSection.style.display = 'block';
+        }
+        
+        // Reset form
         document.getElementById('returnOdometer').value = '';
-        document.getElementById('kmTraveledInfo').textContent = '';
+        document.getElementById('returnOdometer').min = departureKm;
+        document.getElementById('checkinDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('checkinTime').value = new Date().toTimeString().slice(0, 5);
+        document.getElementById('additionalCharges').value = 0;
+        document.getElementById('discounts').value = 0;
+        document.getElementById('additionalChargesDesc').value = '';
+        document.getElementById('discountsDesc').value = '';
+        document.getElementById('returnNotes').value = '';
+        document.getElementById('needsMaintenance').checked = false;
         
-        // Establecer fecha/hora actual
-        const now = new Date();
-        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-        document.getElementById('returnDatetime').value = now.toISOString().slice(0, 16);
+        // Reset gastos
+        document.querySelectorAll('.expense-checkbox').forEach(cb => {
+            cb.checked = false;
+        });
+        document.querySelectorAll('.expense-amount').forEach(input => {
+            input.value = 0;
+            input.disabled = true;
+        });
         
-        document.getElementById('checkinForm').reset();
-        document.getElementById('checkinRentalId').value = rental.id;
-        document.getElementById('returnDatetime').value = now.toISOString().slice(0, 16);
+        // Calcular inicial
+        calculateCheckinCosts();
+        calculateExpenses();
         
         new bootstrap.Modal(document.getElementById('checkinModal')).show();
     } catch (error) {
@@ -939,24 +1346,120 @@ async function viewRental(rentalId) {
         const vehicle = rental.vehicle_info;
         const fuelLevels = <?= json_encode($fuelLevels) ?>;
         const conditions = <?= json_encode($vehicleConditions) ?>;
+        const tripType = rental.trip_type || 'rental';
         
         let kmTraveled = '-';
         if (rental.return_odometer && rental.departure_odometer) {
             kmTraveled = (rental.return_odometer - rental.departure_odometer).toLocaleString() + ' km';
         }
         
-        const statusColors = {
-            'in_progress': 'warning',
-            'returned': 'success',
-            'cancelled': 'secondary',
-            'overdue': 'danger'
-        };
+        // Información del responsable/cliente según tipo
+        let responsibleInfo = '';
+        if (tripType === 'rental' && rental.client) {
+            responsibleInfo = `
+                <tr>
+                    <th width="35%">Cliente:</th>
+                    <td><strong>${rental.client.name || rental.assigned_to || 'N/A'}</strong></td>
+                </tr>
+                ${rental.client.phone ? `<tr><th>Teléfono:</th><td>${rental.client.phone}</td></tr>` : ''}
+                ${rental.client.email ? `<tr><th>Email:</th><td>${rental.client.email}</td></tr>` : ''}
+                ${rental.client.document ? `<tr><th>Documento:</th><td>${rental.client.document}</td></tr>` : ''}
+            `;
+        } else if (rental.internal) {
+            responsibleInfo = `
+                <tr>
+                    <th width="35%">Responsable:</th>
+                    <td><strong>${rental.internal.responsible || rental.assigned_to || 'N/A'}</strong></td>
+                </tr>
+                ${rental.internal.destination ? `<tr><th>Destino:</th><td>${rental.internal.destination}</td></tr>` : ''}
+                ${rental.internal.purpose ? `<tr><th>Motivo:</th><td>${rental.internal.purpose}</td></tr>` : ''}
+                ${rental.internal.description ? `<tr><th>Descripción:</th><td>${rental.internal.description}</td></tr>` : ''}
+            `;
+        } else {
+            responsibleInfo = `
+                <tr>
+                    <th width="35%">Nombre:</th>
+                    <td><strong>${rental.assigned_to || 'N/A'}</strong></td>
+                </tr>
+                ${rental.destination ? `<tr><th>Destino:</th><td>${rental.destination}</td></tr>` : ''}
+                ${rental.purpose ? `<tr><th>Motivo:</th><td>${rental.purpose}</td></tr>` : ''}
+            `;
+        }
+        
+        // Información financiera
+        let financialInfo = '';
+        if (tripType === 'rental' && rental.financials && rental.status === 'returned') {
+            financialInfo = `
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6 class="text-success border-bottom pb-2">
+                            <i class="bi bi-currency-dollar me-2"></i>Información Financiera
+                        </h6>
+                        <table class="table table-sm table-borderless">
+                            <tr>
+                                <th width="35%">Tarifa por km:</th>
+                                <td>${formatMoney(rental.financials.rate_per_km || 0)}</td>
+                            </tr>
+                            <tr>
+                                <th>Costo de renta:</th>
+                                <td>${formatMoney(rental.financials.rental_cost || 0)}</td>
+                            </tr>
+                            ${rental.financials.additional_charges > 0 ? `
+                            <tr>
+                                <th>Cargos adicionales:</th>
+                                <td>${formatMoney(rental.financials.additional_charges)} ${rental.financials.additional_charges_desc ? `<small class="text-muted">(${rental.financials.additional_charges_desc})</small>` : ''}</td>
+                            </tr>` : ''}
+                            ${rental.financials.discounts > 0 ? `
+                            <tr>
+                                <th>Descuentos:</th>
+                                <td>-${formatMoney(rental.financials.discounts)} ${rental.financials.discounts_desc ? `<small class="text-muted">(${rental.financials.discounts_desc})</small>` : ''}</td>
+                            </tr>` : ''}
+                            <tr class="table-success">
+                                <th>Total:</th>
+                                <td><strong>${formatMoney(rental.financials.total_cost || 0)}</strong></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            `;
+        } else if (tripType !== 'rental' && rental.expenses && rental.expenses.length > 0) {
+            let expenseRows = rental.expenses.map(e => `
+                <tr>
+                    <td>${e.type}</td>
+                    <td class="text-end">${formatMoney(e.amount)}</td>
+                </tr>
+            `).join('');
+            
+            financialInfo = `
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6 class="text-warning border-bottom pb-2">
+                            <i class="bi bi-receipt me-2"></i>Gastos del Vehículo
+                        </h6>
+                        <table class="table table-sm">
+                            <thead><tr><th>Concepto</th><th class="text-end">Monto</th></tr></thead>
+                            <tbody>
+                                ${expenseRows}
+                                <tr class="table-warning">
+                                    <th>Total:</th>
+                                    <td class="text-end"><strong>${formatMoney(rental.total_expenses || 0)}</strong></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
         
         document.getElementById('viewRentalContent').innerHTML = `
             <div class="row">
                 <div class="col-md-6">
                     <h6 class="text-primary border-bottom pb-2">
                         <i class="bi bi-car-front me-2"></i>Vehículo
+                        <span class="badge bg-${tripTypes[tripType]?.color || 'secondary'} float-end">
+                            <i class="bi bi-${tripTypes[tripType]?.icon || 'question'} me-1"></i>
+                            ${tripTypes[tripType]?.label || tripType}
+                        </span>
                     </h6>
                     <table class="table table-sm table-borderless">
                         <tr>
@@ -979,21 +1482,10 @@ async function viewRental(rentalId) {
                 </div>
                 <div class="col-md-6">
                     <h6 class="text-primary border-bottom pb-2">
-                        <i class="bi bi-person me-2"></i>Responsable
+                        <i class="bi bi-person me-2"></i>${tripType === 'rental' ? 'Cliente' : 'Responsable'}
                     </h6>
                     <table class="table table-sm table-borderless">
-                        <tr>
-                            <th width="35%">Nombre:</th>
-                            <td><strong>${rental.assigned_to || 'N/A'}</strong></td>
-                        </tr>
-                        <tr>
-                            <th>Destino:</th>
-                            <td>${rental.destination || '-'}</td>
-                        </tr>
-                        <tr>
-                            <th>Motivo:</th>
-                            <td>${rental.purpose || '-'}</td>
-                        </tr>
+                        ${responsibleInfo}
                     </table>
                 </div>
             </div>
@@ -1006,19 +1498,19 @@ async function viewRental(rentalId) {
                     <table class="table table-sm table-borderless">
                         <tr>
                             <th width="35%">Fecha/Hora:</th>
-                            <td>${formatDate(rental.departure_datetime)}</td>
+                            <td>${formatDate(rental.departure?.datetime || rental.departure_datetime)}</td>
                         </tr>
                         <tr>
                             <th>Kilometraje:</th>
-                            <td>${rental.departure_odometer?.toLocaleString() || '0'} km</td>
+                            <td>${(rental.departure?.odometer || rental.departure_odometer || 0).toLocaleString()} km</td>
                         </tr>
                         <tr>
                             <th>Combustible:</th>
-                            <td>${fuelLevels[rental.fuel_start] || rental.fuel_start || '-'}</td>
+                            <td>${fuelLevels[rental.departure?.fuel_level || rental.fuel_start] || rental.fuel_start || '-'}</td>
                         </tr>
                         <tr>
                             <th>Condición:</th>
-                            <td>${conditions[rental.vehicle_condition_start] || rental.vehicle_condition_start || '-'}</td>
+                            <td>${conditions[rental.departure?.vehicle_condition || rental.vehicle_condition_start] || '-'}</td>
                         </tr>
                     </table>
                 </div>
@@ -1026,28 +1518,30 @@ async function viewRental(rentalId) {
                     <h6 class="text-info border-bottom pb-2">
                         <i class="bi bi-box-arrow-in-down me-2"></i>Retorno
                     </h6>
-                    ${rental.return_datetime ? `
+                    ${rental.return?.datetime || rental.return_datetime ? `
                     <table class="table table-sm table-borderless">
                         <tr>
                             <th width="35%">Fecha/Hora:</th>
-                            <td>${formatDate(rental.return_datetime)}</td>
+                            <td>${formatDate(rental.return?.datetime || rental.return_datetime)}</td>
                         </tr>
                         <tr>
                             <th>Kilometraje:</th>
-                            <td>${rental.return_odometer?.toLocaleString() || '0'} km</td>
+                            <td>${(rental.return?.odometer || rental.return_odometer || 0).toLocaleString()} km</td>
                         </tr>
                         <tr>
                             <th>Combustible:</th>
-                            <td>${fuelLevels[rental.fuel_end] || rental.fuel_end || '-'}</td>
+                            <td>${fuelLevels[rental.return?.fuel_level || rental.fuel_end] || rental.fuel_end || '-'}</td>
                         </tr>
                         <tr>
                             <th>Condición:</th>
-                            <td>${conditions[rental.vehicle_condition_end] || rental.vehicle_condition_end || '-'}</td>
+                            <td>${conditions[rental.return?.vehicle_condition || rental.vehicle_condition_end] || '-'}</td>
                         </tr>
                     </table>
                     ` : '<p class="text-muted">Pendiente de retorno</p>'}
                 </div>
             </div>
+            
+            ${financialInfo}
             
             <div class="row mt-3">
                 <div class="col-12">
@@ -1066,14 +1560,14 @@ async function viewRental(rentalId) {
                 </div>
             </div>
             
-            ${rental.notes || rental.return_notes ? `
+            ${rental.departure?.notes || rental.notes || rental.return?.notes || rental.return_notes ? `
             <div class="row mt-3">
                 <div class="col-12">
                     <h6 class="text-secondary border-bottom pb-2">
                         <i class="bi bi-journal-text me-2"></i>Notas
                     </h6>
-                    ${rental.notes ? `<p class="mb-1"><strong>Salida:</strong> ${rental.notes}</p>` : ''}
-                    ${rental.return_notes ? `<p class="mb-0"><strong>Retorno:</strong> ${rental.return_notes}</p>` : ''}
+                    ${(rental.departure?.notes || rental.notes) ? `<p class="mb-1"><strong>Salida:</strong> ${rental.departure?.notes || rental.notes}</p>` : ''}
+                    ${(rental.return?.notes || rental.return_notes) ? `<p class="mb-0"><strong>Retorno:</strong> ${rental.return?.notes || rental.return_notes}</p>` : ''}
                 </div>
             </div>
             ` : ''}
@@ -1136,6 +1630,51 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
     const formData = new FormData(this);
     const data = Object.fromEntries(formData.entries());
     
+    // Construir datos según tipo de salida
+    const tripType = data.trip_type || 'rental';
+    
+    // Construir datetime
+    data.departure_datetime = `${data.checkout_date}T${data.checkout_time}:00`;
+    delete data.checkout_date;
+    delete data.checkout_time;
+    
+    // Organizar datos según estructura del backend
+    if (tripType === 'rental') {
+        data.client = {
+            name: data.client_name,
+            phone: data.client_phone || '',
+            email: data.client_email || '',
+            document: data.client_document || ''
+        };
+        data.rate_per_km = parseFloat(data.rate_per_km) || 0;
+        // Limpiar campos internos
+        delete data.responsible_name;
+        delete data.destination;
+        delete data.purpose;
+        delete data.trip_description;
+    } else {
+        data.internal = {
+            responsible: data.responsible_name,
+            destination: data.destination === '_custom' ? data.custom_destination : data.destination,
+            purpose: data.purpose === '_custom' ? data.custom_purpose : data.purpose,
+            description: data.trip_description || ''
+        };
+        data.assigned_to = data.responsible_name;
+        // Limpiar campos de cliente
+        delete data.client_name;
+        delete data.client_phone;
+        delete data.client_email;
+        delete data.client_document;
+        delete data.rate_per_km;
+    }
+    
+    // Limpiar campos temporales
+    delete data.custom_destination;
+    delete data.custom_purpose;
+    
+    // Convertir odómetro a número
+    data.departure_odometer = parseInt(data.departure_odometer) || 0;
+    
     try {
         const response = await fetch(`${baseUrl}/api/rentals.php`, {
             method: 'POST',
@@ -1168,8 +1707,44 @@ document.getElementById('checkinForm').addEventListener('submit', async function
     const formData = new FormData(this);
     const data = Object.fromEntries(formData.entries());
     
-    // Convertir checkbox
+    // Construir datetime
+    data.return_datetime = `${data.checkin_date}T${data.checkin_time}:00`;
+    delete data.checkin_date;
+    delete data.checkin_time;
+    
+    // Convertir valores numéricos
+    data.return_odometer = parseInt(data.return_odometer) || 0;
+    data.additional_charges = parseFloat(data.additional_charges) || 0;
+    data.discounts = parseFloat(data.discounts) || 0;
     data.needs_maintenance = document.getElementById('needsMaintenance').checked;
+    
+    // Recopilar gastos si es diligencia/otro
+    const tripType = data.trip_type || 'rental';
+    if (tripType !== 'rental') {
+        const expenses = [];
+        document.querySelectorAll('.expense-checkbox:checked').forEach(checkbox => {
+            const expenseType = checkbox.value;
+            const amountInput = checkbox.closest('.input-group').querySelector('.expense-amount');
+            const amount = parseFloat(amountInput.value) || 0;
+            if (amount > 0) {
+                expenses.push({ type: expenseType, amount: amount });
+            }
+        });
+        data.expenses = expenses;
+    }
+    
+    // Calcular costo total
+    const kmTraveled = data.return_odometer - departureKm;
+    const ratePerKm = parseFloat(data.rate_per_km) || 0;
+    const rentalCost = kmTraveled * ratePerKm;
+    let totalExpenses = 0;
+    
+    if (data.expenses) {
+        totalExpenses = data.expenses.reduce((sum, exp) => sum + exp.amount, 0);
+    }
+    
+    data.rental_cost = rentalCost;
+    data.total_cost = rentalCost + data.additional_charges - data.discounts + totalExpenses;
     
     try {
         const response = await fetch(`${baseUrl}/api/rentals.php`, {

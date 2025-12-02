@@ -72,6 +72,48 @@ class RentalManager
     }
     
     /**
+     * Obtener tipos de salida disponibles
+     * @return array Tipos de salida
+     */
+    public static function getTripTypes(): array
+    {
+        return [
+            'rental' => [
+                'label' => 'Renta',
+                'color' => 'success',
+                'icon' => 'cash-stack',
+                'description' => 'Alquiler a cliente externo'
+            ],
+            'errand' => [
+                'label' => 'Diligencia',
+                'color' => 'info',
+                'icon' => 'signpost-2',
+                'description' => 'Uso interno para gestiones'
+            ],
+            'other' => [
+                'label' => 'Otro',
+                'color' => 'secondary',
+                'icon' => 'three-dots',
+                'description' => 'Otros usos'
+            ]
+        ];
+    }
+    
+    /**
+     * Obtener condiciones del vehículo
+     * @return array Condiciones disponibles
+     */
+    public static function getVehicleConditions(): array
+    {
+        return [
+            'excellent' => 'Excelente',
+            'good' => 'Bueno',
+            'fair' => 'Regular',
+            'poor' => 'Malo'
+        ];
+    }
+    
+    /**
      * Obtener todas las rentas
      * @param bool $onlyActive Solo rentas activas (no eliminadas)
      * @return array Lista de rentas
@@ -196,11 +238,25 @@ class RentalManager
      */
     public function create(array $data): array
     {
-        // Validar campos requeridos
-        $required = ['vehicle_id', 'area_id', 'assigned_to', 'departure_datetime', 'departure_odometer'];
+        // Validar campos requeridos básicos
+        $required = ['vehicle_id', 'area_id', 'departure_datetime', 'departure_odometer'];
         foreach ($required as $field) {
-            if (empty($data[$field])) {
+            if (empty($data[$field]) && $data[$field] !== 0) {
                 return ['success' => false, 'message' => "El campo '{$field}' es requerido"];
+            }
+        }
+        
+        // Determinar tipo de salida
+        $tripType = $data['trip_type'] ?? 'rental';
+        
+        // Validar campos según tipo de salida
+        if ($tripType === 'rental') {
+            if (empty($data['client']['name'] ?? $data['client_name'] ?? '')) {
+                return ['success' => false, 'message' => 'El nombre del cliente es requerido para rentas'];
+            }
+        } else {
+            if (empty($data['internal']['responsible'] ?? $data['assigned_to'] ?? '')) {
+                return ['success' => false, 'message' => 'El responsable es requerido para diligencias'];
             }
         }
         
@@ -230,30 +286,75 @@ class RentalManager
         // Generar ID único
         $id = 'rental_' . substr(uniqid(), -6);
         
+        // Determinar assigned_to según tipo
+        $assignedTo = '';
+        if ($tripType === 'rental') {
+            $assignedTo = trim($data['client']['name'] ?? $data['client_name'] ?? '');
+        } else {
+            $assignedTo = trim($data['internal']['responsible'] ?? $data['assigned_to'] ?? '');
+        }
+        
         // Crear registro de renta
         $rental = [
             'id' => $id,
+            'trip_type' => $tripType,
             'vehicle_id' => $data['vehicle_id'],
             'area_id' => $data['area_id'],
             'created_by' => $data['created_by'] ?? $_SESSION['user_id'] ?? '',
-            'assigned_to' => trim($data['assigned_to']),
-            'purpose' => trim($data['purpose'] ?? ''),
-            'destination' => trim($data['destination'] ?? ''),
-            'departure_datetime' => $data['departure_datetime'],
-            'expected_return' => $data['expected_return'] ?? null,
-            'return_datetime' => null,
-            'departure_odometer' => (int) $data['departure_odometer'],
-            'return_odometer' => null,
-            'fuel_start' => $data['fuel_start'] ?? 'full',
-            'fuel_end' => null,
-            'vehicle_condition_start' => $data['vehicle_condition_start'] ?? 'good',
-            'vehicle_condition_end' => null,
-            'notes' => trim($data['notes'] ?? ''),
-            'return_notes' => null,
+            'assigned_to' => $assignedTo,
+            
+            // Datos de salida
+            'departure' => [
+                'datetime' => $data['departure_datetime'],
+                'odometer' => (int) $data['departure_odometer'],
+                'fuel_level' => $data['fuel_start'] ?? 'full',
+                'vehicle_condition' => $data['vehicle_condition_start'] ?? 'good',
+                'notes' => trim($data['notes_checkout'] ?? $data['notes'] ?? '')
+            ],
+            
+            // Datos de retorno (se llenan en check-in)
+            'return' => null,
+            
             'status' => 'in_progress',
             'created_at' => date('c'),
             'updated_at' => date('c')
         ];
+        
+        // Agregar datos específicos según tipo de salida
+        if ($tripType === 'rental') {
+            $rental['client'] = [
+                'name' => trim($data['client']['name'] ?? $data['client_name'] ?? ''),
+                'phone' => trim($data['client']['phone'] ?? $data['client_phone'] ?? ''),
+                'email' => trim($data['client']['email'] ?? $data['client_email'] ?? ''),
+                'document' => trim($data['client']['document'] ?? $data['client_document'] ?? '')
+            ];
+            $rental['financials'] = [
+                'rate_per_km' => (float) ($data['rate_per_km'] ?? 0),
+                'rental_cost' => 0,
+                'additional_charges' => 0,
+                'additional_charges_desc' => '',
+                'discounts' => 0,
+                'discounts_desc' => '',
+                'total_cost' => 0
+            ];
+        } else {
+            $rental['internal'] = [
+                'responsible' => trim($data['internal']['responsible'] ?? $data['assigned_to'] ?? ''),
+                'destination' => trim($data['internal']['destination'] ?? $data['destination'] ?? ''),
+                'purpose' => trim($data['internal']['purpose'] ?? $data['purpose'] ?? ''),
+                'description' => trim($data['internal']['description'] ?? $data['trip_description'] ?? '')
+            ];
+            $rental['expenses'] = [];
+        }
+        
+        // Datos legacy para compatibilidad
+        $rental['departure_datetime'] = $rental['departure']['datetime'];
+        $rental['departure_odometer'] = $rental['departure']['odometer'];
+        $rental['fuel_start'] = $rental['departure']['fuel_level'];
+        $rental['vehicle_condition_start'] = $rental['departure']['vehicle_condition'];
+        $rental['notes'] = $rental['departure']['notes'];
+        $rental['destination'] = $rental['internal']['destination'] ?? '';
+        $rental['purpose'] = $rental['internal']['purpose'] ?? '';
         
         // Guardar renta
         if ($this->jsonHandler->append($this->dataFile, $rental)) {
@@ -344,12 +445,13 @@ class RentalManager
         }
         
         $returnOdometer = (int) $data['return_odometer'];
+        $departureOdometer = $rental['departure']['odometer'] ?? $rental['departure_odometer'] ?? 0;
         
         // Validar que el kilometraje de retorno sea mayor o igual al de salida
-        if ($returnOdometer < $rental['departure_odometer']) {
+        if ($returnOdometer < $departureOdometer) {
             return [
                 'success' => false, 
-                'message' => "El kilometraje de retorno ({$returnOdometer} km) no puede ser menor al de salida ({$rental['departure_odometer']} km)"
+                'message' => "El kilometraje de retorno ({$returnOdometer} km) no puede ser menor al de salida ({$departureOdometer} km)"
             ];
         }
         
@@ -359,16 +461,62 @@ class RentalManager
             $vehicleStatus = 'maintenance';
         }
         
+        // Calcular costos
+        $tripType = $rental['trip_type'] ?? 'rental';
+        $kmTraveled = $returnOdometer - $departureOdometer;
+        $ratePerKm = (float) ($rental['financials']['rate_per_km'] ?? $data['rate_per_km'] ?? 0);
+        $rentalCost = $kmTraveled * $ratePerKm;
+        $additionalCharges = (float) ($data['additional_charges'] ?? 0);
+        $discounts = (float) ($data['discounts'] ?? 0);
+        
+        // Actualizar registro de retorno
+        $returnData = [
+            'datetime' => $data['return_datetime'],
+            'odometer' => $returnOdometer,
+            'fuel_level' => $data['fuel_end'] ?? null,
+            'vehicle_condition' => $data['vehicle_condition_end'] ?? 'good',
+            'notes' => trim($data['return_notes'] ?? '')
+        ];
+        
         // Actualizar renta
         $updates = [
-            'return_datetime' => $data['return_datetime'],
-            'return_odometer' => $returnOdometer,
-            'fuel_end' => $data['fuel_end'] ?? null,
-            'vehicle_condition_end' => $data['vehicle_condition_end'] ?? 'good',
-            'return_notes' => trim($data['return_notes'] ?? ''),
+            'return' => $returnData,
+            // Datos legacy para compatibilidad
+            'return_datetime' => $returnData['datetime'],
+            'return_odometer' => $returnData['odometer'],
+            'fuel_end' => $returnData['fuel_level'],
+            'vehicle_condition_end' => $returnData['vehicle_condition'],
+            'return_notes' => $returnData['notes'],
             'status' => 'returned',
             'updated_at' => date('c')
         ];
+        
+        // Actualizar financials si es renta
+        if ($tripType === 'rental') {
+            $totalCost = $rentalCost + $additionalCharges - $discounts;
+            $updates['financials'] = [
+                'rate_per_km' => $ratePerKm,
+                'rental_cost' => $rentalCost,
+                'additional_charges' => $additionalCharges,
+                'additional_charges_desc' => trim($data['additional_charges_desc'] ?? ''),
+                'discounts' => $discounts,
+                'discounts_desc' => trim($data['discounts_desc'] ?? ''),
+                'total_cost' => $totalCost
+            ];
+        } else {
+            // Gastos para diligencias
+            $expenses = $data['expenses'] ?? [];
+            $totalExpenses = 0;
+            
+            if (is_array($expenses)) {
+                foreach ($expenses as $expense) {
+                    $totalExpenses += (float) ($expense['amount'] ?? 0);
+                }
+            }
+            
+            $updates['expenses'] = $expenses;
+            $updates['total_expenses'] = $totalExpenses;
+        }
         
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
             // Actualizar vehículo: estado y kilometraje

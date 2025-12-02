@@ -202,21 +202,43 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
         }
         
-        // Preparar datos
+        // Determinar tipo de salida
+        $tripType = $input['trip_type'] ?? 'rental';
+        
+        // Preparar datos base
         $rentalData = [
             'vehicle_id' => $vehicleId,
             'area_id' => $vehicle['area_id'],
             'created_by' => $userId,
-            'assigned_to' => $input['assigned_to'] ?? '',
-            'purpose' => $input['purpose'] ?? '',
-            'destination' => $input['destination'] ?? '',
+            'trip_type' => $tripType,
             'departure_datetime' => $input['departure_datetime'] ?? date('c'),
-            'expected_return' => $input['expected_return'] ?? null,
             'departure_odometer' => $input['departure_odometer'] ?? $vehicle['mileage'] ?? 0,
             'fuel_start' => $input['fuel_start'] ?? 'full',
             'vehicle_condition_start' => $input['vehicle_condition_start'] ?? 'good',
-            'notes' => $input['notes'] ?? ''
+            'notes' => $input['notes_checkout'] ?? $input['notes'] ?? ''
         ];
+        
+        // Agregar datos según tipo de salida
+        if ($tripType === 'rental') {
+            // Datos de cliente para rentas
+            $rentalData['client'] = $input['client'] ?? [
+                'name' => $input['client_name'] ?? '',
+                'phone' => $input['client_phone'] ?? '',
+                'email' => $input['client_email'] ?? '',
+                'document' => $input['client_document'] ?? ''
+            ];
+            $rentalData['rate_per_km'] = $input['rate_per_km'] ?? 0;
+            $rentalData['assigned_to'] = $rentalData['client']['name'] ?? '';
+        } else {
+            // Datos internos para diligencias
+            $rentalData['internal'] = $input['internal'] ?? [
+                'responsible' => $input['responsible_name'] ?? $input['assigned_to'] ?? '',
+                'destination' => $input['destination'] ?? '',
+                'purpose' => $input['purpose'] ?? '',
+                'description' => $input['trip_description'] ?? ''
+            ];
+            $rentalData['assigned_to'] = $rentalData['internal']['responsible'] ?? '';
+        }
         
         $result = $rentalManager->create($rentalData);
         
@@ -290,6 +312,7 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'Solo puedes cerrar tus propias salidas'], 403);
         }
         
+        // Preparar datos de check-in
         $checkinData = [
             'return_datetime' => $input['return_datetime'] ?? date('c'),
             'return_odometer' => $input['return_odometer'] ?? null,
@@ -298,6 +321,20 @@ switch ($action) {
             'return_notes' => $input['return_notes'] ?? '',
             'needs_maintenance' => $input['needs_maintenance'] ?? false
         ];
+        
+        // Datos de costos según tipo de salida
+        $tripType = $rental['trip_type'] ?? $input['trip_type'] ?? 'rental';
+        
+        if ($tripType === 'rental') {
+            $checkinData['rate_per_km'] = $input['rate_per_km'] ?? $rental['financials']['rate_per_km'] ?? 0;
+            $checkinData['additional_charges'] = $input['additional_charges'] ?? 0;
+            $checkinData['additional_charges_desc'] = $input['additional_charges_desc'] ?? '';
+            $checkinData['discounts'] = $input['discounts'] ?? 0;
+            $checkinData['discounts_desc'] = $input['discounts_desc'] ?? '';
+        } else {
+            // Gastos de vehículo para diligencias
+            $checkinData['expenses'] = $input['expenses'] ?? [];
+        }
         
         $result = $rentalManager->checkin($rentalId, $checkinData);
         

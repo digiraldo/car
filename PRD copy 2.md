@@ -140,3 +140,339 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+
+Para esta fase 10 ayudame con que el modal de Nueva Salida, sea parecido a esto, que tenga un checking y un checkout, dejo este ejemplo:
+``` html
+<!-- Check-out Modal -->
+<div class="modal fade" id="checkoutModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="" id="checkoutForm">
+                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                <input type="hidden" name="action" value="checkout">
+                <input type="hidden" name="trip_type" id="trip_type_value" value="rental">
+                
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">
+                        <i class="bi bi-box-arrow-right me-2"></i>Nueva Salida
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <!-- Tipo de Salida - 3 Botones Grandes -->
+                        <div class="col-12">
+                            <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
+                            <div class="row g-2" id="tripTypeSelector">
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
+                                        <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Renta</span>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
+                                        <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Diligencia</span>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
+                                        <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Otro</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Vehículo -->
+                        <div class="col-12">
+                            <label for="checkout_vehicle_id" class="form-label">Vehículo <span class="text-danger">*</span></label>
+                            <select class="form-select" id="checkout_vehicle_id" name="vehicle_id" required>
+                                <option value="">Seleccionar vehículo disponible...</option>
+                                <?php foreach ($availableVehicles as $v): ?>
+                                    <option value="<?= $v['id'] ?>" 
+                                            data-mileage="<?= $v['mileage'] ?>" 
+                                            data-rate="<?= $v['rate_per_km'] ?? 0 ?>">
+                                        <?= htmlspecialchars($v['plate'] . ' - ' . $v['brand'] . ' ' . $v['model']) ?>
+                                        (<?= number_format($v['mileage']) ?> km)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        
+                        <!-- Datos del cliente (solo para rentas) -->
+                        <div class="col-12" id="clientSection">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-person me-2"></i>Datos del Cliente</h6>
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="client_name" class="form-label">Nombre <span class="text-danger client-required">*</span></label>
+                            <input type="text" class="form-control" id="client_name" name="client_name" required>
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="client_phone" class="form-label">Teléfono</label>
+                            <input type="tel" class="form-control" id="client_phone" name="client_phone">
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="client_email" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="client_email" name="client_email">
+                        </div>
+                        
+                        <div class="col-md-6 client-field">
+                            <label for="client_document" class="form-label">Documento / Licencia</label>
+                            <input type="text" class="form-control" id="client_document" name="client_document">
+                        </div>
+                        
+                        <!-- Datos de uso interno (Diligencia/Otro) -->
+                        <div class="col-12 internal-section" style="display: none;">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-signpost-2 me-2"></i>Información del Viaje</h6>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="responsible_name" class="form-label">Responsable <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="responsible_name" name="responsible_name" placeholder="Nombre del responsable">
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="destination" class="form-label">Destino</label>
+                            <select class="form-select" id="destination" name="destination">
+                                <option value="">Seleccionar destino...</option>
+                                <?php foreach ($tripDestinations as $dest): ?>
+                                    <option value="<?= htmlspecialchars($dest) ?>"><?= htmlspecialchars($dest) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="purpose" class="form-label">Propósito</label>
+                            <select class="form-select" id="purpose" name="purpose">
+                                <option value="">Seleccionar propósito...</option>
+                                <?php foreach ($tripPurposes as $purp): ?>
+                                    <option value="<?= htmlspecialchars($purp) ?>"><?= htmlspecialchars($purp) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 internal-field" style="display: none;">
+                            <label for="custom_notes" class="form-label">Descripción adicional</label>
+                            <input type="text" class="form-control" id="custom_notes" name="custom_notes" placeholder="Detalles adicionales...">
+                        </div>
+                        
+                        <!-- Datos de salida -->
+                        <div class="col-12">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-calendar-event me-2"></i>Datos de Salida</h6>
+                        </div>
+                        
+                        <div class="col-md-3">
+                            <label for="checkout_date" class="form-label">Fecha</label>
+                            <input type="date" class="form-control" id="checkout_date" name="checkout_date" value="<?= date('Y-m-d') ?>">
+                        </div>
+                        
+                        <div class="col-md-3">
+                            <label for="checkout_time" class="form-label">Hora</label>
+                            <input type="time" class="form-control" id="checkout_time" name="checkout_time" value="<?= date('H:i') ?>">
+                        </div>
+                        
+                        <div class="col-md-3">
+                            <label for="km_initial" class="form-label">Km Inicial</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="km_initial" name="km_initial" min="0">
+                                <span class="input-group-text">km</span>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-3 rental-rate-field">
+                            <label for="rate_per_km" class="form-label">Tarifa/Km</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" class="form-control" id="rate_per_km" name="rate_per_km" step="0.01" min="0">
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <label for="notes_checkout" class="form-label">Notas de salida</label>
+                            <textarea class="form-control" id="notes_checkout" name="notes" rows="2" placeholder="Observaciones sobre el estado del vehículo..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-box-arrow-right me-2"></i>Registrar Salida
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Check-in Modal -->
+<div class="modal fade" id="checkinModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="" id="checkinForm">
+                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                <input type="hidden" name="action" value="checkin">
+                <input type="hidden" name="rental_id" id="checkin_rental_id" value="">
+                
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi bi-box-arrow-in-left me-2"></i>Check-in (Retorno)
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body">
+                    <!-- Rental Info -->
+                    <div class="alert alert-info mb-3" id="checkinRentalInfo">
+                        <!-- Se llena dinámicamente -->
+                    </div>
+                    
+                    <div class="row g-3">
+                        <!-- Seleccionar renta activa -->
+                        <div class="col-12" id="selectRentalGroup">
+                            <label for="select_rental" class="form-label">Seleccionar Renta Activa <span class="text-danger">*</span></label>
+                            <select class="form-select" id="select_rental">
+                                <option value="">Seleccionar...</option>
+                                <?php foreach ($activeRentals as $r): ?>
+                                    <option value="<?= $r['id'] ?>" 
+                                            data-km="<?= $r['km_initial'] ?>"
+                                            data-rate="<?= $r['rate_per_km'] ?>"
+                                            data-client="<?= htmlspecialchars($r['client_name']) ?>"
+                                            data-vehicle="<?= htmlspecialchars(($r['vehicle']['plate'] ?? '') . ' - ' . ($r['vehicle']['brand'] ?? '') . ' ' . ($r['vehicle']['model'] ?? '')) ?>">
+                                        <?= htmlspecialchars(($r['vehicle']['plate'] ?? 'N/A') . ' - ' . $r['client_name']) ?>
+                                        (Km: <?= number_format($r['km_initial']) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        
+                        <!-- Datos de retorno -->
+                        <div class="col-md-3">
+                            <label for="checkin_date" class="form-label">Fecha Retorno</label>
+                            <input type="date" class="form-control" id="checkin_date" name="checkin_date" value="<?= date('Y-m-d') ?>">
+                        </div>
+                        
+                        <div class="col-md-3">
+                            <label for="checkin_time" class="form-label">Hora Retorno</label>
+                            <input type="time" class="form-control" id="checkin_time" name="checkin_time" value="<?= date('H:i') ?>">
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <label for="km_final" class="form-label">Km Final <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="km_final" name="km_final" min="0" required>
+                                <span class="input-group-text">km</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Cálculo de costos -->
+                        <div class="col-12">
+                            <div class="card border">
+                                <div class="card-header bg-transparent border-bottom">
+                                    <i class="bi bi-calculator me-2"></i>Cálculo de Costos
+                                </div>
+                                <div class="card-body">
+                                    <div class="row g-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label small text-muted">Km Recorridos</label>
+                                            <div class="fs-4 fw-bold text-primary" id="km_traveled_display">0 km</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small text-muted">Tarifa/Km</label>
+                                            <div class="fs-4" id="rate_display">$0.00</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small text-muted">Costo Renta</label>
+                                            <div class="fs-4 fw-bold text-success" id="rental_cost_display">$0.00</div>
+                                        </div>
+                                    </div>
+                                    
+                                    <hr>
+                                    
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label for="additional_charges" class="form-label">Aportes Adicionales (+)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control" id="additional_charges" name="additional_charges" step="0.01" min="0" value="0">
+                                            </div>
+                                            <input type="text" class="form-control form-control-sm mt-1" name="additional_charges_description" placeholder="Descripción (gasolina, peajes, etc.)">
+                                        </div>
+                                        
+                                        <div class="col-md-6">
+                                            <label for="discounts" class="form-label">Gastos a Reembolsar (-)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control" id="discounts" name="discounts" step="0.01" min="0" value="0">
+                                            </div>
+                                            <input type="text" class="form-control form-control-sm mt-1" name="discounts_description" placeholder="Descripción (descuento, reembolso, etc.)">
+                                        </div>
+                                    </div>
+                                    
+                                    <hr>
+                                    
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fs-5">TOTAL A PAGAR:</span>
+                                        <span class="fs-3 fw-bold text-success" id="total_amount_display">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <label for="notes_checkin" class="form-label">Notas de retorno</label>
+                            <textarea class="form-control" id="notes_checkin" name="notes" rows="2" placeholder="Observaciones sobre el estado del vehículo al retorno..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="checkinSubmitBtn" disabled>
+                        <i class="bi bi-box-arrow-in-left me-2"></i>Registrar Retorno
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+```
+
+- Que la `Configuración de Salidas (Diligencias)`, se pueada configurar desde un archivo de configuración o desde el mismo panel de administración, donde pueda agregar, editar o eliminar las opciones de destinos y propósitos que aparecerán en el modal de nueva salida para salidas de tipo "Diligencia" u "Otro".
+Ejemplo:
+    Destinos:
+        Aeropuerto
+        Terminal
+        Ciudad
+        La Forja
+        Reto
+        Punto Vida
+        La Cantera
+        Casa de Dios
+        Hacedores de Paz
+        Otra Iglesia
+        
+    Propósitos:
+        Compras
+        Ministerio
+        Viaje
+        Misiones
+        Recoger
+        Llevar
+        Iglesia
+        Otro
+
+- Tambien ayudame a poder crear un usuario con el fin de registrar una salida de un vehiculo (A cada vehiculo se le podra asignar un usuario) donde solo ingrese el Destino, el propósito, km inicial y notas adicionales(respuesta no obligatoria), sin necesidad de registrar datos de cliente, ni tarifa por km, ya que este usuario solo se encargará de registrar salidas internas de la empresa, al igual que pueda registrar el retorno del vehiculo con km final, costos (combustible, aceite, liquido limpiavidrio, o accesorios del propio vehiculo) y notas adicionales, sin necesidad de registrar aportes adicionales o descuentos. Que al escanear un codigo QR en el vehiculo, me redirija a un formulario donde inicie seccion simple para registrar la salida y retorno del vehiculo, que este bien adaptado a dispositivos moviles como celulares.
+- Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusiones.

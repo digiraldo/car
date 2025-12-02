@@ -673,7 +673,7 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 </li>
                 <?php endif; ?>
                 
-                <?php if ($isOwner): ?>
+                <?php if ($isOwner || $contextualRole === 'primary_admin'): ?>
                 <li>
                     <a href="<?= BASE_URL ?>/settings.php" class="<?= basename($_SERVER['PHP_SELF']) === 'settings.php' ? 'active' : '' ?>" data-tooltip="Configuración">
                         <i class="bi bi-gear"></i>

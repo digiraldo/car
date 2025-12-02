@@ -4664,67 +4664,482 @@ foreach ($allAreas as $area) {
 
 ---
 
-## Fase 10: Sistema de Rentas y Salidas de Vehículos
+## Fase 10: Sistema de Rentas y Salidas de Vehículos (Mejorado)
 
 ### 10.1 Objetivo
 
-Registrar y controlar todas las salidas de vehículos, devoluciones y consumo de kilometraje, manteniendo un historial detallado por área y vehículo.
+Registrar y controlar todas las salidas de vehículos, devoluciones y consumo de kilometraje, manteniendo un historial detallado por área y vehículo. Soporta tres tipos de salida: **Renta** (cliente externo con tarifa), **Diligencia** (uso interno con destinos predefinidos) y **Otro** (uso libre).
 
-### 10.2 Especificaciones Funcionales
+### 10.2 Tipos de Salida
 
-- **Listado principal (`rentals.php`)** con DataTable filtrado por área/vehículo seleccionado.
-- **Acciones disponibles según rol contextual:**
-    - Owner / Primary Admin / Admin → crear, editar, cerrar y cancelar rentas dentro de sus áreas.
-    - Editor → crear nueva salida, registrar retorno para rentas que originó, sin acceso a edición retroactiva.
-- **Modal de nueva salida** con campos:
-    - Vehículo (preseleccionado según contexto o dropdown restringido).
-    - Responsable (usuario o texto libre), destino, motivo, fecha y hora de salida.
-    - Kilometraje inicial (obligatorio) y combustible inicial.
-- **Registro de retorno** a través de modal específico:
-    - Fecha y hora de retorno, kilometraje final, combustible final, observaciones, estado del vehículo.
-    - Validaciones automáticas: kilometraje final ≥ kilometraje inicial.
-- **Estados de renta:** `in_progress`, `returned`, `cancelled`, `overdue` (auto marcado cuando supera tiempo estimado, si se captura).
-- **Alertas visuales** (badges/colores) para rentas vencidas o con retorno pendiente.
-- **Integración con vehículos:** al iniciar salida, cambiar estado del vehículo a `rented`; al registrar retorno, restaurar a `available` o `maintenance` dependiendo del estado reportado.
+| Tipo | Código | Descripción | Campos Requeridos |
+|------|--------|-------------|-------------------|
+| **Renta** | `rental` | Salida a cliente externo con cobro por km | Cliente, tarifa/km, km inicial |
+| **Diligencia** | `errand` | Salida interna para gestiones de la organización | Responsable, destino, propósito, km inicial |
+| **Otro** | `other` | Cualquier otro uso del vehículo | Responsable, descripción, km inicial |
 
-### 10.3 Estructura de rentals.json
+### 10.3 Especificaciones Funcionales
 
-```json
-[
-        {
-                "id": "rental_abc123",
-                "vehicle_id": "vehicle_40e397",
-                "area_id": "682c2695244f3",
-                "created_by": "user_0da2d6",
-                "assigned_to": "Didier Giraldo",
-                "purpose": "Traslado de material",
-                "destination": "Guadalajara",
-                "departure_datetime": "2025-12-01T09:00:00-05:00",
-                "return_datetime": "2025-12-01T18:30:00-05:00",
-                "departure_odometer": 45210,
-                "return_odometer": 45365,
-                "fuel_start": "3/4",
-                "fuel_end": "1/2",
-                "notes": "Sin novedades",
-                "status": "returned",
-                "created_at": "2025-12-01T08:45:00-05:00",
-                "updated_at": "2025-12-01T18:35:21-05:00"
-        }
-]
+#### 10.3.1 Listado Principal (`rentals.php`)
+
+- DataTable filtrado por área/vehículo seleccionado
+- Filtros por tipo de salida y estado
+- Badges de colores según tipo: Verde (Renta), Azul (Diligencia), Gris (Otro)
+- Acciones rápidas: Ver, Editar, Check-in, Cancelar
+
+#### 10.3.2 Modal de Nueva Salida (Check-out)
+
+**Selector de Tipo de Salida (3 botones grandes):**
+```html
+<div class="row g-2" id="tripTypeSelector">
+    <div class="col-4">
+        <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
+            <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
+            <span class="fw-bold">Renta</span>
+        </button>
+    </div>
+    <div class="col-4">
+        <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
+            <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
+            <span class="fw-bold">Diligencia</span>
+        </button>
+    </div>
+    <div class="col-4">
+        <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
+            <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
+            <span class="fw-bold">Otro</span>
+        </button>
+    </div>
+</div>
 ```
 
-### 10.4 Endpoints API (`api/rentals.php`)
+**Secciones Dinámicas según Tipo:**
+
+| Tipo | Sección Visible | Campos |
+|------|-----------------|--------|
+| `rental` | Datos del Cliente | Nombre*, Teléfono, Email, Documento/Licencia |
+| `errand` | Información del Viaje | Responsable*, Destino (select), Propósito (select) |
+| `other` | Información del Viaje | Responsable*, Descripción adicional |
+
+**Datos de Salida (siempre visibles):**
+- Fecha y hora de salida
+- Kilometraje inicial (auto-poblado desde vehículo)
+- Tarifa/Km (solo para tipo `rental`)
+- Nivel de combustible inicial
+- Notas de salida
+
+#### 10.3.3 Modal de Check-in (Retorno)
+
+**Información del Viaje:**
+- Selector de salida activa (para abrir desde botón general)
+- Resumen: Vehículo, Cliente/Responsable, Km inicial
+
+**Datos de Retorno:**
+- Fecha y hora de retorno
+- Kilometraje final (validación: >= km inicial)
+- Nivel de combustible final
+
+**Cálculo de Costos (solo para tipo `rental`):**
+```
+┌─────────────────────────────────────────────────────────┐
+│  Km Recorridos    │  Tarifa/Km    │  Costo Renta        │
+│  155 km           │  $8.50        │  $1,317.50          │
+├─────────────────────────────────────────────────────────┤
+│  Aportes Adicionales (+)      │  Gastos a Reembolsar (-) │
+│  $_____ [gasolina, peajes]    │  $_____ [descuento]      │
+├─────────────────────────────────────────────────────────┤
+│  TOTAL A PAGAR:                              $1,317.50  │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Gastos del Vehículo (para `errand` y `other`):**
+- Combustible
+- Aceite
+- Líquido limpiavidrios
+- Accesorios del vehículo
+- Otros gastos
+- Notas de retorno
+
+#### 10.3.4 Permisos RBAC
+
+| Rol | Crear Salida | Editar | Check-in | Cancelar | Ver Todas |
+|-----|--------------|--------|----------|----------|-----------|
+| Owner | ✅ Todas | ✅ Todas | ✅ Todas | ✅ Todas | ✅ Global |
+| Primary Admin | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas |
+| Admin | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas | ✅ Sus áreas |
+| Editor | ✅ Sus áreas | ✅ Solo propias | ✅ Solo propias | ❌ | ✅ Sus áreas |
+| Driver | ✅ Su vehículo | ❌ | ✅ Solo propias | ❌ | ✅ Solo propias |
+
+### 10.4 Configuración de Salidas (Diligencias)
+
+#### 10.4.1 Archivo de Configuración (`data/trip_config.json`)
+
+```json
+{
+    "destinations": [
+        "Aeropuerto",
+        "Terminal",
+        "Ciudad",
+        "La Forja",
+        "Reto",
+        "Punto Vida",
+        "La Cantera",
+        "Casa de Dios",
+        "Hacedores de Paz",
+        "Otra Iglesia"
+    ],
+    "purposes": [
+        "Compras",
+        "Ministerio",
+        "Viaje",
+        "Misiones",
+        "Recoger",
+        "Llevar",
+        "Iglesia",
+        "Otro"
+    ],
+    "vehicle_expenses": [
+        "Combustible",
+        "Aceite",
+        "Líquido limpiavidrios",
+        "Accesorios del vehículo",
+        "Peajes",
+        "Parqueadero",
+        "Otros"
+    ],
+    "allow_custom_destination": true,
+    "allow_custom_purpose": true
+}
+```
+
+#### 10.4.2 Gestión desde Panel de Administración
+
+**Acceso:** `settings.php` → Sección "Configuración de Salidas" (Solo Owner)
+
+**Funcionalidades:**
+- Agregar, editar y eliminar destinos
+- Agregar, editar y eliminar propósitos
+- Reordenar elementos (drag & drop)
+- Toggle para permitir valores personalizados
+
+#### 10.4.3 Clase TripConfigManager
+
+```php
+// includes/TripConfigManager.php
+class TripConfigManager {
+    private string $configFile;
+    
+    public function __construct() {
+        $this->configFile = ROOT_PATH . '/data/trip_config.json';
+    }
+    
+    public function getDestinations(): array
+    public function getPurposes(): array
+    public function getVehicleExpenses(): array
+    public function addDestination(string $destination): array
+    public function removeDestination(string $destination): array
+    public function addPurpose(string $purpose): array
+    public function removePurpose(string $purpose): array
+    public function updateConfig(array $config): array
+}
+```
+
+### 10.5 Sistema de Conductor Asignado (Driver)
+
+#### 10.5.1 Nuevo Rol: Driver
+
+**Características:**
+- Rol especial para conductores de vehículos de la organización
+- Asignado a un vehículo específico
+- Acceso simplificado vía QR o enlace directo
+- Solo puede registrar salidas tipo `errand` u `other`
+- No puede ver datos de rentas ni tarifas
+
+**Estructura en `users.json`:**
+```json
+{
+    "id": "user_driver_001",
+    "username": "conductor_camioneta",
+    "name": "Juan Pérez",
+    "email": "juan@empresa.com",
+    "password": "$2y$10$...",
+    "role": "driver",
+    "assigned_vehicle_id": "vehicle_40e397",
+    "area_id": "682c2695244f3",
+    "active": true,
+    "profile_image": null,
+    "created_at": "2025-12-01T10:00:00-05:00"
+}
+```
+
+#### 10.5.2 Asignación de Conductor a Vehículo
+
+**En `vehicles.json`:**
+```json
+{
+    "id": "vehicle_40e397",
+    "assigned_driver_id": "user_driver_001",
+    "qr_code": "VH-40E397-QR",
+    // ... otros campos
+}
+```
+
+**En el formulario de vehículo (`vehicles.php`):**
+- Select para asignar conductor (usuarios con rol `driver` del área)
+- Botón para generar/regenerar código QR
+- Previsualización del QR para imprimir
+
+#### 10.5.3 Acceso Móvil vía QR (`driver-checkout.php`)
+
+**URL del QR:** `{BASE_URL}/driver-checkout.php?v={vehicle_id}&token={qr_token}`
+
+**Flujo de Usuario:**
+
+1. **Escaneo QR** → Redirige a página móvil optimizada
+2. **Login Simplificado** → Solo usuario y contraseña (recordar sesión opcional)
+3. **Dashboard del Conductor:**
+   - Ver estado actual del vehículo
+   - Botón grande "Nueva Salida" o "Registrar Retorno" según estado
+4. **Formulario de Salida (móvil):**
+   - Destino (select con opciones predefinidas)
+   - Propósito (select con opciones predefinidas)
+   - Km inicial (prellenado, editable)
+   - Notas (opcional)
+5. **Formulario de Retorno (móvil):**
+   - Km final
+   - Gastos del vehículo (checkboxes + montos)
+   - Notas
+
+**Diseño Móvil:**
+```html
+<!-- driver-checkout.php - Optimizado para móvil -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <meta name="theme-color" content="#198754">
+    <link rel="manifest" href="manifest.json">
+    <!-- PWA ready -->
+</head>
+<body class="bg-light">
+    <div class="container-fluid p-3">
+        <!-- Header con info del vehículo -->
+        <div class="card mb-3">
+            <div class="card-body text-center">
+                <i class="bi bi-car-front fs-1 text-primary"></i>
+                <h5 class="mb-0"><?= $vehicle['plate'] ?></h5>
+                <small class="text-muted"><?= $vehicle['brand'] ?> <?= $vehicle['model'] ?></small>
+            </div>
+        </div>
+        
+        <!-- Estado actual -->
+        <div class="alert alert-<?= $vehicle['status'] === 'available' ? 'success' : 'warning' ?>">
+            Estado: <?= $vehicle['status'] === 'available' ? 'Disponible' : 'En uso' ?>
+        </div>
+        
+        <!-- Botón de acción principal -->
+        <?php if ($vehicle['status'] === 'available'): ?>
+            <button class="btn btn-success btn-lg w-100 py-4" data-bs-toggle="modal" data-bs-target="#checkoutModal">
+                <i class="bi bi-box-arrow-right fs-3 d-block mb-2"></i>
+                Registrar Salida
+            </button>
+        <?php else: ?>
+            <button class="btn btn-primary btn-lg w-100 py-4" data-bs-toggle="modal" data-bs-target="#checkinModal">
+                <i class="bi bi-box-arrow-in-left fs-3 d-block mb-2"></i>
+                Registrar Retorno
+            </button>
+        <?php endif; ?>
+    </div>
+</body>
+</html>
+```
+
+#### 10.5.4 Permisos del Driver
+
+```php
+// includes/Middleware.php
+
+/**
+ * Verificar si el usuario es conductor y tiene acceso al vehículo
+ */
+public static function isDriverForVehicle(string $vehicleId): bool
+{
+    $userRole = self::getUserRole();
+    $userId = self::getUserId();
+    
+    if ($userRole !== 'driver') {
+        return false;
+    }
+    
+    // Verificar que el vehículo está asignado a este conductor
+    $vehicleManager = new VehicleManager();
+    $vehicle = $vehicleManager->getById($vehicleId);
+    
+    return $vehicle && ($vehicle['assigned_driver_id'] ?? '') === $userId;
+}
+
+/**
+ * Verificar si el driver puede crear salida en su vehículo
+ */
+public static function canDriverCheckout(string $vehicleId): bool
+{
+    if (!self::isDriverForVehicle($vehicleId)) {
+        return false;
+    }
+    
+    $vehicleManager = new VehicleManager();
+    $vehicle = $vehicleManager->getById($vehicleId);
+    
+    // Solo puede salir si el vehículo está disponible
+    return $vehicle && $vehicle['status'] === 'available';
+}
+
+/**
+ * Verificar si el driver puede registrar retorno
+ */
+public static function canDriverCheckin(string $rentalId): bool
+{
+    $userId = self::getUserId();
+    $rentalManager = new RentalManager();
+    $rental = $rentalManager->getById($rentalId);
+    
+    if (!$rental) return false;
+    
+    // El driver solo puede cerrar sus propias salidas
+    return $rental['created_by'] === $userId && $rental['status'] === 'in_progress';
+}
+```
+
+### 10.6 Estructura Actualizada de rentals.json
+
+```json
+{
+    "id": "rental_abc123",
+    "vehicle_id": "vehicle_40e397",
+    "area_id": "682c2695244f3",
+    "trip_type": "rental",
+    "created_by": "user_0da2d6",
+    
+    "client": {
+        "name": "Juan García",
+        "phone": "+57 300 123 4567",
+        "email": "juan@email.com",
+        "document": "CC 12345678"
+    },
+    
+    "internal": {
+        "responsible": null,
+        "destination": null,
+        "purpose": null,
+        "description": null
+    },
+    
+    "departure": {
+        "datetime": "2025-12-01T09:00:00-05:00",
+        "odometer": 45210,
+        "fuel_level": "3/4",
+        "notes": "Vehículo en buen estado"
+    },
+    
+    "return": {
+        "datetime": "2025-12-01T18:30:00-05:00",
+        "odometer": 45365,
+        "fuel_level": "1/2",
+        "notes": "Sin novedades"
+    },
+    
+    "financials": {
+        "rate_per_km": 8.50,
+        "km_traveled": 155,
+        "rental_cost": 1317.50,
+        "additional_charges": 0,
+        "additional_charges_desc": "",
+        "discounts": 0,
+        "discounts_desc": "",
+        "total": 1317.50
+    },
+    
+    "expenses": [
+        {
+            "type": "Combustible",
+            "amount": 50000,
+            "notes": "Tanque lleno"
+        }
+    ],
+    
+    "status": "returned",
+    "created_at": "2025-12-01T08:45:00-05:00",
+    "updated_at": "2025-12-01T18:35:21-05:00"
+}
+```
+
+### 10.7 Endpoints API Actualizados (`api/rentals.php`)
 
 | Acción | Método | Descripción |
 |--------|--------|-------------|
-| `list` | GET | Lista las rentas visibles según permisos y filtros de área/vehículo |
-| `create` | POST JSON | Crea una nueva salida; valida permisos y estado del vehículo |
-| `update` | POST JSON | Actualiza datos de una renta en progreso (solo roles autorizados) |
-| `checkin` | POST JSON | Registra el retorno del vehículo y cierra la renta |
-| `cancel` | POST JSON | Cancela una renta en progreso (solo Owner/PA/Admin) |
-| `stats` | GET | Devuelve métricas (rentas activas, kilometraje acumulado, etc.) |
+| `list` | GET | Lista rentas según permisos (filtros: tipo, estado, área, vehículo) |
+| `get` | GET | Obtener detalle de una renta |
+| `create` | POST | Crear salida (checkout) - valida tipo y campos requeridos |
+| `update` | POST | Actualizar renta en progreso |
+| `checkin` | POST | Registrar retorno con cálculos financieros |
+| `cancel` | POST | Cancelar renta (solo Admin+) |
+| `stats` | GET | Estadísticas por tipo, área, período |
+| `driver_checkout` | POST | Checkout simplificado para drivers |
+| `driver_checkin` | POST | Checkin simplificado para drivers |
 
-### 10.5 Integraciones
+### 10.8 Generación de Código QR
+
+```php
+// includes/QRGenerator.php
+class QRGenerator {
+    /**
+     * Generar QR para acceso de conductor
+     */
+    public static function generateVehicleQR(string $vehicleId): string
+    {
+        $token = bin2hex(random_bytes(16));
+        $url = BASE_URL . "/driver-checkout.php?v={$vehicleId}&token={$token}";
+        
+        // Guardar token en el vehículo
+        $vehicleManager = new VehicleManager();
+        $vehicleManager->update($vehicleId, ['qr_token' => $token]);
+        
+        // Generar imagen QR usando librería simple o API externa
+        // Opción 1: Google Charts API (sin dependencias)
+        $qrImageUrl = "https://chart.googleapis.com/chart?chs=300x300&cht=qr&chl=" . urlencode($url);
+        
+        return $qrImageUrl;
+    }
+    
+    /**
+     * Validar token QR
+     */
+    public static function validateQRToken(string $vehicleId, string $token): bool
+    {
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($vehicleId);
+        
+        return $vehicle && ($vehicle['qr_token'] ?? '') === $token;
+    }
+}
+```
+
+### 10.9 Archivos a Crear/Modificar
+
+| Archivo | Acción | Descripción |
+|---------|--------|-------------|
+| `data/trip_config.json` | Crear | Configuración de destinos y propósitos |
+| `includes/TripConfigManager.php` | Crear | Clase para gestionar configuración |
+| `includes/QRGenerator.php` | Crear | Generación y validación de códigos QR |
+| `driver-checkout.php` | Crear | Página móvil para conductores |
+| `rentals.php` | Modificar | Nuevos modales checkout/checkin mejorados |
+| `api/rentals.php` | Modificar | Nuevos endpoints para drivers |
+| `includes/RentalManager.php` | Modificar | Soporte para tipos de salida |
+| `includes/Middleware.php` | Modificar | Métodos para permisos de driver |
+| `vehicles.php` | Modificar | Asignación de conductor y QR |
+| `settings.php` | Modificar | Sección de configuración de salidas |
+
+### 10.10 Integraciones
 
 - **Middleware:** funciones `canManageRentals()`, `canCreateRentals()`, `canCloseRentals()` para centralizar permisos.
 - **VehicleManager:** métodos `setStatus()` y `updateMileage()` para sincronizar kilometraje y estado.
