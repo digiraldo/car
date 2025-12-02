@@ -2055,7 +2055,16 @@ async function assignDriver() {
         
         const data = await response.json();
         
-        bootstrap.Modal.getInstance(document.getElementById('driverModal')).hide();
+        // Cerrar modal de forma segura
+        const modalElement = document.getElementById('driverModal');
+        const modalInstance = bootstrap.Modal.getInstance(modalElement);
+        
+        // Remover foco del botón antes de cerrar para evitar error de aria-hidden
+        document.activeElement?.blur();
+        
+        if (modalInstance) {
+            modalInstance.hide();
+        }
         
         if (data.success) {
             showAlert('success', data.message || 'Conductor asignado exitosamente');
@@ -2095,7 +2104,16 @@ async function unassignDriver() {
         
         const data = await response.json();
         
-        bootstrap.Modal.getInstance(document.getElementById('driverModal')).hide();
+        // Cerrar modal de forma segura
+        const modalElement = document.getElementById('driverModal');
+        const modalInstance = bootstrap.Modal.getInstance(modalElement);
+        
+        // Remover foco del botón antes de cerrar para evitar error de aria-hidden
+        document.activeElement?.blur();
+        
+        if (modalInstance) {
+            modalInstance.hide();
+        }
         
         if (data.success) {
             showAlert('success', data.message || 'Conductor removido exitosamente');
@@ -2131,15 +2149,15 @@ async function openQRModal(vehicleId, vehicleName, plate) {
         const response = await fetch(`${baseUrl}/api/vehicles.php?action=generate_qr&vehicle_id=${vehicleId}`);
         const data = await response.json();
         
-        if (data.success && data.qr_url) {
-            qrContainer.innerHTML = `<img src="${data.qr_url}" alt="Código QR" id="qrImage" style="max-width: 250px;">`;
+        if (data.success && data.qr_image_url) {
+            qrContainer.innerHTML = `<img src="${data.qr_image_url}" alt="Código QR" id="qrImage" style="max-width: 250px;">`;
             qrContainer.dataset.vehicleId = vehicleId;
             qrContainer.dataset.plate = plate;
         } else {
             qrContainer.innerHTML = `
                 <div class="text-danger">
                     <i class="bi bi-exclamation-triangle fs-1"></i>
-                    <p class="mb-0 mt-2">Error al generar QR</p>
+                    <p class="mb-0 mt-2">${data.message || 'Error al generar QR'}</p>
                 </div>
             `;
         }

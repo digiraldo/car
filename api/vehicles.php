@@ -691,9 +691,12 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'No tienes permiso para generar códigos QR'], 403);
         }
         
-        Middleware::requireCsrf($input);
+        // Solo requerir CSRF para POST, GET es solo lectura
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            Middleware::requireCsrf($input);
+        }
         
-        $vehicleId = $input['vehicle_id'] ?? '';
+        $vehicleId = $input['vehicle_id'] ?? $_GET['vehicle_id'] ?? '';
         
         if (empty($vehicleId)) {
             jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);

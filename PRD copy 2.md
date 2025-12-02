@@ -496,4 +496,5 @@ Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, 
 
 
 - Que en el modal de Nuevo Usuario o Editar Usuario, en users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
--
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
