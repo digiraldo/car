@@ -21,13 +21,12 @@ $userRole = Middleware::getUserRole();
 $userId = Middleware::getUserId();
 $isDriver = Middleware::isDriver();
 $isOwner = Middleware::isOwner();
-$isAdmin = Middleware::isAdmin();
+$isAdmin = in_array($userRole, ['admin', 'primary_admin']);
 
 // Instanciar managers
 $vehicleManager = new VehicleManager();
 $rentalManager = new RentalManager();
 $areaManager = new AreaManager();
-$userManager = new UserManager();
 $tripConfigManager = new TripConfigManager();
 
 // Obtener el vehículo según el contexto
@@ -58,7 +57,7 @@ if ($vehicleId) {
 // Determinar el modo de operación
 if ($vehicle) {
     // Verificar si hay una renta activa
-    $activeRental = $rentalManager->getActiveByVehicle($vehicle['id']);
+    $activeRental = $rentalManager->getActiveRental($vehicle['id']);
     
     if ($activeRental) {
         // Verificar si la renta es del usuario actual (o admin/owner puede ver cualquiera)
