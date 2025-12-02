@@ -4850,7 +4850,7 @@ class TripConfigManager {
 
 **Características:**
 - Rol especial para conductores de vehículos de la organización
-- Asignado a un vehículo específico
+- Asignado a un vehículo específico (Cada vehiculo tiene un solo driver)
 - Acceso simplificado vía QR o enlace directo
 - Solo puede registrar salidas tipo `errand` u `other`
 - No puede ver datos de rentas ni tarifas

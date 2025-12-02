@@ -353,8 +353,8 @@ class RentalManager
         $rental['fuel_start'] = $rental['departure']['fuel_level'];
         $rental['vehicle_condition_start'] = $rental['departure']['vehicle_condition'];
         $rental['notes'] = $rental['departure']['notes'];
-        $rental['destination'] = $rental['internal']['destination'] ?? '';
-        $rental['purpose'] = $rental['internal']['purpose'] ?? '';
+        $rental['destination'] = isset($rental['internal']) ? ($rental['internal']['destination'] ?? '') : '';
+        $rental['purpose'] = isset($rental['internal']) ? ($rental['internal']['purpose'] ?? '') : '';
         
         // Guardar renta
         if ($this->jsonHandler->append($this->dataFile, $rental)) {

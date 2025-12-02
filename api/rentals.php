@@ -13,6 +13,13 @@
  * - POST action=delete         → Eliminar renta (soft delete)
  */
 
+// Capturar errores PHP y convertirlos a JSON
+set_error_handler(function($severity, $message, $file, $line) {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+try {
+
 require_once __DIR__ . '/../config.php';
 
 // Headers para API JSON
@@ -450,4 +457,13 @@ switch ($action) {
     // ==========================================
     default:
         jsonResponse(['success' => false, 'message' => 'Acción no válida'], 400);
+}
+
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Error interno del servidor: ' . $e->getMessage()
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
 }
