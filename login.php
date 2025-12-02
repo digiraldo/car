@@ -138,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } else {
         $username = trim($_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';
+        $redirectTo = $_POST['redirect'] ?? '';
         
         if (empty($username) || empty($password)) {
             $error = 'Por favor, completa todos los campos';
@@ -145,8 +146,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $result = $authManager->login($username, $password);
             
             if ($result['success']) {
-                // Verificar si necesita seleccionar área
-                redirect(BASE_URL . '/select-area.php');
+                // Si hay redirect personalizado (ej: desde QR), usarlo
+                if (!empty($redirectTo) && strpos($redirectTo, BASE_URL) === 0) {
+                    redirect($redirectTo);
+                } else {
+                    // Verificar si necesita seleccionar área
+                    redirect(BASE_URL . '/select-area.php');
+                }
             } else {
                 $error = $result['message'];
             }

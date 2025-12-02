@@ -8,44 +8,72 @@
  * - Ver el estado del vehículo asignado
  * 
  * Acceso:
- * - Por QR: driver-checkout.php?vehicle_id=XXX
+ * - Por QR: driver-checkout.php?v=XXX&token=YYY
  * - Por sesión: El conductor ve su vehículo asignado
  */
 require_once __DIR__ . '/config.php';
 
-// Verificar autenticación
-Middleware::requireAuth();
-
-// Obtener contexto del usuario
-$userRole = Middleware::getUserRole();
-$userId = Middleware::getUserId();
-$isDriver = Middleware::isDriver();
-$isOwner = Middleware::isOwner();
-$isAdmin = in_array($userRole, ['admin', 'primary_admin']);
-
-// Instanciar managers
+// Instanciar managers antes de verificar autenticación para validar QR
 $vehicleManager = new VehicleManager();
 $rentalManager = new RentalManager();
 $areaManager = new AreaManager();
 $tripConfigManager = new TripConfigManager();
+$authManager = new AuthManager();
 
-// Obtener el vehículo según el contexto
-$vehicleId = $_GET['vehicle_id'] ?? null;
+// Variables de control
+$vehicleId = $_GET['v'] ?? $_GET['vehicle_id'] ?? null;
+$qrToken = $_GET['token'] ?? null;
 $vehicle = null;
 $error = null;
-$mode = 'select'; // 'select', 'checkout', 'checkin', 'in_use'
+$mode = 'select'; // 'select', 'checkout', 'checkin', 'in_use', 'qr_login'
+$qrLoginMode = false;
+$driverFromQR = null;
 
-// Si se proporciona vehicle_id en la URL (QR)
-if ($vehicleId) {
+// Si viene con token QR, validar antes de requerir autenticación
+if ($vehicleId && $qrToken) {
     $vehicle = $vehicleManager->getById($vehicleId);
     
     if (!$vehicle) {
         $error = 'Vehículo no encontrado';
-    } elseif ($isDriver && !Middleware::canDriverCheckout($vehicleId)) {
-        $error = 'No tienes permiso para operar este vehículo. Solo puedes usar el vehículo asignado a ti.';
+    } elseif (empty($vehicle['qr_token']) || $vehicle['qr_token'] !== $qrToken) {
+        $error = 'Código QR inválido o expirado. Por favor, solicita un nuevo código QR al administrador.';
+        $vehicle = null;
+    } else {
+        // QR válido - verificar si hay conductor asignado
+        if (!empty($vehicle['assigned_driver_id'])) {
+            $driverFromQR = $authManager->getUserById($vehicle['assigned_driver_id']);
+            
+            // Si no hay sesión activa, mostrar opción de login rápido
+            if (!isset($_SESSION['user_id'])) {
+                $qrLoginMode = true;
+                $mode = 'qr_login';
+            }
+        }
     }
-} else {
-    // Buscar vehículo asignado al conductor
+}
+
+// Requerir autenticación si no es modo QR login
+if (!$qrLoginMode) {
+    Middleware::requireAuth();
+}
+
+// Obtener contexto del usuario (solo si está autenticado)
+$userRole = isset($_SESSION['user_id']) ? Middleware::getUserRole() : null;
+$userId = isset($_SESSION['user_id']) ? Middleware::getUserId() : null;
+$isDriver = isset($_SESSION['user_id']) ? Middleware::isDriver() : false;
+$isOwner = isset($_SESSION['user_id']) ? Middleware::isOwner() : false;
+$isAdmin = $userRole ? in_array($userRole, ['admin', 'primary_admin']) : false;
+
+// Si ya está autenticado y tiene QR válido
+if ($vehicle && $userId && !$error) {
+    // Verificar permisos
+    if ($isDriver && !empty($vehicle['assigned_driver_id']) && $vehicle['assigned_driver_id'] !== $userId) {
+        $error = 'Este vehículo está asignado a otro conductor.';
+    }
+}
+
+// Si no hay vehículo aún y el usuario está autenticado, buscar por asignación
+if (!$vehicle && $userId && !$error) {
     if ($isDriver) {
         $driverVehicle = Middleware::getDriverVehicle();
         if ($driverVehicle) {
@@ -54,8 +82,8 @@ if ($vehicleId) {
     }
 }
 
-// Determinar el modo de operación
-if ($vehicle) {
+// Determinar el modo de operación (solo si no es modo QR login)
+if (!$qrLoginMode && $vehicle && !$error) {
     // Verificar si hay una renta activa
     $activeRental = $rentalManager->getActiveRental($vehicle['id']);
     
@@ -69,6 +97,9 @@ if ($vehicle) {
         }
     } elseif ($vehicle['status'] === 'available') {
         $mode = 'checkout';
+    } elseif ($vehicle['status'] === 'rented') {
+        // Vehículo rentado pero sin renta activa del usuario actual
+        $mode = 'in_use';
     } elseif ($vehicle['status'] === 'maintenance') {
         $error = 'Este vehículo está en mantenimiento';
         $mode = 'select';
@@ -76,7 +107,7 @@ if ($vehicle) {
         $error = 'Este vehículo no está disponible';
         $mode = 'select';
     } else {
-        $mode = 'select';
+        $mode = 'checkout';
     }
 }
 
@@ -407,12 +438,18 @@ $pageTitle = 'Checkout de Vehículo';
 
     <!-- Navigation Header -->
     <div class="nav-header">
+        <?php if ($qrLoginMode): ?>
+        <div style="width: 40px;"></div>
+        <?php else: ?>
         <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-back">
             <i class="bi bi-arrow-left"></i>
         </a>
+        <?php endif; ?>
         <h5 class="mb-0 text-white">
-            <i class="bi bi-car-front me-2"></i>
-            <?php if ($mode === 'checkout'): ?>
+            <i class="bi bi-<?= $qrLoginMode ? 'qr-code' : 'car-front' ?> me-2"></i>
+            <?php if ($qrLoginMode): ?>
+                Acceso por QR
+            <?php elseif ($mode === 'checkout'): ?>
                 Registrar Salida
             <?php elseif ($mode === 'checkin'): ?>
                 Registrar Entrada
@@ -424,7 +461,77 @@ $pageTitle = 'Checkout de Vehículo';
     </div>
 
     <div class="mobile-container">
-        <?php if ($error && !$vehicle): ?>
+        <?php if ($qrLoginMode && $vehicle): ?>
+        <!-- QR Login Mode - Mostrar vehículo y opción de login -->
+        <div class="text-center mb-4">
+            <div class="vehicle-card">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="vehicle-photo">
+                        <?php if (!empty($vehicle['photos'][0])): ?>
+                        <img src="<?= BASE_URL ?>/<?= htmlspecialchars($vehicle['photos'][0]) ?>" alt="Vehículo">
+                        <?php else: ?>
+                        <i class="bi bi-car-front fs-2 text-white-50"></i>
+                        <?php endif; ?>
+                    </div>
+                    <div class="text-start">
+                        <h5 class="mb-1"><?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?></h5>
+                        <span class="plate-badge"><?= htmlspecialchars($vehicle['plate']) ?></span>
+                    </div>
+                </div>
+                
+                <?php if ($driverFromQR): ?>
+                <div class="alert alert-warning mb-0">
+                    <i class="bi bi-person-badge me-2"></i>
+                    <strong>Conductor asignado:</strong><br>
+                    <?= htmlspecialchars($driverFromQR['full_name'] ?? $driverFromQR['username']) ?>
+                    <br>
+                    <small class="text-muted">@<?= htmlspecialchars($driverFromQR['username']) ?></small>
+                </div>
+                <?php endif; ?>
+            </div>
+            
+            <div class="form-section">
+                <div class="form-section-title">
+                    <i class="bi bi-key"></i>
+                    Iniciar Sesión
+                </div>
+                
+                <p class="text-white-50 small mb-4">
+                    Ingresa tus credenciales para registrar una salida o entrada del vehículo.
+                </p>
+                
+                <form id="qrLoginForm" method="POST" action="<?= BASE_URL ?>/login.php">
+                    <input type="hidden" name="action" value="login">
+                    <input type="hidden" name="redirect" value="<?= BASE_URL ?>/driver-checkout.php?v=<?= htmlspecialchars($vehicleId) ?>&token=<?= htmlspecialchars($qrToken) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                    
+                    <div class="mb-3">
+                        <label class="form-label small text-white-50">Usuario</label>
+                        <input type="text" class="form-control" name="username" 
+                               value="<?= $driverFromQR ? htmlspecialchars($driverFromQR['username']) : '' ?>"
+                               placeholder="Tu nombre de usuario" required autofocus>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="form-label small text-white-50">Contraseña</label>
+                        <input type="password" class="form-control" name="password" 
+                               placeholder="Tu contraseña" required>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary btn-action">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>
+                        Iniciar Sesión
+                    </button>
+                </form>
+            </div>
+            
+            <a href="<?= BASE_URL ?>/login.php" class="btn btn-outline-light mt-3">
+                <i class="bi bi-arrow-left me-2"></i>
+                Ir a Login Normal
+            </a>
+        </div>
+        
+        <?php elseif ($error && !$vehicle): ?>
         <!-- Error State -->
         <div class="error-container">
             <i class="bi bi-exclamation-triangle error-icon"></i>
