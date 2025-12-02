@@ -420,13 +420,16 @@ include ROOT_PATH . '/views/layout/header.php';
                                                 title="Transferir a otra área">
                                             <i class="bi bi-arrow-left-right"></i>
                                         </button>
-                                        <!-- Asignar Conductor - Solo Owner -->
+                                        <?php endif; ?>
+                                        
+                                        <?php if ($isOwner): ?>
+                                        <!-- Asignar Conductor - Solo Owner (siempre visible) -->
                                         <button type="button" class="btn btn-sm btn-outline-info" 
                                                 onclick="openDriverModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>', <?= htmlspecialchars(json_encode($vehicle['assigned_driver'] ?? null)) ?>)"
                                                 title="Asignar conductor">
                                             <i class="bi bi-person-badge"></i>
                                         </button>
-                                        <!-- Código QR - Solo Owner -->
+                                        <!-- Código QR - Solo Owner (siempre visible) -->
                                         <button type="button" class="btn btn-sm btn-outline-dark" 
                                                 onclick="openQRModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
                                                 title="Ver código QR">
