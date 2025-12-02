@@ -25,6 +25,11 @@ $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
 $selectedArea = Middleware::getSelectedArea();
 $selectedAreaName = $selectedArea ? $selectedArea['name'] : 'Todas las áreas';
 
+// Obtener rol contextual del usuario en el área seleccionada
+$contextualRole = Middleware::getUserRoleInSelectedArea();
+$isPrimaryAdmin = $contextualRole === 'primary_admin';
+$canManageDrivers = $isOwner || $isPrimaryAdmin; // Owner y Admin Principal pueden gestionar conductores y QR
+
 // Verificar permisos para crear/editar
 $canCreate = Middleware::can('create_vehicles', $selectedAreaId);
 $canEdit = Middleware::can('edit_vehicles', $selectedAreaId);
@@ -437,8 +442,8 @@ include ROOT_PATH . '/views/layout/header.php';
                                         </button>
                                         <?php endif; ?>
                                         
-                                        <?php if ($isOwner): ?>
-                                        <!-- Asignar Conductor - Solo Owner (siempre visible) -->
+                                        <?php if ($canManageDrivers): ?>
+                                        <!-- Asignar Conductor - Owner y Admin Principal -->
                                         <?php 
                                         $hasDriver = !empty($vehicle['assigned_driver']);
                                         $driverName = $hasDriver ? ($vehicle['assigned_driver']['full_name'] ?? $vehicle['assigned_driver']['username']) : '';
@@ -451,7 +456,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                             <span class="d-none d-xl-inline ms-1"><?= htmlspecialchars(mb_substr($driverName, 0, 10)) ?><?= mb_strlen($driverName) > 10 ? '...' : '' ?></span>
                                             <?php endif; ?>
                                         </button>
-                                        <!-- Código QR - Solo Owner (siempre visible) -->
+                                        <!-- Código QR - Owner y Admin Principal -->
                                         <button type="button" class="btn btn-sm btn-outline-dark" 
                                                 onclick="openQRModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
                                                 title="Ver código QR">
@@ -883,7 +888,7 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
-<?php if ($isOwner): ?>
+<?php if ($canManageDrivers): ?>
 <!-- Modal Asignar Conductor -->
 <div class="modal fade" id="driverModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -1018,6 +1023,7 @@ include ROOT_PATH . '/views/layout/header.php';
 const baseUrl = '<?= BASE_URL ?>';
 const csrfToken = '<?= generateCsrfToken() ?>';
 const isOwner = <?= $isOwner ? 'true' : 'false' ?>;
+const canManageDrivers = <?= $canManageDrivers ? 'true' : 'false' ?>;
 const canDelete = <?= $canDelete ? 'true' : 'false' ?>;
 let vehicleTable = null;
 let currentVehicleId = null;

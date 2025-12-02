@@ -411,9 +411,18 @@ class Middleware
      */
     public static function getUserVehicleIds(): array
     {
-        $areas = self::getUserAreas();
         $vehicleIds = [];
         
+        // Para drivers, incluir su vehículo asignado
+        if (self::isDriver()) {
+            $driverVehicle = self::getDriverVehicle();
+            if ($driverVehicle) {
+                $vehicleIds[] = $driverVehicle['id'];
+            }
+        }
+        
+        // Obtener vehículos de las áreas del usuario
+        $areas = self::getUserAreas();
         foreach ($areas as $area) {
             $vehicleIds = array_merge($vehicleIds, $area['vehicles'] ?? []);
         }

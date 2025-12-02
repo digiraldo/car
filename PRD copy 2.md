@@ -86,13 +86,13 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 
 ===========================================================================
 
-
+ok
 - Ten en cuenta tambien que un usuario puede ser Admin, Admin Principal y Editor en diferentes varias Areas Y que este al iniciar seccion, pueda ver, navegar e interactuar de acuerdo al rol o permiso en cada una de las areas.
 
 **Ingresa lo anterior al archivo PRD.md para actualizarlo**
 
 
-
+ok
 - Me muestra el boton de Usuarios en todos los menu lateral de las areas sin importar el rol contextual
 - Quiero que que la logica o permisos de los usuario sobre otros usuarios sea la siguiente:
     - El Usuario Owner, pueda agregar y/o Editar Usuarios Admin Propietario, Admin y Editor.
@@ -103,29 +103,34 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-
+ok
 - En la tabla de usuarios en los roles de Owner, admin ppal y admin, las columnas de Rol y Áreas Asignadas, deben mostrar el rol contextual y las áreas asignadas de acuerdo al rol contextual, no el rol general del usuario.
 - En la tabla de usuarios en los roles de admin ppal y admin, no muestra el usuario que iniciò seccion como si lo muestra el usuario Owner con un badget con el texto Tú.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
-
+ok
 - El problema persiste, iniciando seccion con usuario `Owner`, el cual se llama `Propietario` con id: `user_ba06a3` del archivo `data\users.json`, solo el usuario `Propietario` con el badge `Tú`, muestra en la columna  `Rol: Owner` y en la columna `Áreas Asignadas: Todas las áreas`. En los demas usuarios muestra lo siguiente:
 
     - En columna Rol: Sin roles asignados
     - En columna Áreas Asignadas: Sin áreas asignadas
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+ok
 - En la tabla de usuarios en el rol de Owner, las columnas de Rol y Áreas Asignadas, deben mostrar todos los roles de el rol contextual y todas las áreas asignadas de acuerdo al rol contextual, no el rol general del usuario. Solo haz esto para el rol de Owner.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
+ok
 - Quiero que cuando doy click en Nuevo Usuario, me muestre el listado de los usuarios ya creados con su imagen de perfil, nombre, nombre de usuario de el archivo users.json pero no mostrar el usuario o usuarios Owner, para que estos usuarios ecepto los owner, pueda seleccionar uno de ellos y asignarle un rol y un area, en lugar de crear un usuario nuevo desde cero, si no existe el usuario entonces crear el usuario nuevo desde cero.
 - Si soy clik en editar usuario, me muestre solo el modal de edicion como esta.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
+ok
 - En vehiculos http://localhost/car/vehicles.php y en http://localhost/car/dashboard.php, tiene parametros o clasificaciones tipo contadores como:Total, Disponible, En Uso y Mantenimiento:
     - Quiero que cree uno nuevo donde pueda contar los vehiculos que ya no estan disponibles porque fueron dados de baja o vendidos, y que este contador se llame `No Disponibles` y que cuando este clasificado así un vehiculo solo pueda ver los registros de salidas mantenimientos y reportes pero no pueda ingresar mas valores porque no esta en la organizacion. Recuerda realizar un especie de selector o ckeckbox en el formulario de agregar o editar vehiculo, para marcar el vehiculo como No Disponible.
     - Si no es buena practica lo anterior, analiza el poder eliminar un vehiculo de la lista de vehiculos, pero que este vehiculo eliminado se mueva a una lista de vehiculos dados de baja o vendidos `No Disponibles`, y que desde esa lista pueda ver los registros de salidas mantenimientos y reportes pero no pueda ingresar mas valores porque no esta en la organizacion.
@@ -135,14 +140,14 @@ Analiza la **Fase 1**. Proporcióname la estructura de carpetas recomendada y el
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-
+ok
 - Agregar a la Fase 11: Sistema de Mantenimientos Preventivos y Correctivos, la opcion de subir archivos adjuntos (facturas, fotos, documentos) en cada registro de mantenimiento, y que estos archivos se guarden en la carpeta uploads/mantenimientos/ con un nombre unico relacionado al id del mantenimiento y que en el archivo maintenances.json se guarde la referencia a estos archivos.
 
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-
+ok
 Para esta fase 10 ayudame con que el modal de Nueva Salida, sea parecido a esto, que tenga un checking y un checkout, dejo este ejemplo:
 ``` html
 <!-- Check-out Modal -->
@@ -477,12 +482,12 @@ Ejemplo:
 - Tambien ayudame a poder crear un usuario con el fin de registrar una salida de un vehiculo (A cada vehiculo se le podra asignar un usuario) donde solo ingrese el Destino, el propósito, km inicial y notas adicionales(respuesta no obligatoria), sin necesidad de registrar datos de cliente, ni tarifa por km, ya que este usuario solo se encargará de registrar salidas internas de la empresa, al igual que pueda registrar el retorno del vehiculo con km final, costos (combustible, aceite, liquido limpiavidrio, o accesorios del propio vehiculo) y notas adicionales, sin necesidad de registrar aportes adicionales o descuentos. Que al escanear un codigo QR en el vehiculo, me redirija a un formulario donde inicie seccion simple para registrar la salida y retorno del vehiculo, que este bien adaptado a dispositivos moviles como celulares.
 - Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusiones.
 - 
-- 
-- 
-- 
+
+
+
 - continúe con la implementación del rol Driver y la página móvil de la Fase 10
 - 
-- 
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
 - Al editar una salida de Vehiculo, no me guarda el cambio y me sale esto en pantalla:
@@ -498,3 +503,8 @@ Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, 
 - Que en el modal de Nuevo Usuario o Editar Usuario, en users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+
+ok
+Que en la tabla del Admin Principal en http://localhost/car/vehicles.php tambien muestre el Asignar Driver y el codigo QR, como aparece en la tabla del Owner.# Product Requirements Document (PRD)

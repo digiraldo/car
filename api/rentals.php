@@ -182,8 +182,9 @@ switch ($action) {
         break;
     
     // ==========================================
-    // CREAR NUEVA SALIDA
+    // CREAR NUEVA SALIDA (checkout es alias de create para compatibilidad con driver-checkout.php)
     // ==========================================
+    case 'checkout':
     case 'create':
         // Validar CSRF
         $csrfToken = $input['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
@@ -211,7 +212,7 @@ switch ($action) {
         // Determinar tipo de salida
         $tripType = $input['trip_type'] ?? 'rental';
         
-        // Preparar datos base
+        // Preparar datos base (acepta múltiples nombres de campos para compatibilidad)
         $rentalData = [
             'vehicle_id' => $vehicleId,
             'area_id' => $vehicle['area_id'],
@@ -219,8 +220,8 @@ switch ($action) {
             'trip_type' => $tripType,
             'departure_datetime' => $input['departure_datetime'] ?? date('c'),
             'departure_odometer' => $input['departure_odometer'] ?? $vehicle['mileage'] ?? 0,
-            'fuel_start' => $input['fuel_start'] ?? 'full',
-            'vehicle_condition_start' => $input['vehicle_condition_start'] ?? 'good',
+            'fuel_start' => $input['fuel_start'] ?? $input['departure_fuel'] ?? 'full',
+            'vehicle_condition_start' => $input['vehicle_condition_start'] ?? $input['departure_condition'] ?? 'good',
             'notes' => $input['notes_checkout'] ?? $input['notes'] ?? ''
         ];
         
@@ -297,7 +298,8 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
         }
         
-        $rentalId = $input['id'] ?? '';
+        // Acepta id o rental_id para compatibilidad
+        $rentalId = $input['id'] ?? $input['rental_id'] ?? '';
         if (empty($rentalId)) {
             jsonResponse(['success' => false, 'message' => 'ID de renta requerido'], 400);
         }
@@ -312,18 +314,19 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta renta'], 403);
         }
         
-        // Verificar permisos: Editor solo puede cerrar sus propias rentas
+        // Verificar permisos: Editor o Driver solo pueden cerrar sus propias rentas
         $contextualRole = Middleware::getUserRoleInSelectedArea();
-        if ($contextualRole === 'editor' && $rental['created_by'] !== $userId) {
+        $isDriver = Middleware::isDriver();
+        if (($contextualRole === 'editor' || $isDriver) && $rental['created_by'] !== $userId) {
             jsonResponse(['success' => false, 'message' => 'Solo puedes cerrar tus propias salidas'], 403);
         }
         
-        // Preparar datos de check-in
+        // Preparar datos de check-in (acepta múltiples nombres para compatibilidad)
         $checkinData = [
             'return_datetime' => $input['return_datetime'] ?? date('c'),
             'return_odometer' => $input['return_odometer'] ?? null,
-            'fuel_end' => $input['fuel_end'] ?? null,
-            'vehicle_condition_end' => $input['vehicle_condition_end'] ?? 'good',
+            'fuel_end' => $input['fuel_end'] ?? $input['return_fuel'] ?? null,
+            'vehicle_condition_end' => $input['vehicle_condition_end'] ?? $input['return_condition'] ?? 'good',
             'return_notes' => $input['return_notes'] ?? '',
             'needs_maintenance' => $input['needs_maintenance'] ?? false
         ];
