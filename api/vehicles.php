@@ -701,11 +701,7 @@ switch ($action) {
     // GENERAR CÓDIGO QR PARA VEHÍCULO
     // =========================================================================
     case 'generate_qr':
-        // Solo Owner y Admin pueden generar QR
-        if (!$isOwner && !Middleware::isAreaAdmin($selectedAreaId)) {
-            jsonResponse(['success' => false, 'message' => 'No tienes permiso para generar códigos QR'], 403);
-        }
-        
+        // Todos los roles pueden ver el QR de los vehículos a los que tienen acceso
         // Solo requerir CSRF para POST, GET es solo lectura
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Middleware::requireCsrf($input);

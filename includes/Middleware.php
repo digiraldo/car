@@ -150,6 +150,38 @@ class Middleware
     }
     
     /**
+     * Obtener los roles CONTEXTUALES que el usuario puede asignar por área
+     * Estos son diferentes de los roles base (owner, driver)
+     * @return array Lista de roles contextuales permitidos
+     */
+    public static function getAllowedContextualRoles(): array
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return [];
+        }
+        
+        // Owner puede asignar cualquier rol contextual
+        if (self::isOwner()) {
+            return ['primary_admin', 'admin', 'editor'];
+        }
+        
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Primary Admin puede asignar Admin y Editor
+        if ($contextualRole === 'primary_admin') {
+            return ['admin', 'editor'];
+        }
+        
+        // Admin solo puede asignar Editor
+        if ($contextualRole === 'admin') {
+            return ['editor'];
+        }
+        
+        // Editor no puede asignar roles
+        return [];
+    }
+    
+    /**
      * Verificar si el usuario puede editar a otro usuario específico
      * @param string $targetUserId ID del usuario a editar
      * @param string $targetRole Rol del usuario a editar

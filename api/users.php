@@ -287,7 +287,11 @@ switch ($action) {
         $username = trim($input['username'] ?? '');
         $email = trim($input['email'] ?? '');
         $password = $input['password'] ?? '';
-        $role = $input['role'] ?? 'editor';
+        $role = $input['role'] ?? '';
+        // Convertir 'none' a vacío (rol base ninguno)
+        if ($role === 'none') {
+            $role = '';
+        }
         $fullName = trim($input['full_name'] ?? '');
         $phone = trim($input['phone'] ?? '');
         
@@ -310,16 +314,26 @@ switch ($action) {
             $errors[] = 'La contraseña debe tener al menos 6 caracteres';
         }
         
-        // Validar rol según los permisos del usuario que crea
-        if (!in_array($role, $allowedRoles)) {
-            $roleLabels = [
-                'primary_admin' => 'Admin Principal',
-                'admin' => 'Administrador', 
-                'editor' => 'Editor',
-                'driver' => 'Conductor'
-            ];
-            $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
-            $errors[] = 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels);
+        // Validar rol base (vacío, driver, owner son válidos)
+        // Los roles contextuales (primary_admin, admin, editor) se asignan por área
+        $validBaseRoles = ['', 'driver', 'owner'];
+        if (!empty($role) && !in_array($role, $validBaseRoles)) {
+            // Si no es un rol base, verificar si puede crear ese rol contextual
+            if (!in_array($role, $allowedRoles)) {
+                $roleLabels = [
+                    'primary_admin' => 'Admin Principal',
+                    'admin' => 'Administrador', 
+                    'editor' => 'Editor',
+                    'driver' => 'Conductor'
+                ];
+                $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+                $errors[] = 'Solo puedes crear usuarios con rol: ' . implode(', ', $allowedLabels);
+            }
+        }
+        
+        // Solo owner puede crear otros owners
+        if ($role === 'owner' && !Middleware::isOwner()) {
+            $errors[] = 'Solo el propietario puede crear otros propietarios';
         }
         
         // Verificar que username y email no existan
@@ -532,15 +546,27 @@ switch ($action) {
             }
         }
         
-        // Role - solo Owner puede cambiar y no puede cambiar el rol del único Owner
-        if ($isOwner && isset($input['role']) && $input['role'] !== $user['role']) {
-            // No permitir cambiar el rol del usuario Owner principal
-            if ($user['role'] === 'owner') {
-                $errors[] = 'No se puede cambiar el rol del usuario Owner';
-            } elseif (!in_array($input['role'], ['admin', 'editor'])) {
-                $errors[] = 'Rol inválido';
-            } else {
-                $updateData['role'] = $input['role'];
+        // Role - solo Owner puede cambiar roles base y no puede cambiar el rol del único Owner
+        if ($isOwner && isset($input['role'])) {
+            $newRole = $input['role'];
+            // Convertir 'none' a vacío
+            if ($newRole === 'none') {
+                $newRole = '';
+            }
+            
+            if ($newRole !== ($user['role'] ?? '')) {
+                // No permitir cambiar el rol del usuario Owner principal
+                if ($user['role'] === 'owner') {
+                    $errors[] = 'No se puede cambiar el rol del usuario Owner';
+                } else {
+                    // Roles base válidos: vacío (ninguno), driver, owner
+                    $validBaseRoles = ['', 'driver', 'owner'];
+                    if (!in_array($newRole, $validBaseRoles)) {
+                        $errors[] = 'Rol base inválido. Use: Ninguno, Conductor u Owner';
+                    } else {
+                        $updateData['role'] = $newRole;
+                    }
+                }
             }
         }
         
@@ -1114,7 +1140,7 @@ switch ($action) {
         
         $isOwner = Middleware::isOwner();
         $contextualRole = Middleware::getUserRoleInSelectedArea();
-        $allowedRoles = Middleware::getAllowedRolesToCreate();
+        $allowedContextualRoles = Middleware::getAllowedContextualRoles();
         
         // Verificar que el usuario tiene acceso a esta área
         if (!$isOwner) {
@@ -1126,15 +1152,14 @@ switch ($action) {
             }
         }
         
-        // Validar que el rol está permitido
-        if (!in_array($role, $allowedRoles)) {
+        // Validar que el rol contextual está permitido
+        if (!in_array($role, $allowedContextualRoles)) {
             $roleLabels = [
                 'primary_admin' => 'Admin Principal',
                 'admin' => 'Administrador', 
-                'editor' => 'Editor',
-                'driver' => 'Conductor'
+                'editor' => 'Editor'
             ];
-            $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedRoles);
+            $allowedLabels = array_map(fn($r) => $roleLabels[$r] ?? $r, $allowedContextualRoles);
             jsonResponse(['success' => false, 'message' => 'Solo puedes asignar usuarios con rol: ' . implode(', ', $allowedLabels)], 403);
         }
         

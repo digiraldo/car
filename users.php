@@ -565,23 +565,19 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <div class="row">
                                 <div class="col-md-6 mb-3">
                                     <label for="role" class="form-label">
-                                        Rol <span class="text-danger">*</span>
+                                        Rol Base <span class="text-danger">*</span>
                                     </label>
                                     <select class="form-select" id="role" name="role" required>
-                                        <?php 
-                                        // Mostrar solo los roles que el usuario puede crear
-                                        foreach ($allowedRolesToCreate as $roleValue): 
-                                            $roleLabels = [
-                                                'primary_admin' => 'Admin Principal',
-                                                'admin' => 'Administrador',
-                                                'editor' => 'Editor',
-                                                'driver' => 'Conductor'
-                                            ];
-                                        ?>
-                                        <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
-                                        <?php endforeach; ?>
+                                        <option value="none">Ninguno (Solo acceso por área)</option>
+                                        <option value="driver">Conductor</option>
+                                        <?php if ($isOwner): ?>
+                                        <option value="owner">Owner (Propietario)</option>
+                                        <?php endif; ?>
                                     </select>
-                                    <small class="text-muted">El rol determina los permisos del usuario</small>
+                                    <small class="text-muted">
+                                        <i class="bi bi-info-circle me-1"></i>
+                                        El rol base es global. Los permisos por área se configuran abajo.
+                                    </small>
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label for="phone" class="form-label">Teléfono</label>
@@ -601,13 +597,14 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <!-- Información de roles -->
                             <div class="alert alert-info small mb-0">
                                 <i class="bi bi-info-circle me-1"></i>
+                                <strong>Roles Base:</strong><br>
+                                • <strong>Ninguno:</strong> El usuario solo tiene permisos según las áreas asignadas abajo.<br>
+                                • <strong>Conductor:</strong> Puede registrar salidas/entradas del vehículo asignado vía QR.<br>
                                 <?php if ($isOwner): ?>
-                                <strong>Admin Principal:</strong> Puede crear Admin y Editor en sus áreas.<br>
+                                • <strong>Owner:</strong> Acceso total al sistema (¡usar con precaución!).<br>
                                 <?php endif; ?>
-                                <?php if ($isOwner || $contextualRole === 'primary_admin'): ?>
-                                <strong>Admin:</strong> Puede crear Editor y gestiona vehículos, rentas en sus áreas.<br>
-                                <?php endif; ?>
-                                <strong>Editor:</strong> Registra salidas y mantenimientos, no puede crear usuarios.
+                                <hr class="my-2">
+                                <strong>Roles por Área:</strong> Admin Principal, Admin y Editor se asignan en cada área específica.
                             </div>
                         </div>
                     </div>
@@ -650,14 +647,23 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                                     data-area-id="<?= htmlspecialchars($area['id']) ?>"
                                                     style="width: auto; min-width: 130px;" disabled>
                                                 <?php 
-                                                // Mostrar solo los roles que el usuario puede asignar
-                                                foreach ($allowedRolesToCreate as $roleValue): 
-                                                    $roleLabels = [
-                                                        'primary_admin' => 'Admin Principal',
-                                                        'admin' => 'Admin',
-                                                        'editor' => 'Editor',
-                                                        'driver' => 'Conductor'
-                                                    ];
+                                                // Mostrar solo los roles contextuales (por área)
+                                                $contextualRoles = [];
+                                                if ($isOwner) {
+                                                    $contextualRoles = ['primary_admin', 'admin', 'editor'];
+                                                } elseif ($contextualRole === 'primary_admin') {
+                                                    $contextualRoles = ['admin', 'editor'];
+                                                } elseif ($contextualRole === 'admin') {
+                                                    $contextualRoles = ['editor'];
+                                                }
+                                                
+                                                $roleLabels = [
+                                                    'primary_admin' => 'Admin Principal',
+                                                    'admin' => 'Admin',
+                                                    'editor' => 'Editor'
+                                                ];
+                                                
+                                                foreach ($contextualRoles as $roleValue): 
                                                 ?>
                                                 <option value="<?= $roleValue ?>"><?= $roleLabels[$roleValue] ?? $roleValue ?></option>
                                                 <?php endforeach; ?>
@@ -1754,7 +1760,17 @@ async function openEditModal(userId) {
         document.getElementById('username').value = currentUserData.username || '';
         document.getElementById('email').value = currentUserData.email || '';
         document.getElementById('phone').value = currentUserData.phone || '';
-        document.getElementById('role').value = currentUserData.role || 'editor';
+        
+        // Mapear el rol base (owner, driver, o ninguno/vacío -> none)
+        const baseRole = currentUserData.role;
+        if (baseRole === 'owner') {
+            document.getElementById('role').value = 'owner';
+        } else if (baseRole === 'driver') {
+            document.getElementById('role').value = 'driver';
+        } else {
+            document.getElementById('role').value = 'none';
+        }
+        
         document.getElementById('userActive').checked = currentUserData.active !== false;
         
         // Ocultar campos de contraseña en edición
@@ -1818,9 +1834,14 @@ async function saveUser() {
     
     // Validar que tenga al menos un área asignada (excepto si es owner)
     const areaAssignments = getAreaAssignments();
-    if (userRole !== 'owner' && areaAssignments.length === 0) {
+    if (userRole !== 'owner' && userRole !== 'driver' && areaAssignments.length === 0) {
         showAlert('Debes asignar al menos un área al usuario', 'warning');
         return;
+    }
+    
+    // Si es driver y no tiene áreas, mostrar advertencia pero permitir
+    if (userRole === 'driver' && areaAssignments.length === 0) {
+        // Los conductores pueden no tener áreas, su acceso es por vehículo asignado
     }
     
     const saveBtn = document.getElementById('saveUserBtn');
@@ -1837,7 +1858,7 @@ async function saveUser() {
             username: document.getElementById('username').value,
             email: document.getElementById('email').value,
             phone: document.getElementById('phone').value,
-            role: userRole,
+            role: userRole === 'none' ? '' : userRole, // Convertir 'none' a vacío
             area_assignments: areaAssignments
         };
         

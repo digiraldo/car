@@ -500,7 +500,7 @@ Warning: Undefined array key "return_odometer" in C:\laragon\www\car\includes\Re
 Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, para campos que puedan necesitar una explicación adicional, como por ejemplo:
 
 
-- Que en el modal de Nuevo Usuario o Editar Usuario, en users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
+- Que en el modal de Nuevo Usuario o Editar Usuario, en http://localhost/car/users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
@@ -510,5 +510,10 @@ ok
 - Que en la tabla del Admin Principal en http://localhost/car/vehicles.php tambien muestre el Asignar Driver y el codigo QR, como aparece en la tabla del Owner.# Product Requirements Document (PRD)
 
 - Que en la tabla del `Editor` en http://localhost/car/vehicles.php tambien muestre solo el boton de el codigo QR. # Product Requirements Document (PRD)
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+ok
+- en la tabla del `Editor` en http://localhost/car/vehicles.php, me muestra el mensaje de error: No tienes permiso para generar códigos QR
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
