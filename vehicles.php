@@ -866,56 +866,84 @@ include ROOT_PATH . '/views/layout/header.php';
 <div class="modal fade" id="driverModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header bg-info text-white">
+            <div class="modal-header bg-warning text-dark">
                 <h5 class="modal-title">
-                    <i class="bi bi-person-badge me-2"></i>Asignar Conductor
+                    <i class="bi bi-truck me-2"></i>Asignar Conductor
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <div class="d-flex align-items-center mb-4">
-                    <div id="driverVehiclePhoto" class="bg-secondary rounded me-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px; overflow: hidden;">
-                        <i class="bi bi-car-front text-white fs-4"></i>
+                <!-- Info del vehículo -->
+                <div class="d-flex align-items-center mb-4 p-3 bg-light rounded">
+                    <div id="driverVehiclePhoto" class="bg-secondary rounded me-3 d-flex align-items-center justify-content-center" style="width: 70px; height: 70px; overflow: hidden;">
+                        <i class="bi bi-car-front text-white fs-3"></i>
                     </div>
                     <div>
-                        <h6 class="mb-0" id="driverVehicleName"></h6>
-                        <span class="badge bg-dark" id="driverVehiclePlate"></span>
+                        <h5 class="mb-1" id="driverVehicleName"></h5>
+                        <span class="badge bg-dark fs-6" id="driverVehiclePlate"></span>
                     </div>
                 </div>
                 
-                <div class="mb-3" id="currentDriverContainer" style="display: none;">
-                    <label class="form-label fw-bold">Conductor actual:</label>
-                    <div class="d-flex align-items-center justify-content-between">
+                <!-- Conductor actual (si existe) -->
+                <div class="mb-4" id="currentDriverContainer" style="display: none;">
+                    <label class="form-label fw-bold text-success">
+                        <i class="bi bi-check-circle me-1"></i>Conductor asignado actualmente:
+                    </label>
+                    <div class="d-flex align-items-center justify-content-between p-3 border border-success rounded bg-success bg-opacity-10">
                         <div class="d-flex align-items-center">
-                            <i class="bi bi-person-circle text-info fs-4 me-2"></i>
-                            <span id="currentDriverName">Sin asignar</span>
+                            <div id="currentDriverAvatar" class="rounded-circle bg-warning d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px;">
+                                <i class="bi bi-person-fill fs-4"></i>
+                            </div>
+                            <div>
+                                <strong id="currentDriverName">Sin asignar</strong>
+                                <br>
+                                <small class="text-muted" id="currentDriverUsername">@username</small>
+                            </div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="unassignDriver()">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="unassignDriver()">
                             <i class="bi bi-x-circle me-1"></i>Quitar
                         </button>
                     </div>
                 </div>
                 
+                <!-- Selector de conductor -->
                 <div class="mb-3" id="selectDriverContainer">
-                    <label for="selectDriver" class="form-label fw-bold">Seleccionar Conductor:</label>
-                    <select class="form-select" id="selectDriver">
-                        <option value="">Seleccionar conductor...</option>
+                    <label for="selectDriver" class="form-label fw-bold">
+                        <i class="bi bi-person-plus me-1"></i>Seleccionar Conductor:
+                    </label>
+                    <select class="form-select form-select-lg" id="selectDriver">
+                        <option value="">-- Seleccionar conductor --</option>
                         <!-- Se llena dinámicamente -->
                     </select>
-                    <small class="text-muted">Solo se muestran usuarios con rol "driver"</small>
+                </div>
+                
+                <!-- Preview del conductor seleccionado -->
+                <div class="mb-3 d-none" id="selectedDriverPreview">
+                    <div class="d-flex align-items-center p-3 border border-warning rounded bg-warning bg-opacity-10">
+                        <div id="selectedDriverAvatar" class="rounded-circle bg-warning d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px;">
+                            <i class="bi bi-person-fill fs-4"></i>
+                        </div>
+                        <div>
+                            <strong id="selectedDriverName"></strong>
+                            <br>
+                            <small class="text-muted" id="selectedDriverEmail"></small>
+                        </div>
+                    </div>
                 </div>
                 
                 <div class="alert alert-info small mb-0">
-                    <i class="bi bi-info-circle me-1"></i>
-                    El conductor asignado podrá registrar salidas y entradas del vehículo desde la página móvil.
+                    <i class="bi bi-qr-code me-2"></i>
+                    <strong>¿Cómo funciona?</strong><br>
+                    El conductor asignado podrá iniciar sesión con su usuario y contraseña, 
+                    o escanear el código QR del vehículo para registrar salidas y llegadas desde su dispositivo móvil.
                 </div>
                 
                 <input type="hidden" id="driverVehicleId">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-info" onclick="assignDriver()">
-                    <i class="bi bi-person-check me-1"></i>Asignar
+                <button type="button" class="btn btn-warning" id="btnAssignDriver" onclick="assignDriver()">
+                    <i class="bi bi-person-check me-1"></i>Asignar Conductor
                 </button>
             </div>
         </div>
@@ -1966,6 +1994,9 @@ async function confirmTransfer() {
 // FUNCIONES PARA CONDUCTOR Y QR
 // =============================================
 
+// Cache de conductores para preview
+let driversCache = [];
+
 /**
  * Abrir modal para asignar conductor
  */
@@ -1979,20 +2010,25 @@ async function openDriverModal(vehicleId, vehicleName, plate, photoPath, current
     if (photoPath) {
         photoContainer.innerHTML = `<img src="${baseUrl}/${photoPath}" alt="${vehicleName}" style="width: 100%; height: 100%; object-fit: cover;">`;
     } else {
-        photoContainer.innerHTML = '<i class="bi bi-car-front text-white fs-4"></i>';
+        photoContainer.innerHTML = '<i class="bi bi-car-front text-white fs-3"></i>';
     }
+    
+    // Resetear preview
+    document.getElementById('selectedDriverPreview').classList.add('d-none');
     
     // Mostrar conductor actual si existe
     const currentDriverContainer = document.getElementById('currentDriverContainer');
     const selectDriverContainer = document.getElementById('selectDriverContainer');
+    const selectLabel = selectDriverContainer.querySelector('label');
     
     if (currentDriver && currentDriver.id) {
         currentDriverContainer.style.display = 'block';
-        document.getElementById('currentDriverName').textContent = currentDriver.name || currentDriver.username || 'Conductor asignado';
-        selectDriverContainer.querySelector('label').textContent = 'Cambiar conductor:';
+        document.getElementById('currentDriverName').textContent = currentDriver.full_name || currentDriver.name || currentDriver.username || 'Conductor asignado';
+        document.getElementById('currentDriverUsername').textContent = '@' + (currentDriver.username || 'usuario');
+        selectLabel.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Cambiar a otro conductor:';
     } else {
         currentDriverContainer.style.display = 'none';
-        selectDriverContainer.querySelector('label').textContent = 'Seleccionar Conductor:';
+        selectLabel.innerHTML = '<i class="bi bi-person-plus me-1"></i>Seleccionar Conductor:';
     }
     
     // Cargar lista de conductores disponibles
@@ -2001,29 +2037,73 @@ async function openDriverModal(vehicleId, vehicleName, plate, photoPath, current
         const data = await response.json();
         
         const selectDriver = document.getElementById('selectDriver');
-        selectDriver.innerHTML = '<option value="">Seleccionar conductor...</option>';
+        selectDriver.innerHTML = '<option value="">-- Seleccionar conductor --</option>';
+        driversCache = [];
         
-        if (data.success && data.users) {
+        if (data.success && data.users && data.users.length > 0) {
             data.users.forEach(user => {
+                driversCache.push(user);
+                
                 // No mostrar el conductor actual en la lista
                 if (!currentDriver || user.id !== currentDriver.id) {
                     const option = document.createElement('option');
                     option.value = user.id;
-                    option.textContent = `${user.name || user.username} (${user.username})`;
+                    
+                    // Mostrar nombre completo y username
+                    const displayName = user.full_name || user.username;
+                    let optionText = `${displayName} (@${user.username})`;
+                    
                     if (user.assigned_vehicle_id && user.assigned_vehicle_id !== vehicleId) {
-                        option.textContent += ' - Ya asignado a otro vehículo';
+                        optionText += ' ⚠️ Ya asignado';
                         option.disabled = true;
                     }
+                    
+                    option.textContent = optionText;
+                    option.dataset.fullname = user.full_name || '';
+                    option.dataset.username = user.username || '';
+                    option.dataset.email = user.email || '';
+                    option.dataset.phone = user.phone || '';
                     selectDriver.appendChild(option);
                 }
             });
+            
+            // Agregar evento para mostrar preview al seleccionar
+            selectDriver.onchange = function() {
+                showDriverPreview(this.value);
+            };
+        } else {
+            selectDriver.innerHTML = '<option value="">No hay conductores disponibles</option>';
         }
     } catch (error) {
         console.error('Error cargando conductores:', error);
+        document.getElementById('selectDriver').innerHTML = '<option value="">Error al cargar conductores</option>';
     }
     
     const modal = new bootstrap.Modal(document.getElementById('driverModal'));
     modal.show();
+}
+
+/**
+ * Mostrar preview del conductor seleccionado
+ */
+function showDriverPreview(driverId) {
+    const preview = document.getElementById('selectedDriverPreview');
+    
+    if (!driverId) {
+        preview.classList.add('d-none');
+        return;
+    }
+    
+    // Buscar conductor en cache
+    const driver = driversCache.find(d => d.id === driverId);
+    
+    if (driver) {
+        document.getElementById('selectedDriverName').textContent = driver.full_name || driver.username;
+        document.getElementById('selectedDriverEmail').textContent = driver.email || '@' + driver.username;
+        preview.classList.remove('d-none');
+    } else {
+        preview.classList.add('d-none');
+    }
 }
 
 /**
@@ -2037,6 +2117,12 @@ async function assignDriver() {
         showAlert('error', 'Debes seleccionar un conductor');
         return;
     }
+    
+    // Deshabilitar botón mientras se procesa
+    const btn = document.getElementById('btnAssignDriver');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Asignando...';
     
     try {
         const response = await fetch(`${baseUrl}/api/vehicles.php`, {
@@ -2071,10 +2157,14 @@ async function assignDriver() {
             setTimeout(() => location.reload(), 1500);
         } else {
             showAlert('error', data.message || 'Error al asignar conductor');
+            btn.disabled = false;
+            btn.innerHTML = originalText;
         }
     } catch (error) {
         console.error('Error:', error);
         showAlert('error', 'Error de conexión');
+        btn.disabled = false;
+        btn.innerHTML = originalText;
     }
 }
 
