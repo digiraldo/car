@@ -337,6 +337,13 @@ class RentalManager
                 'discounts_desc' => '',
                 'total_cost' => 0
             ];
+            // Para rentas: destino y propósito por defecto
+            $rental['internal'] = [
+                'responsible' => trim($data['client']['name'] ?? $data['client_name'] ?? ''),
+                'destination' => trim($data['internal']['destination'] ?? 'Renta'),
+                'purpose' => trim($data['internal']['purpose'] ?? 'Rentado'),
+                'description' => ''
+            ];
         } else {
             $rental['internal'] = [
                 'responsible' => trim($data['internal']['responsible'] ?? $data['assigned_to'] ?? ''),
@@ -353,8 +360,9 @@ class RentalManager
         $rental['fuel_start'] = $rental['departure']['fuel_level'];
         $rental['vehicle_condition_start'] = $rental['departure']['vehicle_condition'];
         $rental['notes'] = $rental['departure']['notes'];
-        $rental['destination'] = isset($rental['internal']) ? ($rental['internal']['destination'] ?? '') : '';
-        $rental['purpose'] = isset($rental['internal']) ? ($rental['internal']['purpose'] ?? '') : '';
+        // Ahora siempre hay internal, así que podemos acceder directamente
+        $rental['destination'] = $rental['internal']['destination'] ?? '';
+        $rental['purpose'] = $rental['internal']['purpose'] ?? '';
         
         // Guardar renta
         if ($this->jsonHandler->append($this->dataFile, $rental)) {

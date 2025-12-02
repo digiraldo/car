@@ -1647,16 +1647,27 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
             document: data.client_document || ''
         };
         data.rate_per_km = parseFloat(data.rate_per_km) || 0;
-        // Limpiar campos internos
+        // Valores por defecto para Renta
+        data.internal = {
+            responsible: data.client_name || '',
+            destination: 'Renta',
+            purpose: 'Rentado',
+            description: ''
+        };
+        // Limpiar campos internos del formulario
         delete data.responsible_name;
-        delete data.destination;
-        delete data.purpose;
+        delete data.destination_select;
+        delete data.purpose_select;
         delete data.trip_description;
     } else {
+        // Obtener valores de destino y propósito (usando los nombres correctos de los campos)
+        const destinationValue = data.destination_select || '';
+        const purposeValue = data.purpose_select || '';
+        
         data.internal = {
             responsible: data.responsible_name,
-            destination: data.destination === '_custom' ? data.custom_destination : data.destination,
-            purpose: data.purpose === '_custom' ? data.custom_purpose : data.purpose,
+            destination: destinationValue === '_custom' ? data.custom_destination : destinationValue,
+            purpose: purposeValue === '_custom' ? data.custom_purpose : purposeValue,
             description: data.trip_description || ''
         };
         data.assigned_to = data.responsible_name;
@@ -1666,6 +1677,9 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
         delete data.client_email;
         delete data.client_document;
         delete data.rate_per_km;
+        // Limpiar campos del formulario
+        delete data.destination_select;
+        delete data.purpose_select;
     }
     
     // Limpiar campos temporales
