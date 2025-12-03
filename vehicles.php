@@ -346,13 +346,13 @@ include ROOT_PATH . '/views/layout/header.php';
                 <table id="vehiclesTable" class="table table-hover align-middle">
                     <thead>
                         <tr>
-                            <th>Vehículo</th>
-                            <th>Placa</th>
-                            <th>Tipo</th>
-                            <th>Estado</th>
-                            <th>Área</th>
-                            <th>Kilometraje</th>
-                            <th class="text-end">Acciones</th>
+                            <th data-bs-toggle="tooltip" title="Marca, modelo y año del vehículo">Vehículo</th>
+                            <th data-bs-toggle="tooltip" title="Número de placa de identificación">Placa</th>
+                            <th data-bs-toggle="tooltip" title="Clasificación del vehículo (Sedan, SUV, etc.)">Tipo</th>
+                            <th data-bs-toggle="tooltip" title="Estado actual: Disponible, En Uso, Mantenimiento o No Disponible">Estado</th>
+                            <th data-bs-toggle="tooltip" title="Área organizacional asignada">Área</th>
+                            <th data-bs-toggle="tooltip" title="Kilometraje actual registrado">Kilometraje</th>
+                            <th class="text-end" data-bs-toggle="tooltip" title="Ver, editar, asignar conductor, QR y más">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>

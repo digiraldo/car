@@ -319,15 +319,15 @@ include ROOT_PATH . '/views/layout/header.php';
                 <table id="rentalsTable" class="table table-hover">
                     <thead>
                         <tr>
-                            <th>Vehículo</th>
-                            <th>Tipo</th>
-                            <th>Cliente/Responsable</th>
-                            <th>Destino</th>
-                            <th>Salida</th>
-                            <th>Retorno</th>
-                            <th>Km</th>
-                            <th>Estado</th>
-                            <th class="text-end">Acciones</th>
+                            <th data-bs-toggle="tooltip" title="Vehículo asignado a la salida">Vehículo</th>
+                            <th data-bs-toggle="tooltip" title="Tipo de salida: Renta, Diligencia u Otro">Tipo</th>
+                            <th data-bs-toggle="tooltip" title="Cliente (rentas) o Responsable interno (diligencias)">Cliente/Responsable</th>
+                            <th data-bs-toggle="tooltip" title="Lugar de destino del viaje">Destino</th>
+                            <th data-bs-toggle="tooltip" title="Fecha, hora y kilometraje de salida">Salida</th>
+                            <th data-bs-toggle="tooltip" title="Fecha, hora y kilometraje de retorno">Retorno</th>
+                            <th data-bs-toggle="tooltip" title="Kilómetros recorridos (Km Final - Km Inicial)">Km</th>
+                            <th data-bs-toggle="tooltip" title="Estado actual: En Progreso, Completado o Cancelado">Estado</th>
+                            <th class="text-end" data-bs-toggle="tooltip" title="Ver detalles, registrar retorno, editar o eliminar">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>

@@ -6221,6 +6221,140 @@ Generar reportes ejecutivos descargables con la información consolidada de rent
 
 ---
 
+## Fase 15: Mejoras de UX - Tooltips y Navegación
+
+### 15.1 Sistema de Tooltips en Tablas
+
+Se implementan tooltips informativos de Bootstrap en todas las tablas principales para mejorar la comprensión del usuario:
+
+#### 15.1.1 Encabezados de Tablas con Tooltips
+
+```html
+<!-- Inicialización global en footer.php -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+    tooltipTriggerList.forEach(tooltipTriggerEl => {
+        new bootstrap.Tooltip(tooltipTriggerEl);
+    });
+});
+</script>
+```
+
+#### 15.1.2 Tooltips por Página
+
+| Página | Tabla | Columnas con Tooltips |
+|--------|-------|----------------------|
+| `vehicles.php` | Lista de vehículos | Vehículo, Placa, Tipo, Estado, Área, Kilometraje, Acciones |
+| `rentals.php` | Lista de salidas | Vehículo, Tipo, Cliente/Responsable, Destino, Salida, Retorno, Km, Estado, Acciones |
+| `users.php` | Lista de usuarios | Usuario, Rol, Áreas Asignadas, Estado, Último Acceso, Acciones |
+| `dashboard.php` | Vehículos ocupados | Vehículo, Estado, Tipo, Responsable/Cliente, Salida, Acciones |
+| `settings.php` | Listas de configuración | Botones de eliminar con tooltip |
+
+#### 15.1.3 Tooltips en Botones de Acción
+
+Todos los botones de acción en tablas incluyen:
+```html
+<button data-bs-toggle="tooltip" data-bs-placement="top" title="Descripción de la acción">
+    <i class="bi bi-icon"></i>
+</button>
+```
+
+### 15.2 Página de Selección de Área (`select-area.php`)
+
+#### 15.2.1 Flujo de Navegación en 2 Pasos
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  PASO 1: Selección de Área                              │
+│  ┌─────────┐  ┌─────────┐  ┌─────────┐                 │
+│  │ Área 1  │  │ Área 2  │  │ Área 3  │                 │
+│  │ 3 veh.  │  │ 1 veh.  │  │ 5 veh.  │                 │
+│  └────┬────┘  └────┬────┘  └────┬────┘                 │
+│       │            │            │                       │
+└───────┼────────────┼────────────┼───────────────────────┘
+        │            │            │
+        v            v            v
+   Si >1 veh    Dashboard    Si >1 veh
+        │                         │
+        v                         v
+┌───────────────────────────────────────────────────────┐
+│  PASO 2: Selección de Vehículo (Solo si área >1 veh)  │
+│  ┌─────────┐  ┌─────────┐  ┌─────────┐                │
+│  │ Veh. 1  │  │ Veh. 2  │  │ Veh. 3  │                │
+│  └─────────┘  └─────────┘  └─────────┘                │
+└───────────────────────────────────────────────────────┘
+```
+
+#### 15.2.2 Indicadores de Paso
+
+```html
+<!-- Paso 1: Selección de área -->
+<div class="d-flex justify-content-center gap-2 mt-3 mb-2">
+    <span class="badge bg-primary px-3 py-2">
+        <i class="bi bi-1-circle-fill me-1"></i>Área
+    </span>
+    <i class="bi bi-chevron-right text-white-50 align-self-center"></i>
+    <span class="badge bg-secondary px-3 py-2 opacity-50">
+        <i class="bi bi-2-circle me-1"></i>Vehículo
+    </span>
+</div>
+<p class="text-white-50 small mb-0">
+    <i class="bi bi-info-circle me-1"></i>
+    El paso 2 solo aparece si el área tiene más de 1 vehículo
+</p>
+
+<!-- Paso 2: Selección de vehículo -->
+<div class="d-flex justify-content-center gap-2 mb-3">
+    <span class="badge bg-success px-3 py-2">
+        <i class="bi bi-check-circle-fill me-1"></i>1. Área
+    </span>
+    <i class="bi bi-chevron-right text-white-50 align-self-center"></i>
+    <span class="badge bg-primary px-3 py-2">
+        <i class="bi bi-2-circle-fill me-1"></i>Vehículo
+    </span>
+</div>
+```
+
+#### 15.2.3 Tarjetas de Área Mejoradas
+
+Las tarjetas de área muestran:
+- **Logo o icono**: Si el área tiene logo, se muestra; sino, icono de edificio
+- **Nombre del área**: Título principal
+- **Badge "Selección de vehículo"**: Solo si el área tiene >1 vehículos
+- **Conteo de vehículos**: Con tooltip informativo
+- **Conteo de usuarios**: Incluye primary_admins + admins + editors
+- **Enlace a website**: Si está configurado (con tooltip)
+
+```php
+<?php 
+$vehicleCount = count($area['vehicles'] ?? []);
+$userCount = count($area['primary_admins'] ?? []) + count($area['admins'] ?? []) + count($area['editors'] ?? []);
+$hasMultipleVehicles = $vehicleCount > 1;
+?>
+<div class="area-card">
+    <div class="area-header">
+        <h5><?= htmlspecialchars($area['name']) ?></h5>
+        <?php if ($hasMultipleVehicles): ?>
+        <span class="badge bg-light text-dark mt-2" data-bs-toggle="tooltip" 
+              title="Esta área tiene múltiples vehículos, podrás seleccionar uno específico">
+            <i class="bi bi-layers me-1"></i>Selección de vehículo
+        </span>
+        <?php endif; ?>
+    </div>
+    <div class="area-body">
+        <span data-bs-toggle="tooltip" title="<?= $vehicleCount ?> vehículo(s) asignado(s)">
+            <i class="bi bi-car-front me-1"></i><?= $vehicleCount ?> vehículo<?= $vehicleCount !== 1 ? 's' : '' ?>
+        </span>
+        <span data-bs-toggle="tooltip" title="<?= $userCount ?> usuario(s) con acceso">
+            <i class="bi bi-people me-1"></i><?= $userCount ?> usuario<?= $userCount !== 1 ? 's' : '' ?>
+        </span>
+    </div>
+</div>
+```
+
+---
+
 ## Instrucción Inicial
 
 Para comenzar este proyecto desde cero:

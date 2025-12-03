@@ -146,7 +146,7 @@ Estas Acciones De Tipo Renta en el Dashboard, deben ser coherentes con las accio
 
 
 
-
+ok
 - al realizar salida por `Tipo Diligencia` u `Otro`, en el link del codigo QR, al Ingresar `Otro destino` y `Otro proposito` de manera manual, no me lo guardó en el archivo `data\trip_config.json`, analiza tambien el modal de `Nueva Salida` en `rentals.php` para que guarde estos datos correctamente.
 
 - **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

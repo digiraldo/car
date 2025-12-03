@@ -592,11 +592,19 @@ Estas Acciones De Tipo Renta en el link del codigo QR, deben ser coherentes con 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-
+ok
 - En dashboard.php, vehicles.php, rentals.php, maintenances.php, reports.php, users.php, settings.php y select-area.php, crear los Tooltips o Popovers necesarios con el fin de mostra informacion faltante, especialmente en las tablas, tambien mejorar los iconos o botones con los Badge para que el usuario tenga una mejor experiencia de visualizacion y usabilidad.
 - En el navbar mejorar el boton de campana, que se vea el icono y no un icono dentro de un boton.
 - En la pagina de http://localhost/car/select-area.php, me muestra dos Badge asi: `1.Área` y `2.Vehículo` mejora esto si quedo incompleto ya que en ninguna parte veo tarjetas de vehiculos, ademas en las tarjetas de Área, al agregar la pagina web del area no me muestra la cantidad de usuarios.
 
 - Las paginas no creadas realizar las indicaciones en el archivo PRD.md
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+
+
+- En la pagina de http://localhost/car/select-area.php, me muestra dos Badge asi: `1.Área` y `2.Vehículo` y el texto El paso 2 solo aparece si el área tiene más de 1 vehículo, verifica esto ya que el Area de Centro Mateo Tiene 2 vehiculos.
+    - que esos Badge sean los botones de ir a las tarjetas de Áreas y de Vehículos respectivamente.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

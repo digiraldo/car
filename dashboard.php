@@ -241,12 +241,12 @@ include ROOT_PATH . '/views/layout/header.php';
                         <table class="table table-hover mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th>Vehículo</th>
-                                    <th>Estado</th>
-                                    <th>Tipo</th>
-                                    <th>Responsable/Cliente</th>
-                                    <th>Salida</th>
-                                    <th class="text-end">Acciones</th>
+                                    <th data-bs-toggle="tooltip" title="Placa, marca y modelo del vehículo">Vehículo</th>
+                                    <th data-bs-toggle="tooltip" title="Estado actual: En Uso, Mantenimiento o No Disponible">Estado</th>
+                                    <th data-bs-toggle="tooltip" title="Tipo de salida: Renta, Diligencia u Otro">Tipo</th>
+                                    <th data-bs-toggle="tooltip" title="Persona responsable del vehículo actualmente">Responsable/Cliente</th>
+                                    <th data-bs-toggle="tooltip" title="Fecha y hora de salida del vehículo">Salida</th>
+                                    <th class="text-end" data-bs-toggle="tooltip" title="Ver detalles, registrar retorno o ver mantenimientos">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>

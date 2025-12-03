@@ -259,6 +259,7 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
                 <span class="badge bg-success px-3 py-2">
                     <i class="bi bi-check-circle-fill me-1"></i>1. Área
                 </span>
+                <i class="bi bi-chevron-right text-white-50 align-self-center"></i>
                 <span class="badge bg-primary px-3 py-2">
                     <i class="bi bi-2-circle-fill me-1"></i>Vehículo
                 </span>
@@ -347,20 +348,29 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
                 ?>
             </span>
             
-            <!-- Indicadores de paso -->
-            <div class="d-flex justify-content-center gap-2 mt-3">
+            <!-- Indicadores de paso con información -->
+            <div class="d-flex justify-content-center gap-2 mt-3 mb-2">
                 <span class="badge bg-primary px-3 py-2">
                     <i class="bi bi-1-circle-fill me-1"></i>Área
                 </span>
+                <i class="bi bi-chevron-right text-white-50 align-self-center"></i>
                 <span class="badge bg-secondary px-3 py-2 opacity-50">
                     <i class="bi bi-2-circle me-1"></i>Vehículo
                 </span>
             </div>
+            <p class="text-white-50 small mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                El paso 2 solo aparece si el área tiene más de 1 vehículo
+            </p>
         </div>
         
         <?php if (!empty($userAreas)): ?>
         <div class="row g-4 justify-content-center">
-            <?php foreach ($userAreas as $area): ?>
+            <?php foreach ($userAreas as $area): 
+                $vehicleCount = count($area['vehicles'] ?? []);
+                $userCount = count($area['primary_admins'] ?? []) + count($area['admins'] ?? []) + count($area['editors'] ?? []);
+                $hasMultipleVehicles = $vehicleCount > 1;
+            ?>
             <div class="col-md-4 col-lg-3">
                 <div class="area-card card border-0 w-100" onclick="selectArea('<?= htmlspecialchars($area['id']) ?>')" style="cursor: pointer;">
                     <div class="area-header" style="background-color: <?= htmlspecialchars($area['color'] ?? '#667eea') ?>">
@@ -374,19 +384,24 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
                             <i class="bi bi-building fs-1 mb-2"></i>
                         <?php endif; ?>
                         <h5 class="mb-0"><?= htmlspecialchars($area['name']) ?></h5>
+                        <?php if ($hasMultipleVehicles): ?>
+                        <span class="badge bg-light text-dark mt-2" data-bs-toggle="tooltip" title="Esta área tiene múltiples vehículos, podrás seleccionar uno específico">
+                            <i class="bi bi-layers me-1"></i>Selección de vehículo
+                        </span>
+                        <?php endif; ?>
                     </div>
                     <div class="area-body">
                         <p class="text-muted small mb-2 text-truncate-2">
                             <?= htmlspecialchars($area['description'] ?? 'Sin descripción') ?>
                         </p>
                         <div class="d-flex justify-content-between align-items-center text-muted small border-top pt-2 mt-2">
-                            <span>
+                            <span data-bs-toggle="tooltip" title="<?= $vehicleCount ?> vehículo(s) asignado(s) a esta área">
                                 <i class="bi bi-car-front me-1"></i>
-                                <?= count($area['vehicles'] ?? []) ?> vehículos
+                                <?= $vehicleCount ?> vehículo<?= $vehicleCount !== 1 ? 's' : '' ?>
                             </span>
-                            <span>
+                            <span data-bs-toggle="tooltip" title="<?= $userCount ?> usuario(s) con acceso a esta área">
                                 <i class="bi bi-people me-1"></i>
-                                <?= count($area['admins'] ?? []) + count($area['editors'] ?? []) ?> usuarios
+                                <?= $userCount ?> usuario<?= $userCount !== 1 ? 's' : '' ?>
                             </span>
                             <?php if (!empty($area['website'])): ?>
                             <a href="<?= htmlspecialchars($area['website']) ?>" 

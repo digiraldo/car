@@ -223,12 +223,12 @@ require_once ROOT_PATH . '/views/layout/header.php';
                 <table class="table table-hover align-middle" id="usersTable">
                     <thead>
                         <tr>
-                            <th>Usuario</th>
-                            <th>Rol</th>
-                            <th>Áreas Asignadas</th>
-                            <th>Estado</th>
-                            <th>Último Acceso</th>
-                            <th class="text-end">Acciones</th>
+                            <th data-bs-toggle="tooltip" title="Nombre completo, usuario y correo electrónico">Usuario</th>
+                            <th data-bs-toggle="tooltip" title="Rol(es) contextual(es) del usuario en las áreas asignadas">Rol</th>
+                            <th data-bs-toggle="tooltip" title="Áreas donde el usuario tiene permisos asignados">Áreas Asignadas</th>
+                            <th data-bs-toggle="tooltip" title="Estado de la cuenta: Activo o Inactivo">Estado</th>
+                            <th data-bs-toggle="tooltip" title="Fecha y hora del último inicio de sesión">Último Acceso</th>
+                            <th class="text-end" data-bs-toggle="tooltip" title="Ver perfil, editar, cambiar contraseña o desactivar">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
