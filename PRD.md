@@ -4908,35 +4908,69 @@ El formulario de salida tiene **comportamiento diferenciado** según el tipo de 
 **Estructura de Secciones:**
 | Sección | Descripción |
 |---------|-------------|
-| Tipo de Salida | Radio buttons: Renta, Diligencia, Otro |
+| Tipo de Salida | Radio buttons (tarjetas): Renta, Diligencia, Otro |
 | Destino y Propósito | Selects con opciones predefinidas |
 | Datos de Salida | Kilometraje, Combustible, Condición |
-| Responsable | Nombre y Teléfono del conductor |
+| Responsable/Cliente | Nombre y Teléfono (cambia según tipo) |
 | Notas | Campo opcional de observaciones |
 
 **Comportamiento según Tipo:**
 
-| Tipo | Destino/Propósito | Responsable | Valores Predeterminados |
-|------|-------------------|-------------|-------------------------|
-| **Renta** | OCULTO | VISIBLE | Destino: "Renta", Propósito: "Rentado" |
+| Tipo | Destino/Propósito | Responsable/Cliente | Valores Predeterminados |
+|------|-------------------|---------------------|-------------------------|
+| **Renta** | OCULTO | VISIBLE como **"Cliente"** | Destino: "Renta", Propósito: "Rentado", Nombre: vacío (editable) |
 | **Diligencia** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
 | **Otro** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
+
+**Detalle por Tipo de Salida:**
+
+##### Tipo: RENTA
+- **Tarjeta Destino/Propósito:** OCULTA (valores automáticos: Destino="Renta", Propósito="Rentado")
+- **Tarjeta Datos de Salida:** VISIBLE (Kilometraje*, Combustible*, Condición)
+- **Tarjeta Responsable → Cambia a "Cliente":**
+  - Título: "Cliente" (con icono `bi-person-badge`)
+  - Etiqueta: "Nombre del Cliente *"
+  - Campo vacío para ingresar nombre del cliente
+  - Teléfono de contacto
+  - Tooltip de ayuda específico para cliente
+- **Tarjeta Notas:** VISIBLE (opcional)
+
+##### Tipo: DILIGENCIA u OTRO
+- **Tarjeta Destino/Propósito:** VISIBLE (obligatorio seleccionar ambos)
+- **Tarjeta Datos de Salida:** VISIBLE (Kilometraje*, Combustible*, Condición)
+- **Tarjeta Responsable:** OCULTA (valor automático: "Conductor", teléfono vacío)
+- **Tarjeta Notas:** VISIBLE (opcional)
+
+**Tooltip de Ayuda para Cliente:**
+```
+Título: Cliente
+Contenido:
+- Información del cliente responsable:
+- Ingresa el nombre completo del responsable del vehículo durante esta renta.
+- Este dato se usa para el seguimiento y control del vehículo.
+- "Nombre y teléfono del cliente que rentará el vehículo."
+```
 
 **Lógica JavaScript:**
 ```javascript
 // Cuando se selecciona RENTA:
 // - Ocultar sección "Destino y Propósito"
-// - Mostrar sección "Responsable" (editable)
+// - Mostrar sección con título "Cliente" (icono: bi-person-badge)
+// - Cambiar etiqueta a "Nombre del Cliente"
+// - Cambiar ayuda a helpContent['cliente']
+// - Campo vacío para el nombre del cliente
 // - Valores automáticos: destination="Renta", purpose="Rentado"
 
 // Cuando se selecciona DILIGENCIA u OTRO:
 // - Mostrar sección "Destino y Propósito" (obligatorio)
 // - Ocultar sección "Responsable"
+// - Restaurar título a "Responsable" (icono: bi-person)
+// - Restaurar ayuda a helpContent['responsible']
 // - Valores automáticos: responsible_name="Conductor", responsible_phone=""
 ```
 
 **Justificación del Diseño:**
-- **Renta:** El cliente recibe el vehículo, por lo que se necesita identificar al responsable (quien renta). El destino siempre es "Renta".
+- **Renta:** El cliente recibe el vehículo, por lo que se necesita identificar al cliente que renta. El destino siempre es "Renta". Se usa el término "Cliente" en lugar de "Responsable" para mayor claridad en contexto de renta.
 - **Diligencia/Otro:** Es uso interno de la empresa, el conductor ya está identificado por su sesión. Se requiere especificar destino y propósito.
 
 4. **Formulario de Salida (móvil):**
