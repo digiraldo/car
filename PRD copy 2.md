@@ -603,8 +603,14 @@ ok
 
 
 
-
+No ok no necesidad
 - En la pagina de http://localhost/car/select-area.php, me muestra dos Badge asi: `1.Área` y `2.Vehículo` y el texto El paso 2 solo aparece si el área tiene más de 1 vehículo, verifica esto ya que el Area de Centro Mateo Tiene 2 vehiculos.
-    - que esos Badge sean los botones de ir a las tarjetas de Áreas y de Vehículos respectivamente.
+    - que esos Badge sean los botones de ir a las tarjetas de Áreas y de Vehículos respectivamente con sus iconos de acorde al texto o función.
+    - El texto `El paso 2 solo aparece si el área tiene más de 1 vehículo`, Si esa funcion o logica existe, que aparezca en un tooltip del boton de Vehículos
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+- Que al dar click en `vehicles.php` en el boton de Accion de Ver Código QR, abajo del boton Descargar aparezca un boton que abra la url del QR y debajo de este un boton de Copiar la url del codigo QR, me abra el modal de Agregar Vehiculo y no me redirija a otra pagina.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

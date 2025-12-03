@@ -1019,7 +1019,16 @@ include ROOT_PATH . '/views/layout/header.php';
                     <button type="button" class="btn btn-outline-secondary" onclick="printQR()">
                         <i class="bi bi-printer me-2"></i>Imprimir
                     </button>
+                    <button type="button" class="btn btn-outline-success" onclick="openQRUrl()">
+                        <i class="bi bi-box-arrow-up-right me-2"></i>Abrir URL
+                    </button>
+                    <button type="button" class="btn btn-outline-info" onclick="copyQRUrl()">
+                        <i class="bi bi-clipboard me-2"></i>Copiar URL
+                    </button>
                 </div>
+                
+                <!-- Campo oculto para la URL -->
+                <input type="hidden" id="qrCheckoutUrl" value="">
             </div>
         </div>
     </div>
@@ -2286,6 +2295,7 @@ async function unassignDriver() {
 async function openQRModal(vehicleId, vehicleName, plate) {
     document.getElementById('qrVehicleName').textContent = vehicleName;
     document.getElementById('qrVehiclePlate').textContent = plate;
+    document.getElementById('qrCheckoutUrl').value = ''; // Limpiar URL anterior
     
     const qrContainer = document.getElementById('qrImageContainer');
     qrContainer.innerHTML = `
@@ -2306,6 +2316,11 @@ async function openQRModal(vehicleId, vehicleName, plate) {
             qrContainer.innerHTML = `<img src="${data.qr_image_url}" alt="Código QR" id="qrImage" style="max-width: 250px;">`;
             qrContainer.dataset.vehicleId = vehicleId;
             qrContainer.dataset.plate = plate;
+            
+            // Guardar la URL del checkout para los botones
+            if (data.url) {
+                document.getElementById('qrCheckoutUrl').value = data.url;
+            }
         } else {
             qrContainer.innerHTML = `
                 <div class="text-danger">
@@ -2427,6 +2442,37 @@ function printQR() {
         </html>
     `);
     printWindow.document.close();
+}
+
+// Abrir URL del QR en nueva pestaña
+function openQRUrl() {
+    const url = document.getElementById('qrUrl').value;
+    if (url) {
+        window.open(url, '_blank');
+    } else {
+        showAlert('error', 'No hay URL disponible');
+    }
+}
+
+// Copiar URL del QR al portapapeles
+function copyQRUrl() {
+    const url = document.getElementById('qrUrl').value;
+    if (url) {
+        navigator.clipboard.writeText(url).then(() => {
+            showAlert('success', 'URL copiada al portapapeles');
+        }).catch(err => {
+            // Fallback para navegadores antiguos
+            const tempInput = document.createElement('input');
+            tempInput.value = url;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showAlert('success', 'URL copiada al portapapeles');
+        });
+    } else {
+        showAlert('error', 'No hay URL para copiar');
+    }
 }
 </script>
 
