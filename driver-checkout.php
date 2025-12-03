@@ -28,6 +28,7 @@ $error = null;
 $mode = 'select'; // 'select', 'checkout', 'checkin', 'in_use', 'qr_login'
 $qrLoginMode = false;
 $driverFromQR = null;
+$autoLoggedIn = false;
 
 // Si viene con token QR, validar antes de requerir autenticación
 if ($vehicleId && $qrToken) {
@@ -42,14 +43,23 @@ if ($vehicleId && $qrToken) {
         // QR válido - verificar si hay conductor asignado
         if (!empty($vehicle['assigned_driver_id'])) {
             $driverFromQR = $authManager->getUserById($vehicle['assigned_driver_id']);
+            
+            // Si no hay sesión activa pero hay conductor asignado, hacer auto-login
+            if (!isset($_SESSION['user_id']) && $driverFromQR) {
+                // Auto-login del conductor asignado
+                $_SESSION['user_id'] = $driverFromQR['id'];
+                $_SESSION['username'] = $driverFromQR['username'];
+                $_SESSION['role'] = $driverFromQR['role'] ?? 'driver';
+                $_SESSION['full_name'] = $driverFromQR['full_name'] ?? $driverFromQR['username'];
+                $autoLoggedIn = true;
+            }
         }
         
-        // Si no hay sesión activa, mostrar opción de login rápido
+        // Si no hay sesión activa y no hay conductor asignado, mostrar login manual
         if (!isset($_SESSION['user_id'])) {
             $qrLoginMode = true;
             $mode = 'qr_login';
         }
-        // Si ya hay sesión activa, continuar con el flujo normal (no es qrLoginMode)
     }
 }
 
