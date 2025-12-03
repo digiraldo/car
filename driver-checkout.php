@@ -975,7 +975,18 @@ $prefersDark = true; // Por defecto oscuro para móvil
             </div>
         </div>
 
-        <?php if ($mode === 'checkout'): ?>
+        <?php if ($error): ?>
+        <!-- Error Message -->
+        <div class="alert alert-danger mb-4">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            <?= htmlspecialchars($error) ?>
+        </div>
+        
+        <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-outline-light w-100 mb-3">
+            <i class="bi bi-house me-2"></i>Ir al Dashboard
+        </a>
+        
+        <?php elseif ($mode === 'checkout'): ?>
         <!-- Checkout Form -->
         <form id="checkoutForm">
             <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
