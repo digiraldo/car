@@ -1011,6 +1011,78 @@ footer a:hover {
     border-color: #0dcaf0;
 }
 
+[data-bs-theme="dark"] .modal .btn-outline-dark,
+[data-bs-theme="dark"] .card .btn-outline-dark {
+    color: #dee2e6;
+    border-color: #adb5bd;
+    background-color: rgba(173, 181, 189, 0.1);
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-dark:hover,
+[data-bs-theme="dark"] .card .btn-outline-dark:hover {
+    color: #fff;
+    background-color: #6c757d;
+    border-color: #6c757d;
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-warning,
+[data-bs-theme="dark"] .card .btn-outline-warning {
+    color: #ffda6a;
+    border-color: #ffc107;
+}
+
+/* ============================================
+   BOTONES OUTLINE GLOBALES - MODO OSCURO
+   Aplica a TODOS los contextos (tablas, modales, cards, etc.)
+   ============================================ */
+
+[data-bs-theme="dark"] .btn-outline-dark {
+    color: #dee2e6 !important;
+    border-color: #adb5bd !important;
+    background-color: rgba(173, 181, 189, 0.1);
+}
+
+[data-bs-theme="dark"] .btn-outline-dark:hover {
+    color: #fff !important;
+    background-color: #6c757d !important;
+    border-color: #6c757d !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-dark i {
+    color: inherit;
+}
+
+/* Estilos globales para otros botones outline en modo oscuro */
+[data-bs-theme="dark"] .btn-outline-primary {
+    color: #6ea8fe;
+    border-color: #6ea8fe;
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+    color: #adb5bd;
+    border-color: #6c757d;
+}
+
+[data-bs-theme="dark"] .btn-outline-success {
+    color: #75b798;
+    border-color: #198754;
+}
+
+[data-bs-theme="dark"] .btn-outline-danger {
+    color: #ea868f;
+    border-color: #dc3545;
+}
+
+[data-bs-theme="dark"] .btn-outline-warning {
+    color: #ffda6a;
+    border-color: #ffc107;
+}
+
+[data-bs-theme="dark"] .btn-outline-info {
+    color: #6edff6;
+    border-color: #0dcaf0;
+}
+
 /* ============================================
    BOTONES PEQUEÑOS (btn-sm) - Ajustes específicos
    ============================================ */
