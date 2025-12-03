@@ -320,6 +320,32 @@ $prefersDark = true; // Por defecto oscuro para móvil
             transition: all 0.2s ease;
         }
         
+        /* Fix para select en modo oscuro/claro */
+        .form-select {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23667eea' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.75rem center;
+            background-size: 16px 12px;
+            padding-right: 2.5rem;
+            appearance: none;
+        }
+        
+        .form-select option {
+            background: var(--card-bg);
+            color: var(--text-primary);
+            padding: 0.5rem;
+        }
+        
+        [data-bs-theme="dark"] .form-select option {
+            background: #1a1a2e;
+            color: #ffffff;
+        }
+        
+        [data-bs-theme="light"] .form-select option {
+            background: #ffffff;
+            color: #1a1a2e;
+        }
+        
         .form-control::placeholder {
             color: var(--text-muted);
         }
@@ -1060,7 +1086,7 @@ $prefersDark = true; // Por defecto oscuro para móvil
             </div>
             
             <!-- Usuario / Responsable -->
-            <div class="form-section">
+            <div class="form-section" id="responsibleSection">
                 <div class="form-section-title">
                     <i class="bi bi-person"></i>
                     Responsable
@@ -1362,34 +1388,81 @@ $prefersDark = true; // Por defecto oscuro para móvil
             }
         }
         
-        // Trip type handling - set defaults for rental type
+        // Trip type handling - mostrar/ocultar secciones según tipo
         function setupTripTypeHandling() {
             const tripTypeRadios = document.querySelectorAll('input[name="trip_type"]');
             const destinationSection = document.getElementById('destinationSection');
+            const responsibleSection = document.getElementById('responsibleSection');
             const destinationSelect = document.getElementById('destination');
             const purposeSelect = document.getElementById('purpose');
+            const responsibleName = document.getElementById('responsible_name');
+            const responsiblePhone = document.getElementById('responsible_phone');
             
-            tripTypeRadios.forEach(radio => {
-                radio.addEventListener('change', function() {
-                    if (this.value === 'rental') {
-                        // Set default values for rental
+            // Función para actualizar la UI según el tipo seleccionado
+            function updateFormByTripType(tripType) {
+                if (tripType === 'rental') {
+                    // RENTA: Ocultar Destino/Propósito, Mostrar Responsable
+                    if (destinationSection) {
+                        destinationSection.style.display = 'none';
+                        // Establecer valores predeterminados
                         if (destinationSelect) {
-                            // Check if "Renta" exists in options
-                            const rentaOption = Array.from(destinationSelect.options).find(opt => opt.value.toLowerCase() === 'renta');
-                            destinationSelect.value = rentaOption ? rentaOption.value : '';
+                            const rentaOption = Array.from(destinationSelect.options).find(opt => 
+                                opt.value.toLowerCase() === 'renta' || opt.text.toLowerCase() === 'renta'
+                            );
+                            destinationSelect.value = rentaOption ? rentaOption.value : 'Renta';
+                            destinationSelect.required = false;
                         }
                         if (purposeSelect) {
-                            // Check if "Rentado" exists in options
-                            const rentadoOption = Array.from(purposeSelect.options).find(opt => opt.value.toLowerCase() === 'rentado');
-                            purposeSelect.value = rentadoOption ? rentadoOption.value : '';
+                            const rentadoOption = Array.from(purposeSelect.options).find(opt => 
+                                opt.value.toLowerCase() === 'rentado' || opt.text.toLowerCase() === 'rentado'
+                            );
+                            purposeSelect.value = rentadoOption ? rentadoOption.value : 'Rentado';
+                            purposeSelect.required = false;
                         }
-                    } else {
-                        // Clear for other types
-                        if (destinationSelect) destinationSelect.value = '';
-                        if (purposeSelect) purposeSelect.value = '';
                     }
+                    if (responsibleSection) {
+                        responsibleSection.style.display = 'block';
+                        if (responsibleName) responsibleName.required = true;
+                    }
+                } else {
+                    // DILIGENCIA u OTRO: Mostrar Destino/Propósito, Ocultar Responsable
+                    if (destinationSection) {
+                        destinationSection.style.display = 'block';
+                        if (destinationSelect) {
+                            destinationSelect.value = '';
+                            destinationSelect.required = true;
+                        }
+                        if (purposeSelect) {
+                            purposeSelect.value = '';
+                            purposeSelect.required = true;
+                        }
+                    }
+                    if (responsibleSection) {
+                        responsibleSection.style.display = 'none';
+                        // Establecer valores predeterminados
+                        if (responsibleName) {
+                            responsibleName.value = 'Conductor';
+                            responsibleName.required = false;
+                        }
+                        if (responsiblePhone) {
+                            responsiblePhone.value = '';
+                        }
+                    }
+                }
+            }
+            
+            // Escuchar cambios en los radio buttons
+            tripTypeRadios.forEach(radio => {
+                radio.addEventListener('change', function() {
+                    updateFormByTripType(this.value);
                 });
             });
+            
+            // Aplicar estado inicial según el tipo seleccionado
+            const checkedRadio = document.querySelector('input[name="trip_type"]:checked');
+            if (checkedRadio) {
+                updateFormByTripType(checkedRadio.value);
+            }
         }
         
         // Calculate total expenses
@@ -1420,15 +1493,27 @@ $prefersDark = true; // Por defecto oscuro para móvil
                 
                 const formData = new FormData(this);
                 
-                // Get actual destination and purpose values
+                // Get actual destination and purpose values based on trip type
+                const tripType = formData.get('trip_type');
                 let destination = formData.get('destination');
                 let purpose = formData.get('purpose');
+                let responsibleName = formData.get('responsible_name');
+                let responsiblePhone = formData.get('responsible_phone');
                 
-                if (destination === '__custom__') {
-                    destination = formData.get('destination_custom');
-                }
-                if (purpose === '__custom__') {
-                    purpose = formData.get('purpose_custom');
+                // Si es tipo RENTA, usar valores predeterminados para destino/propósito
+                if (tripType === 'rental') {
+                    destination = destination || 'Renta';
+                    purpose = purpose || 'Rentado';
+                } else {
+                    // Si es DILIGENCIA u OTRO, usar valores predeterminados para responsable
+                    if (destination === '__custom__') {
+                        destination = formData.get('destination_custom');
+                    }
+                    if (purpose === '__custom__') {
+                        purpose = formData.get('purpose_custom');
+                    }
+                    responsibleName = responsibleName || 'Conductor';
+                    responsiblePhone = responsiblePhone || '';
                 }
                 
                 const data = {
@@ -1436,14 +1521,14 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     csrf_token: formData.get('csrf_token'),
                     vehicle_id: formData.get('vehicle_id'),
                     area_id: formData.get('area_id'),
-                    trip_type: formData.get('trip_type'),
+                    trip_type: tripType,
                     destination: destination,
                     purpose: purpose,
                     departure_odometer: formData.get('departure_odometer'),
                     departure_fuel: formData.get('departure_fuel'),
                     departure_condition: formData.get('departure_condition'),
-                    responsible_name: formData.get('responsible_name'),
-                    responsible_phone: formData.get('responsible_phone'),
+                    responsible_name: responsibleName,
+                    responsible_phone: responsiblePhone,
                     notes: formData.get('notes')
                 };
                 

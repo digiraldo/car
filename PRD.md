@@ -4900,6 +4900,45 @@ class TripConfigManager {
 3. **Dashboard del Conductor:**
    - Ver estado actual del vehículo
    - Botón grande "Nueva Salida" o "Registrar Retorno" según estado
+
+#### 10.5.3.1 Formulario de Salida - Comportamiento Dinámico por Tipo
+
+El formulario de salida tiene **comportamiento diferenciado** según el tipo de salida seleccionado:
+
+**Estructura de Secciones:**
+| Sección | Descripción |
+|---------|-------------|
+| Tipo de Salida | Radio buttons: Renta, Diligencia, Otro |
+| Destino y Propósito | Selects con opciones predefinidas |
+| Datos de Salida | Kilometraje, Combustible, Condición |
+| Responsable | Nombre y Teléfono del conductor |
+| Notas | Campo opcional de observaciones |
+
+**Comportamiento según Tipo:**
+
+| Tipo | Destino/Propósito | Responsable | Valores Predeterminados |
+|------|-------------------|-------------|-------------------------|
+| **Renta** | OCULTO | VISIBLE | Destino: "Renta", Propósito: "Rentado" |
+| **Diligencia** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
+| **Otro** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
+
+**Lógica JavaScript:**
+```javascript
+// Cuando se selecciona RENTA:
+// - Ocultar sección "Destino y Propósito"
+// - Mostrar sección "Responsable" (editable)
+// - Valores automáticos: destination="Renta", purpose="Rentado"
+
+// Cuando se selecciona DILIGENCIA u OTRO:
+// - Mostrar sección "Destino y Propósito" (obligatorio)
+// - Ocultar sección "Responsable"
+// - Valores automáticos: responsible_name="Conductor", responsible_phone=""
+```
+
+**Justificación del Diseño:**
+- **Renta:** El cliente recibe el vehículo, por lo que se necesita identificar al responsable (quien renta). El destino siempre es "Renta".
+- **Diligencia/Otro:** Es uso interno de la empresa, el conductor ya está identificado por su sesión. Se requiere especificar destino y propósito.
+
 4. **Formulario de Salida (móvil):**
    - Destino (select con opciones predefinidas)
    - Propósito (select con opciones predefinidas)
