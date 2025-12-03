@@ -139,6 +139,9 @@ $vehicleConditions = [
 $tripTypes = RentalManager::getTripTypes();
 
 $pageTitle = 'Checkout de Vehículo';
+
+// Detectar preferencia de tema
+$prefersDark = true; // Por defecto oscuro para móvil
 ?>
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="dark">
@@ -148,6 +151,7 @@ $pageTitle = 'Checkout de Vehículo';
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#1a1a2e">
     <title><?= $pageTitle ?> - <?= APP_NAME ?></title>
     
     <!-- Bootstrap CSS -->
@@ -155,58 +159,115 @@ $pageTitle = 'Checkout de Vehículo';
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     
     <style>
+        /* ========== CSS Variables para Modo Oscuro/Claro ========== */
         :root {
             --primary-color: #667eea;
+            --primary-gradient: linear-gradient(135deg, #667eea, #764ba2);
             --success-color: #28a745;
+            --success-gradient: linear-gradient(135deg, #28a745, #20c997);
             --warning-color: #ffc107;
             --danger-color: #dc3545;
+            --info-color: #17a2b8;
+        }
+        
+        /* Modo Oscuro (por defecto) */
+        [data-bs-theme="dark"] {
+            --bg-gradient: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            --card-bg: rgba(255, 255, 255, 0.05);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text-primary: #ffffff;
+            --text-secondary: rgba(255, 255, 255, 0.7);
+            --text-muted: rgba(255, 255, 255, 0.5);
+            --input-bg: rgba(255, 255, 255, 0.05);
+            --input-border: rgba(255, 255, 255, 0.2);
+            --input-focus-bg: rgba(255, 255, 255, 0.1);
+            --header-bg: rgba(0, 0, 0, 0.3);
+            --loading-bg: rgba(0, 0, 0, 0.85);
+            --shadow-color: rgba(0, 0, 0, 0.3);
+            --trip-info-bg: rgba(102, 126, 234, 0.1);
+            --trip-info-border: rgba(102, 126, 234, 0.3);
+        }
+        
+        /* Modo Claro */
+        [data-bs-theme="light"] {
+            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #e4e9f2 100%);
+            --card-bg: rgba(255, 255, 255, 0.9);
+            --card-border: rgba(0, 0, 0, 0.1);
+            --text-primary: #1a1a2e;
+            --text-secondary: rgba(0, 0, 0, 0.7);
+            --text-muted: rgba(0, 0, 0, 0.5);
+            --input-bg: rgba(255, 255, 255, 0.9);
+            --input-border: rgba(0, 0, 0, 0.15);
+            --input-focus-bg: rgba(255, 255, 255, 1);
+            --header-bg: rgba(255, 255, 255, 0.9);
+            --loading-bg: rgba(255, 255, 255, 0.95);
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --trip-info-bg: rgba(102, 126, 234, 0.08);
+            --trip-info-border: rgba(102, 126, 234, 0.2);
+        }
+        
+        /* ========== Estilos Base ========== */
+        * {
+            box-sizing: border-box;
         }
         
         body {
             min-height: 100vh;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            background: var(--bg-gradient);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            transition: background 0.3s ease, color 0.3s ease;
         }
         
+        /* ========== Container Principal ========== */
         .mobile-container {
             max-width: 500px;
             margin: 0 auto;
             padding: 1rem;
-            padding-bottom: 100px;
+            padding-bottom: 120px;
         }
         
+        /* ========== Vehicle Card ========== */
         .vehicle-card {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 1rem;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 1.25rem;
             padding: 1.5rem;
             margin-bottom: 1.5rem;
+            box-shadow: 0 8px 32px var(--shadow-color);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
         }
         
         .vehicle-photo {
-            width: 80px;
-            height: 80px;
-            border-radius: 0.75rem;
+            width: 85px;
+            height: 85px;
+            border-radius: 1rem;
             object-fit: cover;
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--input-bg);
             display: flex;
             align-items: center;
             justify-content: center;
+            box-shadow: 0 4px 15px var(--shadow-color);
+            overflow: hidden;
         }
         
         .vehicle-photo img {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            border-radius: 0.75rem;
         }
         
         .plate-badge {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            padding: 0.5rem 1rem;
-            border-radius: 0.5rem;
-            font-size: 1.25rem;
+            background: var(--primary-gradient);
+            padding: 0.5rem 1.25rem;
+            border-radius: 0.75rem;
+            font-size: 1.1rem;
             font-weight: bold;
             letter-spacing: 2px;
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+            display: inline-block;
         }
         
         .status-badge {
@@ -216,88 +277,129 @@ $pageTitle = 'Checkout de Vehículo';
             font-weight: 600;
         }
         
+        /* ========== Form Sections ========== */
         .form-section {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 1rem;
-            padding: 1.25rem;
-            margin-bottom: 1rem;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 1.25rem;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+            box-shadow: 0 4px 20px var(--shadow-color);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+        
+        .form-section:hover {
+            box-shadow: 0 6px 25px var(--shadow-color);
         }
         
         .form-section-title {
             color: var(--primary-color);
-            font-size: 0.875rem;
-            font-weight: 600;
+            font-size: 0.8rem;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 1rem;
+            letter-spacing: 1.5px;
+            margin-bottom: 1.25rem;
             display: flex;
             align-items: center;
             gap: 0.5rem;
         }
         
-        .form-control, .form-select {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 0.75rem;
-            padding: 0.75rem 1rem;
+        .form-section-title i {
             font-size: 1rem;
         }
         
-        .form-control:focus, .form-select:focus {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.25);
+        /* ========== Form Controls ========== */
+        .form-control, .form-select {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 0.875rem;
+            padding: 0.875rem 1rem;
+            font-size: 1rem;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
         }
         
+        .form-control::placeholder {
+            color: var(--text-muted);
+        }
+        
+        .form-control:focus, .form-select:focus {
+            background: var(--input-focus-bg);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.2);
+            color: var(--text-primary);
+        }
+        
+        .form-label {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+        
+        .input-group-text {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--text-secondary);
+        }
+        
+        /* ========== Action Buttons ========== */
         .btn-action {
             width: 100%;
-            padding: 1rem;
+            padding: 1.125rem;
             font-size: 1.125rem;
-            font-weight: 600;
-            border-radius: 0.75rem;
+            font-weight: 700;
+            border-radius: 1rem;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 0.5rem;
-            transition: all 0.3s ease;
+            gap: 0.75rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
         
         .btn-checkout {
-            background: linear-gradient(135deg, #28a745, #20c997);
+            background: var(--success-gradient);
             border: none;
             color: white;
+            box-shadow: 0 4px 20px rgba(40, 167, 69, 0.3);
         }
         
-        .btn-checkout:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4);
+        .btn-checkout:hover, .btn-checkout:active {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(40, 167, 69, 0.5);
+            color: white;
         }
         
         .btn-checkin {
-            background: linear-gradient(135deg, #667eea, #764ba2);
+            background: var(--primary-gradient);
             border: none;
+            color: white;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .btn-checkin:hover, .btn-checkin:active {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(102, 126, 234, 0.5);
             color: white;
         }
         
-        .btn-checkin:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
-        }
-        
+        /* ========== Trip Info ========== */
         .trip-info {
-            background: rgba(102, 126, 234, 0.1);
-            border: 1px solid rgba(102, 126, 234, 0.3);
-            border-radius: 1rem;
-            padding: 1rem;
-            margin-bottom: 1rem;
+            background: var(--trip-info-bg);
+            border: 1px solid var(--trip-info-border);
+            border-radius: 1.25rem;
+            padding: 1.25rem;
+            margin-bottom: 1.25rem;
         }
         
         .trip-info-item {
             display: flex;
             justify-content: space-between;
-            padding: 0.5rem 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 0.625rem 0;
+            border-bottom: 1px solid var(--card-border);
         }
         
         .trip-info-item:last-child {
@@ -305,53 +407,106 @@ $pageTitle = 'Checkout de Vehículo';
         }
         
         .trip-info-label {
-            color: rgba(255, 255, 255, 0.7);
+            color: var(--text-secondary);
             font-size: 0.875rem;
         }
         
         .trip-info-value {
             font-weight: 600;
+            color: var(--text-primary);
         }
         
+        /* ========== Navigation Header ========== */
         .nav-header {
-            background: rgba(0, 0, 0, 0.3);
-            backdrop-filter: blur(10px);
-            padding: 1rem;
+            background: var(--header-bg);
+            backdrop-filter: blur(20px);
+            padding: 1rem 1.25rem;
             position: sticky;
             top: 0;
             z-index: 100;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            border-bottom: 1px solid var(--card-border);
+        }
+        
+        .nav-header h5 {
+            color: var(--text-primary);
         }
         
         .btn-back {
-            background: rgba(255, 255, 255, 0.1);
-            border: none;
-            border-radius: 0.5rem;
-            padding: 0.5rem 0.75rem;
-            color: white;
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 0.75rem;
+            padding: 0.625rem 0.875rem;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
         }
         
+        .btn-back:hover {
+            background: var(--input-focus-bg);
+            color: var(--primary-color);
+        }
+        
+        /* ========== Theme Toggle ========== */
+        .btn-theme-toggle {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 0.75rem;
+            padding: 0.625rem 0.875rem;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
+        }
+        
+        .btn-theme-toggle:hover {
+            background: var(--input-focus-bg);
+            color: var(--warning-color);
+        }
+        
+        /* ========== Help Button ========== */
+        .btn-help {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 0.25rem;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-left: 0.5rem;
+        }
+        
+        .btn-help:hover {
+            color: var(--primary-color);
+            transform: scale(1.1);
+        }
+        
+        /* ========== Error Container ========== */
         .error-container {
             text-align: center;
             padding: 3rem 1rem;
         }
         
         .error-icon {
-            font-size: 4rem;
+            font-size: 4.5rem;
             color: var(--danger-color);
             margin-bottom: 1rem;
+            animation: pulse 2s infinite;
         }
         
-        /* Loading overlay */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+        
+        /* ========== Loading Overlay ========== */
         .loading-overlay {
             position: fixed;
             top: 0;
             left: 0;
             right: 0;
             bottom: 0;
-            background: rgba(0, 0, 0, 0.8);
+            background: var(--loading-bg);
+            backdrop-filter: blur(10px);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -371,19 +526,25 @@ $pageTitle = 'Checkout de Vehículo';
         }
         
         .loading-spinner {
-            width: 50px;
-            height: 50px;
-            border: 3px solid rgba(255, 255, 255, 0.1);
+            width: 60px;
+            height: 60px;
+            border: 4px solid var(--card-border);
             border-top-color: var(--primary-color);
             border-radius: 50%;
-            animation: spin 1s linear infinite;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 1rem;
+        }
+        
+        .loading-text {
+            color: var(--text-primary);
+            font-weight: 500;
         }
         
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
         
-        /* Success animation */
+        /* ========== Success Animation ========== */
         .success-animation {
             display: none;
         }
@@ -399,31 +560,161 @@ $pageTitle = 'Checkout de Vehículo';
             100% { transform: scale(1); opacity: 1; }
         }
         
-        /* Fuel level visual */
+        /* ========== Fuel Level Visual ========== */
         .fuel-level-visual {
             display: flex;
-            gap: 2px;
-            margin-top: 0.5rem;
+            gap: 3px;
+            margin-top: 0.75rem;
+            padding: 0.5rem;
+            background: var(--input-bg);
+            border-radius: 0.5rem;
         }
         
         .fuel-bar {
-            height: 8px;
+            height: 10px;
             flex: 1;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 2px;
-            transition: background 0.3s;
+            background: var(--card-border);
+            border-radius: 3px;
+            transition: all 0.3s ease;
         }
         
         .fuel-bar.active {
             background: var(--success-color);
+            box-shadow: 0 0 8px rgba(40, 167, 69, 0.4);
         }
         
         .fuel-bar.active.low {
             background: var(--danger-color);
+            box-shadow: 0 0 8px rgba(220, 53, 69, 0.4);
         }
         
         .fuel-bar.active.medium {
             background: var(--warning-color);
+            box-shadow: 0 0 8px rgba(255, 193, 7, 0.4);
+        }
+        
+        /* ========== Trip Type Cards ========== */
+        .trip-type-cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.75rem;
+        }
+        
+        .trip-type-card {
+            background: var(--input-bg);
+            border: 2px solid var(--input-border);
+            border-radius: 1rem;
+            padding: 1rem 0.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .trip-type-card i {
+            font-size: 1.5rem;
+            color: var(--text-secondary);
+            transition: all 0.3s ease;
+        }
+        
+        .trip-type-card span {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-check:checked + .trip-type-card {
+            background: var(--primary-gradient);
+            border-color: var(--primary-color);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+        
+        .btn-check:checked + .trip-type-card i,
+        .btn-check:checked + .trip-type-card span {
+            color: white;
+        }
+        
+        /* ========== QR Login Card ========== */
+        .qr-login-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 1.5rem;
+            padding: 2rem;
+            text-align: center;
+            box-shadow: 0 8px 32px var(--shadow-color);
+        }
+        
+        .qr-icon {
+            font-size: 4rem;
+            color: var(--primary-color);
+            margin-bottom: 1rem;
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        /* ========== Alerts ========== */
+        .alert {
+            border-radius: 1rem;
+            border: none;
+            padding: 1rem 1.25rem;
+        }
+        
+        /* ========== Help Modal ========== */
+        .help-modal .modal-content {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 1.25rem;
+            backdrop-filter: blur(20px);
+        }
+        
+        .help-modal .modal-header {
+            border-bottom: 1px solid var(--card-border);
+            color: var(--text-primary);
+        }
+        
+        .help-modal .modal-body {
+            color: var(--text-secondary);
+        }
+        
+        .help-modal .btn-close {
+            filter: var(--bs-btn-close-white-filter);
+        }
+        
+        [data-bs-theme="light"] .help-modal .btn-close {
+            filter: none;
+        }
+        
+        /* ========== Responsive ========== */
+        @media (max-width: 400px) {
+            .trip-type-cards {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 0.5rem;
+            }
+            
+            .trip-type-card {
+                padding: 0.75rem 0.25rem;
+            }
+            
+            .trip-type-card i {
+                font-size: 1.25rem;
+            }
+            
+            .trip-type-card span {
+                font-size: 0.7rem;
+            }
+        }
+        
+        /* ========== Muted Text Utility ========== */
+        .text-white-50, .text-muted {
+            color: var(--text-muted) !important;
         }
     </style>
 </head>
@@ -431,21 +722,38 @@ $pageTitle = 'Checkout de Vehículo';
     <!-- Loading Overlay -->
     <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-content">
-            <div class="loading-spinner mx-auto mb-3"></div>
-            <p class="text-white mb-0" id="loadingText">Procesando...</p>
+            <div class="loading-spinner"></div>
+            <p class="loading-text" id="loadingText">Procesando...</p>
+        </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div class="modal fade help-modal" id="helpModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-question-circle me-2"></i>Ayuda</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="helpContent">
+                    <!-- Contenido dinámico de ayuda -->
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Navigation Header -->
     <div class="nav-header">
         <?php if ($qrLoginMode): ?>
-        <div style="width: 40px;"></div>
+        <button type="button" class="btn btn-theme-toggle" id="themeToggle" title="Cambiar tema">
+            <i class="bi bi-sun-fill"></i>
+        </button>
         <?php else: ?>
-        <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-back">
+        <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-back" title="Volver al dashboard">
             <i class="bi bi-arrow-left"></i>
         </a>
         <?php endif; ?>
-        <h5 class="mb-0 text-white">
+        <h5 class="mb-0">
             <i class="bi bi-<?= $qrLoginMode ? 'qr-code' : 'car-front' ?> me-2"></i>
             <?php if ($qrLoginMode): ?>
                 Acceso por QR
@@ -457,7 +765,10 @@ $pageTitle = 'Checkout de Vehículo';
                 Checkout
             <?php endif; ?>
         </h5>
-        <div style="width: 40px;"></div>
+        <button type="button" class="btn btn-theme-toggle" id="<?= $qrLoginMode ? 'helpBtn' : 'themeToggle' ?>" 
+                title="<?= $qrLoginMode ? 'Ayuda' : 'Cambiar tema' ?>">
+            <i class="bi bi-<?= $qrLoginMode ? 'question-circle' : 'sun-fill' ?>"></i>
+        </button>
     </div>
 
     <div class="mobile-container">
@@ -639,14 +950,18 @@ $pageTitle = 'Checkout de Vehículo';
                 <div class="form-section-title">
                     <i class="bi bi-tag"></i>
                     Tipo de Salida
+                    <button type="button" class="btn-help" onclick="showHelp('tripType')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                 </div>
                 
-                <div class="btn-group w-100" role="group">
-                    <?php foreach ($tripTypes as $value => $label): ?>
+                <div class="trip-type-cards">
+                    <?php foreach ($tripTypes as $value => $typeInfo): ?>
                     <input type="radio" class="btn-check" name="trip_type" id="trip_<?= $value ?>" 
-                           value="<?= $value ?>" <?= $value === 'rental' ? 'checked' : '' ?>>
-                    <label class="btn btn-outline-primary" for="trip_<?= $value ?>">
-                        <?= $label ?>
+                           value="<?= $value ?>" <?= $value === 'errand' ? 'checked' : '' ?>>
+                    <label class="trip-type-card" for="trip_<?= $value ?>">
+                        <i class="bi bi-<?= $typeInfo['icon'] ?>"></i>
+                        <span><?= $typeInfo['label'] ?></span>
                     </label>
                     <?php endforeach; ?>
                 </div>
@@ -657,6 +972,9 @@ $pageTitle = 'Checkout de Vehículo';
                 <div class="form-section-title">
                     <i class="bi bi-geo-alt"></i>
                     Destino y Propósito
+                    <button type="button" class="btn-help" onclick="showHelp('destination')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                 </div>
                 
                 <div class="mb-3">
@@ -695,6 +1013,9 @@ $pageTitle = 'Checkout de Vehículo';
                 <div class="form-section-title">
                     <i class="bi bi-speedometer2"></i>
                     Datos de Salida
+                    <button type="button" class="btn-help" onclick="showHelp('departure')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                 </div>
                 
                 <div class="mb-3">
@@ -743,22 +1064,24 @@ $pageTitle = 'Checkout de Vehículo';
                 <div class="form-section-title">
                     <i class="bi bi-person"></i>
                     Responsable
+                    <button type="button" class="btn-help" onclick="showHelp('responsible')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                 </div>
                 
-                <div class="mb-3">
-                    <label for="responsible_name" class="form-label text-white-50 small">
+                <div class="mb-0">
+                    <label for="responsible_name" class="form-label small">
                         Nombre del Responsable <span class="text-danger">*</span>
                     </label>
+                    <?php 
+                    $defaultResponsible = 'Conductor';
+                    if ($userId) {
+                        $currentUser = $authManager->getUserById($userId);
+                        $defaultResponsible = $currentUser['full_name'] ?? $currentUser['username'] ?? 'Conductor';
+                    }
+                    ?>
                     <input type="text" class="form-control" id="responsible_name" name="responsible_name" 
-                           required placeholder="Nombre completo">
-                </div>
-                
-                <div class="mb-3">
-                    <label for="responsible_phone" class="form-label text-white-50 small">
-                        Teléfono (opcional)
-                    </label>
-                    <input type="tel" class="form-control" id="responsible_phone" name="responsible_phone" 
-                           placeholder="Número de contacto">
+                           required placeholder="Nombre completo" value="<?= htmlspecialchars($defaultResponsible) ?>">
                 </div>
             </div>
             
@@ -789,7 +1112,7 @@ $pageTitle = 'Checkout de Vehículo';
             
             <div class="trip-info-item">
                 <span class="trip-info-label">Tipo:</span>
-                <span class="trip-info-value"><?= htmlspecialchars($tripTypes[$activeRental['trip_type'] ?? 'rental'] ?? 'Renta') ?></span>
+                <span class="trip-info-value"><?= htmlspecialchars($tripTypes[$activeRental['trip_type'] ?? 'rental']['label'] ?? 'Renta') ?></span>
             </div>
             <div class="trip-info-item">
                 <span class="trip-info-label">Destino:</span>
@@ -824,6 +1147,9 @@ $pageTitle = 'Checkout de Vehículo';
                 <div class="form-section-title">
                     <i class="bi bi-speedometer2"></i>
                     Datos de Entrada
+                    <button type="button" class="btn-help" onclick="showHelp('return')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                 </div>
                 
                 <div class="mb-3">
@@ -1213,7 +1539,146 @@ $pageTitle = 'Checkout de Vehículo';
             setupCustomFields();
             setupTripTypeHandling();
             setupExpenseCalculation();
+            initThemeToggle();
         });
+        
+        // ========== Theme Toggle ==========
+        function initThemeToggle() {
+            const themeToggle = document.getElementById('themeToggle');
+            if (!themeToggle) return;
+            
+            // Check saved preference or system preference
+            const savedTheme = localStorage.getItem('driver-checkout-theme');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const initialTheme = savedTheme || (prefersDark ? 'dark' : 'light');
+            
+            document.documentElement.setAttribute('data-bs-theme', initialTheme);
+            updateThemeIcon(initialTheme);
+            updateMetaThemeColor(initialTheme);
+            
+            themeToggle.addEventListener('click', function() {
+                const currentTheme = document.documentElement.getAttribute('data-bs-theme');
+                const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+                
+                document.documentElement.setAttribute('data-bs-theme', newTheme);
+                localStorage.setItem('driver-checkout-theme', newTheme);
+                updateThemeIcon(newTheme);
+                updateMetaThemeColor(newTheme);
+            });
+        }
+        
+        function updateThemeIcon(theme) {
+            const themeToggle = document.getElementById('themeToggle');
+            if (!themeToggle) return;
+            
+            const icon = themeToggle.querySelector('i');
+            if (icon) {
+                icon.className = theme === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-fill';
+            }
+        }
+        
+        function updateMetaThemeColor(theme) {
+            const metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) {
+                metaTheme.content = theme === 'dark' ? '#1a1a2e' : '#f5f7fa';
+            }
+        }
+        
+        // ========== Help System ==========
+        const helpContent = {
+            tripType: {
+                title: 'Tipo de Salida',
+                content: `
+                    <p><strong>Selecciona el tipo de salida según el uso del vehículo:</strong></p>
+                    <ul class="mb-0">
+                        <li><strong>Renta:</strong> Cuando el vehículo se entrega a un cliente para alquiler.</li>
+                        <li><strong>Diligencia:</strong> Para mandados o gestiones de la empresa.</li>
+                        <li><strong>Otro:</strong> Cualquier otro uso no especificado.</li>
+                    </ul>
+                `
+            },
+            destination: {
+                title: 'Destino y Propósito',
+                content: `
+                    <p><strong>Indica hacia dónde se dirige el vehículo:</strong></p>
+                    <ul class="mb-0">
+                        <li><strong>Destino:</strong> Lugar o zona a donde se llevará el vehículo.</li>
+                        <li><strong>Propósito:</strong> La razón o motivo de la salida.</li>
+                        <li>Si no encuentras la opción correcta, selecciona "Otro" para escribir manualmente.</li>
+                    </ul>
+                `
+            },
+            departure: {
+                title: 'Datos de Salida',
+                content: `
+                    <p><strong>Registra el estado del vehículo al salir:</strong></p>
+                    <ul class="mb-0">
+                        <li><strong>Kilometraje:</strong> Los kilómetros actuales del odómetro. No puede ser menor al último registro.</li>
+                        <li><strong>Combustible:</strong> El nivel actual del tanque de gasolina.</li>
+                        <li><strong>Condición:</strong> El estado general del vehículo (carrocería, interior, etc.).</li>
+                    </ul>
+                `
+            },
+            responsible: {
+                title: 'Responsable',
+                content: `
+                    <p><strong>Información del conductor responsable:</strong></p>
+                    <ul class="mb-0">
+                        <li>Ingresa tu nombre completo como responsable del vehículo durante este viaje.</li>
+                        <li>Este dato se usa para el seguimiento y control del vehículo.</li>
+                    </ul>
+                `
+            },
+            return: {
+                title: 'Datos de Entrada',
+                content: `
+                    <p><strong>Registra el estado del vehículo al regresar:</strong></p>
+                    <ul class="mb-0">
+                        <li><strong>Kilometraje:</strong> Los kilómetros actuales. Debe ser mayor o igual al kilometraje de salida.</li>
+                        <li><strong>Combustible:</strong> El nivel actual del tanque.</li>
+                        <li><strong>Condición:</strong> Reporta cualquier daño o problema encontrado.</li>
+                        <li><strong>Gastos:</strong> Registra los gastos realizados durante el viaje.</li>
+                    </ul>
+                `
+            },
+            general: {
+                title: 'Ayuda General',
+                content: `
+                    <p><strong>Bienvenido al sistema de Checkout de Vehículos</strong></p>
+                    <p>Este sistema te permite registrar las salidas y entradas de vehículos de manera rápida y sencilla.</p>
+                    <hr>
+                    <p><strong>¿Cómo funciona?</strong></p>
+                    <ol class="mb-0">
+                        <li>Al sacar un vehículo, completa el formulario de <strong>Salida</strong> con el tipo, destino, kilometraje y combustible.</li>
+                        <li>Al regresar, completa el formulario de <strong>Entrada</strong> con el nuevo kilometraje, combustible y cualquier gasto realizado.</li>
+                    </ol>
+                    <hr>
+                    <p class="mb-0"><small>¿Necesitas más ayuda? Contacta al administrador del sistema.</small></p>
+                `
+            }
+        };
+        
+        function showHelp(section) {
+            const help = helpContent[section] || helpContent.general;
+            const helpModal = document.getElementById('helpModal');
+            const helpContentDiv = document.getElementById('helpContent');
+            
+            if (helpModal && helpContentDiv) {
+                helpContentDiv.innerHTML = help.content;
+                helpModal.querySelector('.modal-title').innerHTML = `<i class="bi bi-question-circle me-2"></i>${help.title}`;
+                
+                const modal = new bootstrap.Modal(helpModal);
+                modal.show();
+            }
+        }
+        
+        // Help button in header for QR mode
+        const helpBtn = document.getElementById('helpBtn');
+        if (helpBtn) {
+            helpBtn.addEventListener('click', function() {
+                showHelp('general');
+            });
+        }
     </script>
 </body>
 </html>
