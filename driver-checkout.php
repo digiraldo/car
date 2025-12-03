@@ -42,13 +42,14 @@ if ($vehicleId && $qrToken) {
         // QR válido - verificar si hay conductor asignado
         if (!empty($vehicle['assigned_driver_id'])) {
             $driverFromQR = $authManager->getUserById($vehicle['assigned_driver_id']);
-            
-            // Si no hay sesión activa, mostrar opción de login rápido
-            if (!isset($_SESSION['user_id'])) {
-                $qrLoginMode = true;
-                $mode = 'qr_login';
-            }
         }
+        
+        // Si no hay sesión activa, mostrar opción de login rápido
+        if (!isset($_SESSION['user_id'])) {
+            $qrLoginMode = true;
+            $mode = 'qr_login';
+        }
+        // Si ya hay sesión activa, continuar con el flujo normal (no es qrLoginMode)
     }
 }
 
