@@ -256,8 +256,12 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
             
             <!-- Indicadores de paso -->
             <div class="d-flex justify-content-center gap-2 mb-3">
-                <span class="badge bg-success"><i class="bi bi-check me-1"></i>1. Área</span>
-                <span class="badge bg-light text-dark">2. Vehículo</span>
+                <span class="badge bg-success px-3 py-2">
+                    <i class="bi bi-check-circle-fill me-1"></i>1. Área
+                </span>
+                <span class="badge bg-primary px-3 py-2">
+                    <i class="bi bi-2-circle-fill me-1"></i>Vehículo
+                </span>
             </div>
         </div>
         
@@ -345,8 +349,12 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
             
             <!-- Indicadores de paso -->
             <div class="d-flex justify-content-center gap-2 mt-3">
-                <span class="badge bg-light text-dark">1. Área</span>
-                <span class="badge bg-secondary">2. Vehículo</span>
+                <span class="badge bg-primary px-3 py-2">
+                    <i class="bi bi-1-circle-fill me-1"></i>Área
+                </span>
+                <span class="badge bg-secondary px-3 py-2 opacity-50">
+                    <i class="bi bi-2-circle me-1"></i>Vehículo
+                </span>
             </div>
         </div>
         
@@ -376,19 +384,20 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
                                 <i class="bi bi-car-front me-1"></i>
                                 <?= count($area['vehicles'] ?? []) ?> vehículos
                             </span>
+                            <span>
+                                <i class="bi bi-people me-1"></i>
+                                <?= count($area['admins'] ?? []) + count($area['editors'] ?? []) ?> usuarios
+                            </span>
                             <?php if (!empty($area['website'])): ?>
                             <a href="<?= htmlspecialchars($area['website']) ?>" 
                                target="_blank" 
                                class="text-primary"
                                onclick="event.stopPropagation();"
+                               data-bs-toggle="tooltip"
+                               data-bs-placement="top"
                                title="Visitar sitio web">
                                 <i class="bi bi-globe"></i>
                             </a>
-                            <?php else: ?>
-                            <span>
-                                <i class="bi bi-people me-1"></i>
-                                <?= count($area['admins'] ?? []) + count($area['editors'] ?? []) ?> usuarios
-                            </span>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -588,6 +597,12 @@ $pageTitle = $showVehicleStep ? 'Seleccionar Vehículo' : 'Seleccionar Área de 
         } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
             setTheme('dark');
         }
+        
+        // Inicializar tooltips de Bootstrap
+        const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+        tooltipTriggerList.forEach(tooltipTriggerEl => {
+            new bootstrap.Tooltip(tooltipTriggerEl);
+        });
     });
     </script>
 </body>
