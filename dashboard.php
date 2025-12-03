@@ -815,9 +815,41 @@ function openCheckinModal(rentalId) {
 }
 
 // Calcular costos cuando cambia el kilometraje
-document.getElementById('checkinReturnKm')?.addEventListener('input', updateCostCalculations);
-document.getElementById('additionalCharges')?.addEventListener('input', updateCostCalculations);
-document.getElementById('discounts')?.addEventListener('input', updateCostCalculations);
+function setupCostCalculationListeners() {
+    const returnKmInput = document.getElementById('checkinReturnKm');
+    const additionalChargesInput = document.getElementById('additionalCharges');
+    const discountsInput = document.getElementById('discounts');
+    
+    if (returnKmInput) {
+        returnKmInput.addEventListener('input', updateCostCalculations);
+    }
+    if (additionalChargesInput) {
+        additionalChargesInput.addEventListener('input', updateCostCalculations);
+    }
+    if (discountsInput) {
+        discountsInput.addEventListener('input', updateCostCalculations);
+    }
+    
+    // Configurar listeners de gastos
+    document.querySelectorAll('.expense-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            const expenseName = this.dataset.expense;
+            const amountInput = document.querySelector(`.expense-amount[data-expense="${expenseName}"]`);
+            if (amountInput) {
+                amountInput.disabled = !this.checked;
+                if (!this.checked) amountInput.value = 0;
+                updateTotalExpenses();
+            }
+        });
+    });
+    
+    document.querySelectorAll('.expense-amount').forEach(input => {
+        input.addEventListener('input', updateTotalExpenses);
+    });
+}
+
+// Inicializar listeners cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', setupCostCalculationListeners);
 
 function updateCostCalculations() {
     const returnKm = parseFloat(document.getElementById('checkinReturnKm').value) || 0;
@@ -832,23 +864,6 @@ function updateCostCalculations() {
     document.getElementById('totalAmountDisplay').textContent = `$${total.toFixed(2)}`;
 }
 
-// Manejar checkboxes de gastos
-document.querySelectorAll('.expense-checkbox').forEach(checkbox => {
-    checkbox.addEventListener('change', function() {
-        const expenseName = this.dataset.expense;
-        const amountInput = document.querySelector(`.expense-amount[data-expense="${expenseName}"]`);
-        if (amountInput) {
-            amountInput.disabled = !this.checked;
-            if (!this.checked) amountInput.value = 0;
-            updateTotalExpenses();
-        }
-    });
-});
-
-document.querySelectorAll('.expense-amount').forEach(input => {
-    input.addEventListener('input', updateTotalExpenses);
-});
-
 function updateTotalExpenses() {
     let total = 0;
     document.querySelectorAll('.expense-amount').forEach(input => {
@@ -859,18 +874,21 @@ function updateTotalExpenses() {
     document.getElementById('totalExpensesDisplay').textContent = `$${total.toFixed(2)}`;
 }
 
-// Procesar Check-in
-document.getElementById('checkinForm')?.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const rentalId = document.getElementById('checkinRentalId').value;
-    const tripType = document.getElementById('checkinTripType').value;
-    const returnKm = document.getElementById('checkinReturnKm').value;
-    const returnFuel = document.getElementById('checkinReturnFuel').value;
-    const returnCondition = document.getElementById('checkinReturnCondition').value;
-    const notes = document.getElementById('checkinNotes').value;
-    const checkinDate = document.getElementById('checkinDate').value;
-    const checkinTime = document.getElementById('checkinTime').value;
+// Procesar Check-in - también dentro de DOMContentLoaded
+document.addEventListener('DOMContentLoaded', function() {
+    const checkinForm = document.getElementById('checkinForm');
+    if (checkinForm) {
+        checkinForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const rentalId = document.getElementById('checkinRentalId').value;
+            const tripType = document.getElementById('checkinTripType').value;
+            const returnKm = document.getElementById('checkinReturnKm').value;
+            const returnFuel = document.getElementById('checkinReturnFuel').value;
+            const returnCondition = document.getElementById('checkinReturnCondition').value;
+            const notes = document.getElementById('checkinNotes').value;
+            const checkinDate = document.getElementById('checkinDate').value;
+            const checkinTime = document.getElementById('checkinTime').value;
     const needsMaintenance = document.getElementById('needsMaintenance').checked;
     
     if (!returnKm) {
@@ -935,6 +953,8 @@ document.getElementById('checkinForm')?.addEventListener('submit', async functio
     } catch (error) {
         console.error('Error:', error);
         alert('Error de conexión');
+    }
+        });
     }
 });
 </script>

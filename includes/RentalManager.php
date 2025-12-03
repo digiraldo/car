@@ -398,13 +398,68 @@ class RentalManager
             return ['success' => false, 'message' => 'Solo se pueden editar rentas en progreso'];
         }
         
-        // Campos editables
-        $editableFields = ['assigned_to', 'purpose', 'destination', 'expected_return', 'notes'];
         $updates = [];
+        $tripType = $rental['trip_type'] ?? 'rental';
         
+        // Actualizar datos de cliente si es tipo renta
+        if ($tripType === 'rental') {
+            if (isset($data['client']) || isset($data['client_name'])) {
+                $updates['client'] = [
+                    'name' => trim($data['client']['name'] ?? $data['client_name'] ?? $rental['client']['name'] ?? ''),
+                    'phone' => trim($data['client']['phone'] ?? $data['client_phone'] ?? $rental['client']['phone'] ?? ''),
+                    'email' => trim($data['client']['email'] ?? $data['client_email'] ?? $rental['client']['email'] ?? ''),
+                    'document' => trim($data['client']['document'] ?? $data['client_document'] ?? $rental['client']['document'] ?? '')
+                ];
+                $updates['assigned_to'] = $updates['client']['name'];
+            }
+            
+            // Actualizar tarifa por km
+            if (isset($data['rate_per_km'])) {
+                $updates['financials'] = $rental['financials'] ?? [];
+                $updates['financials']['rate_per_km'] = (float) $data['rate_per_km'];
+            }
+        } else {
+            // Actualizar datos internos para diligencia/otro
+            if (isset($data['internal']) || isset($data['responsible_name'])) {
+                $updates['internal'] = [
+                    'responsible' => trim($data['internal']['responsible'] ?? $data['responsible_name'] ?? $rental['internal']['responsible'] ?? ''),
+                    'destination' => trim($data['internal']['destination'] ?? $data['destination'] ?? $rental['internal']['destination'] ?? ''),
+                    'purpose' => trim($data['internal']['purpose'] ?? $data['purpose'] ?? $rental['internal']['purpose'] ?? ''),
+                    'description' => trim($data['internal']['description'] ?? $data['trip_description'] ?? $rental['internal']['description'] ?? '')
+                ];
+                $updates['assigned_to'] = $updates['internal']['responsible'];
+                // Actualizar campos legacy
+                $updates['destination'] = $updates['internal']['destination'];
+                $updates['purpose'] = $updates['internal']['purpose'];
+            }
+        }
+        
+        // Campos simples editables
+        $editableFields = ['expected_return', 'notes', 'notes_checkout'];
         foreach ($editableFields as $field) {
             if (isset($data[$field])) {
                 $updates[$field] = is_string($data[$field]) ? trim($data[$field]) : $data[$field];
+            }
+        }
+        
+        // Actualizar datos de salida si se proporcionan
+        if (isset($data['departure_datetime']) || isset($data['fuel_start']) || isset($data['vehicle_condition_start'])) {
+            $updates['departure'] = $rental['departure'] ?? [];
+            
+            if (isset($data['departure_datetime'])) {
+                $updates['departure']['datetime'] = $data['departure_datetime'];
+                $updates['departure_datetime'] = $data['departure_datetime']; // Legacy
+            }
+            if (isset($data['fuel_start'])) {
+                $updates['departure']['fuel_level'] = $data['fuel_start'];
+                $updates['fuel_start'] = $data['fuel_start']; // Legacy
+            }
+            if (isset($data['vehicle_condition_start'])) {
+                $updates['departure']['vehicle_condition'] = $data['vehicle_condition_start'];
+                $updates['vehicle_condition_start'] = $data['vehicle_condition_start']; // Legacy
+            }
+            if (isset($data['notes_checkout'])) {
+                $updates['departure']['notes'] = $data['notes_checkout'];
             }
         }
         

@@ -5847,6 +5847,104 @@ function updateTotalExpenses() {
 }
 ```
 
+#### 12.4.4 Consistencia entre Dashboard y rentals.php
+
+**IMPORTANTE:** Los modales de acciones en `dashboard.php` deben comportarse idénticamente a los de `rentals.php`:
+
+**Estructura de Datos de la API (`GET /api/rentals.php?action=get&id=xxx`):**
+```json
+{
+  "success": true,
+  "rental": {
+    "id": "...",
+    "trip_type": "rental|errand|other",
+    "vehicle_info": { "plate": "...", "brand": "...", "model": "..." },
+    "departure": {
+      "datetime": "...",
+      "odometer": 12345,
+      "fuel_level": "full",
+      "vehicle_condition": "good"
+    },
+    "departure_odometer": 12345,  // Campo legacy
+    "client": { "name": "...", "phone": "..." },  // Solo si trip_type=rental
+    "internal": { "responsible": "...", "destination": "...", "purpose": "..." },
+    "financials": {
+      "rate_per_km": 0.50,
+      "rental_cost": 0,
+      "additional_charges": 0,
+      "discounts": 0,
+      "total_cost": 0
+    }  // Solo si trip_type=rental
+  }
+}
+```
+
+**Acceso a datos en JavaScript:**
+```javascript
+// Kilometraje de salida - soportar ambas estructuras
+const departureKm = rental.departure?.odometer || rental.departure_odometer || 0;
+
+// Tarifa por km - solo existe para rentas
+const ratePerKm = rental.financials?.rate_per_km || 0;
+
+// Cliente o responsable según tipo
+const clientInfo = rental.trip_type === 'rental' 
+    ? rental.client?.name 
+    : rental.internal?.responsible;
+```
+
+**Event Listeners del Modal Check-in:**
+Los listeners deben registrarse dentro de `DOMContentLoaded` para asegurar que el DOM esté listo:
+```javascript
+document.addEventListener('DOMContentLoaded', function() {
+    // Listeners para cálculos de costos
+    document.getElementById('checkinReturnKm')?.addEventListener('input', updateCostCalculations);
+    document.getElementById('additionalCharges')?.addEventListener('input', updateCostCalculations);
+    document.getElementById('discounts')?.addEventListener('input', updateCostCalculations);
+    
+    // Listeners para gastos de diligencias
+    document.querySelectorAll('.expense-checkbox').forEach(cb => {
+        cb.addEventListener('change', handleExpenseCheckbox);
+    });
+});
+```
+
+#### 12.4.5 Modal de Edición de Salidas
+
+**Campos Editables por Tipo de Salida:**
+
+| Campo | rental | errand/other |
+|-------|--------|--------------|
+| `client.name` | ✅ | ❌ |
+| `client.phone` | ✅ | ❌ |
+| `client.email` | ✅ | ❌ |
+| `rate_per_km` | ✅ | ❌ |
+| `internal.responsible` | ❌ | ✅ |
+| `internal.destination` | ❌ | ✅ |
+| `internal.purpose` | ❌ | ✅ |
+| `fuel_start` | ✅ | ✅ |
+| `vehicle_condition_start` | ✅ | ✅ |
+| `notes_checkout` | ✅ | ✅ |
+
+**Backend (RentalManager::update):**
+```php
+// La función update acepta los siguientes datos según trip_type:
+if ($tripType === 'rental') {
+    $updates['client'] = [
+        'name' => $data['client_name'] ?? $rental['client']['name'],
+        'phone' => $data['client_phone'] ?? $rental['client']['phone'],
+        // ...
+    ];
+    $updates['financials']['rate_per_km'] = $data['rate_per_km'];
+} else {
+    $updates['internal'] = [
+        'responsible' => $data['responsible_name'] ?? $rental['internal']['responsible'],
+        'destination' => $data['destination'] ?? $rental['internal']['destination'],
+        // ...
+    ];
+}
+```
+
 ---
 
 ## Fase 13: Reportes y Exportaciones
