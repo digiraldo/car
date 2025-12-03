@@ -4995,6 +4995,147 @@ const data = {
 - **Renta:** El cliente recibe el vehículo. Se captura `client_name` obligatorio. El destino siempre es "Renta".
 - **Diligencia/Otro:** Es uso interno. El conductor ya está identificado. Se requiere destino y propósito.
 
+#### 10.5.3.2 Formulario de Entrada (Check-in) - Comportamiento Dinámico por Tipo
+
+El formulario de entrada/retorno tiene **comportamiento diferenciado** según el tipo de salida que se registró:
+
+**Estructura de Secciones:**
+| Sección | Tipo RENTA | Tipo DILIGENCIA/OTRO |
+|---------|------------|----------------------|
+| Info del Viaje | ✅ Visible | ✅ Visible |
+| Datos de Entrada | ✅ Visible | ✅ Visible |
+| **Cálculo de Costos** | ✅ VISIBLE | ❌ OCULTA |
+| **Gastos del Viaje** | ❌ OCULTA | ✅ VISIBLE |
+| Notas de Entrada | ✅ Visible | ✅ Visible |
+
+**Detalle para Tipo RENTA:**
+
+**Tarjeta: Info del Viaje** (Solo lectura)
+- Tipo: Renta (badge)
+- Destino: Renta
+- Propósito: Rentado
+- Salida: Fecha y hora
+- Km Salida: Valor numérico
+- Cliente: Nombre del cliente
+
+**Tarjeta: Datos de Entrada**
+- Kilometraje de Entrada * (`return_odometer`)
+- Nivel de Combustible * (`return_fuel`)
+- Condición del Vehículo (`return_condition`)
+
+**Tarjeta: Cálculo de Costos** (SOLO PARA RENTA)
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| Km Recorridos | Display | `return_odometer - departure_odometer` |
+| Tarifa/Km | Display | Valor guardado en `financials.rate_per_km` |
+| Costo Renta | Display | `km_recorridos × tarifa` |
+| Aportes Adicionales (+) | Input | Monto + descripción |
+| Gastos a Reembolsar (-) | Input | Monto + descripción |
+| TOTAL A PAGAR | Display | `costo_renta + aportes - descuentos` |
+
+**Tarjeta: Notas de Entrada** (Opcional)
+- Observaciones al entregar el vehículo
+
+---
+
+**Detalle para Tipo DILIGENCIA u OTRO:**
+
+**Tarjeta: Info del Viaje** (Solo lectura)
+- Tipo: Diligencia/Otro (badge)
+- Destino: Valor seleccionado
+- Propósito: Valor seleccionado
+- Salida: Fecha y hora
+- Km Salida: Valor numérico
+- Responsable: Conductor (automático)
+
+**Tarjeta: Datos de Entrada**
+- Kilometraje de Entrada * (`return_odometer`)
+- Nivel de Combustible * (`return_fuel`)
+- Condición del Vehículo (`return_condition`)
+
+**Tarjeta: Gastos del Viaje** (SOLO PARA DILIGENCIA/OTRO)
+- Checkboxes dinámicos de gastos desde `trip_config.json`:
+  - Gasolina: $[monto]
+  - Peaje: $[monto]
+  - Estacionamiento: $[monto]
+  - Lavado: $[monto]
+  - (otros configurables)
+- Total Gastos: Suma automática
+
+**Tarjeta: Notas de Entrada** (Opcional)
+- Observaciones al entregar el vehículo
+
+---
+
+**Datos enviados al Backend según Tipo:**
+
+```javascript
+// RENTA - Datos enviados:
+const dataRental = {
+    action: 'checkin',
+    id: rental_id,
+    return_odometer: number,
+    fuel_end: string,
+    vehicle_condition_end: string,
+    return_notes: string,
+    trip_type: 'rental',
+    rate_per_km: number,
+    additional_charges: number,
+    additional_charges_desc: string,
+    discounts: number,
+    discounts_desc: string
+};
+
+// DILIGENCIA/OTRO - Datos enviados:
+const dataErrand = {
+    action: 'checkin',
+    id: rental_id,
+    return_odometer: number,
+    fuel_end: string,
+    vehicle_condition_end: string,
+    return_notes: string,
+    trip_type: 'errand|other',
+    expenses: {
+        'Gasolina': 50.00,
+        'Peaje': 25.00
+        // ... otros gastos
+    }
+};
+```
+
+**JavaScript de Cálculo Automático (driver-checkout.php):**
+```javascript
+function setupRentalCostCalculation() {
+    const departureKm = parseFloat(departureKmHidden.value) || 0;
+    const ratePerKm = parseFloat(ratePerKmHidden.value) || 0;
+    
+    function updateRentalCosts() {
+        const returnKm = parseFloat(returnOdometer.value) || 0;
+        const kmTraveled = Math.max(0, returnKm - departureKm);
+        const rentalCost = kmTraveled * ratePerKm;
+        const additionalAmount = parseFloat(additionalCharges.value) || 0;
+        const discountAmount = parseFloat(discounts.value) || 0;
+        const total = rentalCost + additionalAmount - discountAmount;
+        
+        // Actualizar displays en tiempo real
+        kmTraveledDisplay.textContent = kmTraveled.toLocaleString();
+        rentalCostDisplay.textContent = `$${rentalCost.toFixed(2)}`;
+        totalDisplay.textContent = `$${total.toFixed(2)}`;
+    }
+    
+    // Listeners para actualizar en cada cambio
+    returnOdometer.addEventListener('input', updateRentalCosts);
+    additionalCharges.addEventListener('input', updateRentalCosts);
+    discounts.addEventListener('input', updateRentalCosts);
+}
+```
+
+**IMPORTANTE - Consistencia del Sistema:**
+Los formularios de Check-in deben comportarse idénticamente en:
+- `driver-checkout.php` (acceso móvil vía QR)
+- `rentals.php` (modal de Check-in)
+- `dashboard.php` (modal de Check-in rápido)
+
 4. **Formulario de Salida (móvil):**
    - Destino (select con opciones predefinidas)
    - Propósito (select con opciones predefinidas)

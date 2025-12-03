@@ -1280,9 +1280,82 @@ $prefersDark = true; // Por defecto oscuro para móvil
                 </div>
             </div>
             
-            <!-- Gastos -->
+            <?php 
+            // Determinar tipo de salida activa
+            $activeTripType = $activeRental['trip_type'] ?? 'rental';
+            $departureKm = $activeRental['departure']['odometer'] ?? $activeRental['departure_odometer'] ?? 0;
+            $ratePerKm = $activeRental['financials']['rate_per_km'] ?? 0;
+            ?>
+            
+            <!-- Sección de Cálculo de Costos (Solo para tipo RENTA) -->
+            <?php if ($activeTripType === 'rental'): ?>
+            <div class="form-section" id="rentalCostsSection">
+                <input type="hidden" name="trip_type" value="rental">
+                <input type="hidden" name="rate_per_km" id="rate_per_km_hidden" value="<?= $ratePerKm ?>">
+                <input type="hidden" name="departure_km" id="departure_km_hidden" value="<?= $departureKm ?>">
+                
+                <div class="form-section-title">
+                    <i class="bi bi-calculator"></i>
+                    Cálculo de Costos
+                </div>
+                
+                <div class="row g-3 mb-3">
+                    <div class="col-4 text-center">
+                        <label class="form-label text-white-50 small d-block">Km Recorridos</label>
+                        <div class="fs-4 fw-bold text-primary" id="kmTraveledDisplay">0</div>
+                    </div>
+                    <div class="col-4 text-center">
+                        <label class="form-label text-white-50 small d-block">Tarifa/Km</label>
+                        <div class="fs-5" id="rateDisplay">$<?= number_format($ratePerKm, 2) ?></div>
+                    </div>
+                    <div class="col-4 text-center">
+                        <label class="form-label text-white-50 small d-block">Costo Renta</label>
+                        <div class="fs-4 fw-bold text-success" id="rentalCostDisplay">$0.00</div>
+                    </div>
+                </div>
+                
+                <hr class="border-secondary">
+                
+                <div class="mb-3">
+                    <label for="additional_charges" class="form-label text-white-50 small">
+                        <i class="bi bi-plus-circle text-success me-1"></i>Aportes Adicionales (+)
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input type="number" class="form-control" id="additional_charges" 
+                               name="additional_charges" step="0.01" min="0" value="0">
+                    </div>
+                    <input type="text" class="form-control form-control-sm mt-1" 
+                           name="additional_charges_desc" placeholder="Descripción (gasolina, peajes, etc.)">
+                </div>
+                
+                <div class="mb-3">
+                    <label for="discounts" class="form-label text-white-50 small">
+                        <i class="bi bi-dash-circle text-danger me-1"></i>Gastos a Reembolsar (-)
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input type="number" class="form-control" id="discounts" 
+                               name="discounts" step="0.01" min="0" value="0">
+                    </div>
+                    <input type="text" class="form-control form-control-sm mt-1" 
+                           name="discounts_desc" placeholder="Descripción (descuento, reembolso, etc.)">
+                </div>
+                
+                <hr class="border-secondary">
+                
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fs-5 text-white">TOTAL A PAGAR:</span>
+                    <span class="fs-3 fw-bold text-success" id="totalAmountDisplay">$0.00</span>
+                </div>
+            </div>
+            
+            <?php else: ?>
+            <!-- Gastos del Viaje (Solo para tipo DILIGENCIA u OTRO) -->
             <?php if (!empty($vehicleExpenses)): ?>
-            <div class="form-section">
+            <div class="form-section" id="expensesSection">
+                <input type="hidden" name="trip_type" value="<?= htmlspecialchars($activeTripType) ?>">
+                
                 <div class="form-section-title">
                     <i class="bi bi-currency-dollar"></i>
                     Gastos del Viaje
@@ -1308,6 +1381,7 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
             <?php endif; ?>
             
             <!-- Notas de Retorno -->
@@ -1654,37 +1728,54 @@ $prefersDark = true; // Por defecto oscuro para móvil
         // Checkin form submission
         const checkinForm = document.getElementById('checkinForm');
         if (checkinForm) {
+            // Configurar cálculos de costos para rentas
+            setupRentalCostCalculation();
+            
             checkinForm.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 
                 showLoading('Registrando entrada...');
                 
                 const formData = new FormData(this);
+                const tripType = formData.get('trip_type') || 'rental';
                 
-                // Collect expenses
-                const expenses = {};
-                const expenseInputs = this.querySelectorAll('.expense-input');
-                expenseInputs.forEach(input => {
-                    const name = input.name.match(/expenses\[(.+)\]/);
-                    if (name && name[1]) {
-                        const value = parseFloat(input.value) || 0;
-                        if (value > 0) {
-                            expenses[name[1]] = value;
-                        }
-                    }
-                });
-                
+                // Datos base
                 const data = {
                     action: 'checkin',
                     csrf_token: formData.get('csrf_token'),
+                    id: formData.get('rental_id'),
                     rental_id: formData.get('rental_id'),
                     vehicle_id: formData.get('vehicle_id'),
                     return_odometer: formData.get('return_odometer'),
-                    return_fuel: formData.get('return_fuel'),
-                    return_condition: formData.get('return_condition'),
+                    fuel_end: formData.get('return_fuel'),
+                    vehicle_condition_end: formData.get('return_condition'),
                     return_notes: formData.get('return_notes'),
-                    expenses: expenses
+                    trip_type: tripType
                 };
+                
+                // Datos específicos según tipo
+                if (tripType === 'rental') {
+                    // Datos de renta
+                    data.rate_per_km = formData.get('rate_per_km') || 0;
+                    data.additional_charges = parseFloat(formData.get('additional_charges')) || 0;
+                    data.additional_charges_desc = formData.get('additional_charges_desc') || '';
+                    data.discounts = parseFloat(formData.get('discounts')) || 0;
+                    data.discounts_desc = formData.get('discounts_desc') || '';
+                } else {
+                    // Gastos de vehículo para diligencia/otro
+                    const expenses = {};
+                    const expenseInputs = this.querySelectorAll('.expense-input');
+                    expenseInputs.forEach(input => {
+                        const name = input.name.match(/expenses\[(.+)\]/);
+                        if (name && name[1]) {
+                            const value = parseFloat(input.value) || 0;
+                            if (value > 0) {
+                                expenses[name[1]] = value;
+                            }
+                        }
+                    });
+                    data.expenses = expenses;
+                }
                 
                 try {
                     const response = await fetch(`${baseUrl}/api/rentals.php`, {
@@ -1715,6 +1806,47 @@ $prefersDark = true; // Por defecto oscuro para móvil
             });
         }
         
+        // ========== Cálculo de Costos de Renta ==========
+        function setupRentalCostCalculation() {
+            const returnOdometer = document.getElementById('return_odometer');
+            const additionalCharges = document.getElementById('additional_charges');
+            const discounts = document.getElementById('discounts');
+            const departureKmHidden = document.getElementById('departure_km_hidden');
+            const ratePerKmHidden = document.getElementById('rate_per_km_hidden');
+            
+            // Si no existen los elementos de renta, salir
+            if (!departureKmHidden || !ratePerKmHidden) return;
+            
+            const departureKm = parseFloat(departureKmHidden.value) || 0;
+            const ratePerKm = parseFloat(ratePerKmHidden.value) || 0;
+            
+            function updateRentalCosts() {
+                const returnKm = parseFloat(returnOdometer?.value) || 0;
+                const kmTraveled = Math.max(0, returnKm - departureKm);
+                const rentalCost = kmTraveled * ratePerKm;
+                const additionalAmount = parseFloat(additionalCharges?.value) || 0;
+                const discountAmount = parseFloat(discounts?.value) || 0;
+                const total = rentalCost + additionalAmount - discountAmount;
+                
+                // Actualizar displays
+                const kmDisplay = document.getElementById('kmTraveledDisplay');
+                const rentalCostDisplay = document.getElementById('rentalCostDisplay');
+                const totalDisplay = document.getElementById('totalAmountDisplay');
+                
+                if (kmDisplay) kmDisplay.textContent = kmTraveled.toLocaleString();
+                if (rentalCostDisplay) rentalCostDisplay.textContent = `$${rentalCost.toFixed(2)}`;
+                if (totalDisplay) totalDisplay.textContent = `$${total.toFixed(2)}`;
+            }
+            
+            // Agregar listeners
+            if (returnOdometer) returnOdometer.addEventListener('input', updateRentalCosts);
+            if (additionalCharges) additionalCharges.addEventListener('input', updateRentalCosts);
+            if (discounts) discounts.addEventListener('input', updateRentalCosts);
+            
+            // Calcular inicial
+            updateRentalCosts();
+        }
+        
         // Initialize on DOM ready
         document.addEventListener('DOMContentLoaded', function() {
             updateFuelVisual('departure_fuel', 'fuelVisual');
@@ -1722,6 +1854,7 @@ $prefersDark = true; // Por defecto oscuro para móvil
             setupCustomFields();
             setupTripTypeHandling();
             setupExpenseCalculation();
+            setupRentalCostCalculation();
             initThemeToggle();
         });
         
