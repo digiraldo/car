@@ -1111,18 +1111,18 @@ $prefersDark = true; // Por defecto oscuro para móvil
                 </div>
             </div>
             
-            <!-- Usuario / Responsable / Cliente -->
-            <div class="form-section" id="responsibleSection">
+            <!-- Sección Responsable (OCULTA - valores automáticos) -->
+            <div class="form-section" id="responsibleSection" style="display: none;">
                 <div class="form-section-title">
-                    <i class="bi bi-person" id="responsibleIcon"></i>
-                    <span id="responsibleTitle">Responsable</span>
-                    <button type="button" class="btn-help" id="responsibleHelpBtn" onclick="showHelp('responsible')" title="Ayuda">
+                    <i class="bi bi-person"></i>
+                    <span>Responsable</span>
+                    <button type="button" class="btn-help" onclick="showHelp('responsible')" title="Ayuda">
                         <i class="bi bi-question-circle"></i>
                     </button>
                 </div>
                 
                 <div class="mb-3">
-                    <label for="responsible_name" class="form-label small" id="responsibleNameLabel">
+                    <label for="responsible_name" class="form-label small">
                         Nombre del Responsable <span class="text-danger">*</span>
                     </label>
                     <?php 
@@ -1133,15 +1133,42 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     }
                     ?>
                     <input type="text" class="form-control" id="responsible_name" name="responsible_name" 
-                           required placeholder="Nombre completo" value="<?= htmlspecialchars($defaultResponsible) ?>">
+                           placeholder="Nombre completo" value="<?= htmlspecialchars($defaultResponsible) ?>">
                 </div>
                 
                 <div class="mb-0">
-                    <label for="responsible_phone" class="form-label small" id="responsiblePhoneLabel">
+                    <label for="responsible_phone" class="form-label small">
                         Teléfono de Contacto
                     </label>
                     <input type="tel" class="form-control" id="responsible_phone" name="responsible_phone" 
                            placeholder="Número de teléfono">
+                </div>
+            </div>
+            
+            <!-- Sección Cliente (solo para RENTA) -->
+            <div class="form-section" id="clientSection" style="display: none;">
+                <div class="form-section-title">
+                    <i class="bi bi-person-badge"></i>
+                    <span>Cliente</span>
+                    <button type="button" class="btn-help" onclick="showHelp('cliente')" title="Ayuda">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="client_name" class="form-label small">
+                        Nombre del Cliente <span class="text-danger">*</span>
+                    </label>
+                    <input type="text" class="form-control" id="client_name" name="client_name" 
+                           placeholder="Nombre completo del cliente" value="">
+                </div>
+                
+                <div class="mb-0">
+                    <label for="client_phone" class="form-label small">
+                        Teléfono de Contacto
+                    </label>
+                    <input type="tel" class="form-control" id="client_phone" name="client_phone" 
+                           placeholder="Número de teléfono del cliente">
                 </div>
             </div>
             
@@ -1419,22 +1446,18 @@ $prefersDark = true; // Por defecto oscuro para móvil
             const tripTypeRadios = document.querySelectorAll('input[name="trip_type"]');
             const destinationSection = document.getElementById('destinationSection');
             const responsibleSection = document.getElementById('responsibleSection');
+            const clientSection = document.getElementById('clientSection');
             const destinationSelect = document.getElementById('destination');
             const purposeSelect = document.getElementById('purpose');
             const responsibleName = document.getElementById('responsible_name');
             const responsiblePhone = document.getElementById('responsible_phone');
-            
-            // Elementos dinámicos de la sección Responsable/Cliente
-            const responsibleTitle = document.getElementById('responsibleTitle');
-            const responsibleIcon = document.getElementById('responsibleIcon');
-            const responsibleNameLabel = document.getElementById('responsibleNameLabel');
-            const responsiblePhoneLabel = document.getElementById('responsiblePhoneLabel');
-            const responsibleHelpBtn = document.getElementById('responsibleHelpBtn');
+            const clientName = document.getElementById('client_name');
+            const clientPhone = document.getElementById('client_phone');
             
             // Función para actualizar la UI según el tipo seleccionado
             function updateFormByTripType(tripType) {
                 if (tripType === 'rental') {
-                    // RENTA: Ocultar Destino/Propósito, Mostrar sección Cliente
+                    // RENTA: Ocultar Destino/Propósito y Responsable, Mostrar Cliente
                     if (destinationSection) {
                         destinationSection.style.display = 'none';
                         // Establecer valores predeterminados
@@ -1453,22 +1476,27 @@ $prefersDark = true; // Por defecto oscuro para móvil
                             purposeSelect.required = false;
                         }
                     }
+                    // Ocultar Responsable con valores por defecto
                     if (responsibleSection) {
-                        responsibleSection.style.display = 'block';
+                        responsibleSection.style.display = 'none';
                         if (responsibleName) {
-                            responsibleName.required = true;
-                            responsibleName.placeholder = 'Nombre completo del cliente';
-                            responsibleName.value = ''; // Limpiar para cliente
+                            responsibleName.value = 'Conductor';
+                            responsibleName.required = false;
                         }
-                        // Cambiar título y etiquetas a "Cliente"
-                        if (responsibleTitle) responsibleTitle.textContent = 'Cliente';
-                        if (responsibleIcon) responsibleIcon.className = 'bi bi-person-badge';
-                        if (responsibleNameLabel) responsibleNameLabel.innerHTML = 'Nombre del Cliente <span class="text-danger">*</span>';
-                        if (responsiblePhoneLabel) responsiblePhoneLabel.textContent = 'Teléfono de Contacto';
-                        if (responsibleHelpBtn) responsibleHelpBtn.setAttribute('onclick', "showHelp('cliente')");
+                        if (responsiblePhone) {
+                            responsiblePhone.value = '';
+                        }
+                    }
+                    // Mostrar Cliente
+                    if (clientSection) {
+                        clientSection.style.display = 'block';
+                        if (clientName) {
+                            clientName.required = true;
+                            clientName.value = '';
+                        }
                     }
                 } else {
-                    // DILIGENCIA u OTRO: Mostrar Destino/Propósito, Ocultar sección Responsable
+                    // DILIGENCIA u OTRO: Mostrar Destino/Propósito, Ocultar Responsable y Cliente
                     if (destinationSection) {
                         destinationSection.style.display = 'block';
                         if (destinationSelect) {
@@ -1480,23 +1508,27 @@ $prefersDark = true; // Por defecto oscuro para móvil
                             purposeSelect.required = true;
                         }
                     }
+                    // Ocultar Responsable con valores por defecto
                     if (responsibleSection) {
                         responsibleSection.style.display = 'none';
-                        // Establecer valores predeterminados y restaurar título
                         if (responsibleName) {
                             responsibleName.value = 'Conductor';
                             responsibleName.required = false;
-                            responsibleName.placeholder = 'Nombre completo';
                         }
                         if (responsiblePhone) {
                             responsiblePhone.value = '';
                         }
-                        // Restaurar título y etiquetas a "Responsable"
-                        if (responsibleTitle) responsibleTitle.textContent = 'Responsable';
-                        if (responsibleIcon) responsibleIcon.className = 'bi bi-person';
-                        if (responsibleNameLabel) responsibleNameLabel.innerHTML = 'Nombre del Responsable <span class="text-danger">*</span>';
-                        if (responsiblePhoneLabel) responsiblePhoneLabel.textContent = 'Teléfono de Contacto';
-                        if (responsibleHelpBtn) responsibleHelpBtn.setAttribute('onclick', "showHelp('responsible')");
+                    }
+                    // Ocultar Cliente con valores por defecto
+                    if (clientSection) {
+                        clientSection.style.display = 'none';
+                        if (clientName) {
+                            clientName.value = 'Conductor';
+                            clientName.required = false;
+                        }
+                        if (clientPhone) {
+                            clientPhone.value = '';
+                        }
                     }
                 }
             }
@@ -1547,23 +1579,29 @@ $prefersDark = true; // Por defecto oscuro para móvil
                 const tripType = formData.get('trip_type');
                 let destination = formData.get('destination');
                 let purpose = formData.get('purpose');
-                let responsibleName = formData.get('responsible_name');
-                let responsiblePhone = formData.get('responsible_phone');
+                let responsibleName = formData.get('responsible_name') || 'Conductor';
+                let responsiblePhone = formData.get('responsible_phone') || '';
+                let clientName = formData.get('client_name') || '';
+                let clientPhone = formData.get('client_phone') || '';
                 
-                // Si es tipo RENTA, usar valores predeterminados para destino/propósito
+                // Configurar valores según tipo de salida
                 if (tripType === 'rental') {
+                    // RENTA: Usar valores por defecto para destino/propósito y responsable
                     destination = destination || 'Renta';
                     purpose = purpose || 'Rentado';
+                    responsibleName = 'Conductor';
+                    responsiblePhone = '';
                 } else {
-                    // Si es DILIGENCIA u OTRO, usar valores predeterminados para responsable
+                    // DILIGENCIA u OTRO: Procesar destino/propósito custom
                     if (destination === '__custom__') {
                         destination = formData.get('destination_custom');
                     }
                     if (purpose === '__custom__') {
                         purpose = formData.get('purpose_custom');
                     }
-                    responsibleName = responsibleName || 'Conductor';
-                    responsiblePhone = responsiblePhone || '';
+                    // Cliente toma valores por defecto
+                    clientName = 'Conductor';
+                    clientPhone = '';
                 }
                 
                 const data = {
@@ -1579,6 +1617,8 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     departure_condition: formData.get('departure_condition'),
                     responsible_name: responsibleName,
                     responsible_phone: responsiblePhone,
+                    client_name: clientName,
+                    client_phone: clientPhone,
                     notes: formData.get('notes')
                 };
                 

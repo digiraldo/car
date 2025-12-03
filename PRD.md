@@ -4905,40 +4905,58 @@ class TripConfigManager {
 
 El formulario de salida tiene **comportamiento diferenciado** según el tipo de salida seleccionado:
 
-**Estructura de Secciones:**
-| Sección | Descripción |
-|---------|-------------|
-| Tipo de Salida | Radio buttons (tarjetas): Renta, Diligencia, Otro |
-| Destino y Propósito | Selects con opciones predefinidas |
-| Datos de Salida | Kilometraje, Combustible, Condición |
-| Responsable/Cliente | Nombre y Teléfono (cambia según tipo) |
-| Notas | Campo opcional de observaciones |
+**Estructura de Secciones (5 tarjetas en total):**
+| Sección | Campo Backend | Descripción |
+|---------|---------------|-------------|
+| Tipo de Salida | `trip_type` | Radio buttons (tarjetas): Renta, Diligencia, Otro |
+| Destino y Propósito | `destination`, `purpose` | Selects con opciones predefinidas |
+| Datos de Salida | `departure_odometer`, `departure_fuel`, `departure_condition` | Kilometraje, Combustible, Condición |
+| Responsable | `responsible_name`, `responsible_phone` | SIEMPRE OCULTA (valores automáticos) |
+| Cliente | `client_name`, `client_phone` | Solo visible para RENTA |
+| Notas | `notes` | Campo opcional de observaciones |
+
+**IMPORTANTE - Campos Separados:**
+- **`responsible_name` / `responsible_phone`:** Para uso interno (Diligencia/Otro) - SIEMPRE OCULTA
+- **`client_name` / `client_phone`:** Para identificar al cliente que renta - Solo visible en RENTA
 
 **Comportamiento según Tipo:**
 
-| Tipo | Destino/Propósito | Responsable/Cliente | Valores Predeterminados |
-|------|-------------------|---------------------|-------------------------|
-| **Renta** | OCULTO | VISIBLE como **"Cliente"** | Destino: "Renta", Propósito: "Rentado", Nombre: vacío (editable) |
-| **Diligencia** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
-| **Otro** | VISIBLE | OCULTO | Responsable: "Conductor", Teléfono: vacío |
+| Tipo | Destino/Propósito | Responsable | Cliente | Valores Predeterminados |
+|------|-------------------|-------------|---------|-------------------------|
+| **Renta** | OCULTA | OCULTA | VISIBLE | destination="Renta", purpose="Rentado", responsible_name="Conductor" |
+| **Diligencia** | VISIBLE | OCULTA | OCULTA | responsible_name="Conductor", client_name="Conductor" |
+| **Otro** | VISIBLE | OCULTA | OCULTA | responsible_name="Conductor", client_name="Conductor" |
 
 **Detalle por Tipo de Salida:**
 
 ##### Tipo: RENTA
-- **Tarjeta Destino/Propósito:** OCULTA (valores automáticos: Destino="Renta", Propósito="Rentado")
-- **Tarjeta Datos de Salida:** VISIBLE (Kilometraje*, Combustible*, Condición)
-- **Tarjeta Responsable → Cambia a "Cliente":**
-  - Título: "Cliente" (con icono `bi-person-badge`)
-  - Etiqueta: "Nombre del Cliente *"
-  - Campo vacío para ingresar nombre del cliente
-  - Teléfono de contacto
-  - Tooltip de ayuda específico para cliente
+- **Tarjeta Destino/Propósito:** OCULTA
+  - Valores automáticos: `destination="Renta"`, `purpose="Rentado"`
+- **Tarjeta Datos de Salida:** VISIBLE
+  - Kilometraje de Salida * (`departure_odometer`)
+  - Nivel de Combustible * (`departure_fuel`)
+  - Condición del Vehículo (`departure_condition`)
+- **Tarjeta Responsable:** OCULTA
+  - Valor automático: `responsible_name="Conductor"`, `responsible_phone=""`
+- **Tarjeta Cliente:** VISIBLE
+  - Nombre del Cliente * (`client_name`) - Campo vacío, obligatorio
+  - Teléfono de Contacto (`client_phone`)
+  - Icono: `bi-person-badge`
+  - Ayuda: `showHelp('cliente')`
 - **Tarjeta Notas:** VISIBLE (opcional)
 
 ##### Tipo: DILIGENCIA u OTRO
-- **Tarjeta Destino/Propósito:** VISIBLE (obligatorio seleccionar ambos)
-- **Tarjeta Datos de Salida:** VISIBLE (Kilometraje*, Combustible*, Condición)
-- **Tarjeta Responsable:** OCULTA (valor automático: "Conductor", teléfono vacío)
+- **Tarjeta Destino/Propósito:** VISIBLE
+  - Destino * (`destination`) - Lista predefinida + "Otro"
+  - Propósito * (`purpose`) - Lista predefinida + "Otro"
+- **Tarjeta Datos de Salida:** VISIBLE
+  - Kilometraje de Salida * (`departure_odometer`)
+  - Nivel de Combustible * (`departure_fuel`)
+  - Condición del Vehículo (`departure_condition`)
+- **Tarjeta Responsable:** OCULTA
+  - Valor automático: `responsible_name="Conductor"`, `responsible_phone=""`
+- **Tarjeta Cliente:** OCULTA
+  - Valor automático: `client_name="Conductor"`, `client_phone=""`
 - **Tarjeta Notas:** VISIBLE (opcional)
 
 **Tooltip de Ayuda para Cliente:**
@@ -4951,27 +4969,31 @@ Contenido:
 - "Nombre y teléfono del cliente que rentará el vehículo."
 ```
 
-**Lógica JavaScript:**
+**Datos enviados al Backend:**
 ```javascript
-// Cuando se selecciona RENTA:
-// - Ocultar sección "Destino y Propósito"
-// - Mostrar sección con título "Cliente" (icono: bi-person-badge)
-// - Cambiar etiqueta a "Nombre del Cliente"
-// - Cambiar ayuda a helpContent['cliente']
-// - Campo vacío para el nombre del cliente
-// - Valores automáticos: destination="Renta", purpose="Rentado"
-
-// Cuando se selecciona DILIGENCIA u OTRO:
-// - Mostrar sección "Destino y Propósito" (obligatorio)
-// - Ocultar sección "Responsable"
-// - Restaurar título a "Responsable" (icono: bi-person)
-// - Restaurar ayuda a helpContent['responsible']
-// - Valores automáticos: responsible_name="Conductor", responsible_phone=""
+// SIEMPRE se envían estos campos al backend:
+const data = {
+    trip_type: 'rental' | 'errand' | 'other',
+    destination: string,           // "Renta" si rental, seleccionado si otro
+    purpose: string,               // "Rentado" si rental, seleccionado si otro
+    departure_odometer: number,
+    departure_fuel: string,
+    departure_condition: string,
+    responsible_name: string,      // "Conductor" siempre
+    responsible_phone: string,     // "" siempre
+    client_name: string,           // Nombre cliente si rental, "Conductor" si otro
+    client_phone: string,          // Teléfono cliente si rental, "" si otro
+    notes: string
+};
 ```
 
+**Validación Backend (RentalManager.php):**
+- Si `trip_type === 'rental'`: Requiere `client_name` no vacío
+- Si `trip_type !== 'rental'`: Requiere `responsible_name` no vacío (siempre es "Conductor")
+
 **Justificación del Diseño:**
-- **Renta:** El cliente recibe el vehículo, por lo que se necesita identificar al cliente que renta. El destino siempre es "Renta". Se usa el término "Cliente" en lugar de "Responsable" para mayor claridad en contexto de renta.
-- **Diligencia/Otro:** Es uso interno de la empresa, el conductor ya está identificado por su sesión. Se requiere especificar destino y propósito.
+- **Renta:** El cliente recibe el vehículo. Se captura `client_name` obligatorio. El destino siempre es "Renta".
+- **Diligencia/Otro:** Es uso interno. El conductor ya está identificado. Se requiere destino y propósito.
 
 4. **Formulario de Salida (móvil):**
    - Destino (select con opciones predefinidas)
