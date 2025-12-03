@@ -28,9 +28,30 @@ $contextualRole = Middleware::getCurrentAreaRole() ?? $userRole;
 
 // Cargar todos los vehículos para el selector (si hay área seleccionada)
 $allVehicles = [];
+$occupiedVehicles = [];
+$occupiedCount = 0;
 if ($selectedAreaId) {
     $jsonHandler = new JsonHandler();
     $allVehicles = $jsonHandler->read('vehicles') ?? [];
+    
+    // Filtrar vehículos del área que están ocupados
+    $areaVehicleIds = $selectedArea['vehicles'] ?? [];
+    foreach ($allVehicles as $v) {
+        if (in_array($v['id'], $areaVehicleIds) && in_array($v['status'] ?? '', ['rented', 'maintenance', 'unavailable'])) {
+            $occupiedVehicles[] = $v;
+            $occupiedCount++;
+        }
+    }
+} else {
+    // Para owner sin área seleccionada, cargar todos los vehículos ocupados
+    $jsonHandler = new JsonHandler();
+    $allVehicles = $jsonHandler->read('vehicles') ?? [];
+    foreach ($allVehicles as $v) {
+        if (in_array($v['status'] ?? '', ['rented', 'maintenance', 'unavailable'])) {
+            $occupiedVehicles[] = $v;
+            $occupiedCount++;
+        }
+    }
 }
 
 // Nombres de roles (incluir primary_admin)
@@ -570,6 +591,77 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
         [data-bs-theme="dark"] #areaSelectorDropdown:hover {
             background-color: var(--bs-tertiary-bg);
         }
+        
+        /* =====================================================
+           NOTIFICACIÓN DE VEHÍCULOS OCUPADOS
+           ===================================================== */
+        
+        .occupied-notification {
+            position: relative;
+        }
+        
+        .occupied-notification .badge-count {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            font-size: 0.65rem;
+            min-width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            animation: pulse-badge 2s infinite;
+        }
+        
+        @keyframes pulse-badge {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .occupied-dropdown-menu {
+            min-width: 350px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .occupied-dropdown-menu .vehicle-item {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--bs-border-color);
+            transition: background-color 0.2s;
+        }
+        
+        .occupied-dropdown-menu .vehicle-item:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
+        
+        .occupied-dropdown-menu .vehicle-item:last-child {
+            border-bottom: none;
+        }
+        
+        .status-badge-rented {
+            background: linear-gradient(135deg, #ffc107, #fd7e14);
+            color: #000;
+        }
+        
+        .status-badge-maintenance {
+            background: linear-gradient(135deg, #17a2b8, #138496);
+            color: #fff;
+        }
+        
+        .status-badge-unavailable {
+            background: linear-gradient(135deg, #6c757d, #495057);
+            color: #fff;
+        }
+        
+        [data-bs-theme="dark"] .occupied-dropdown-menu {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+        
+        [data-bs-theme="dark"] .occupied-dropdown-menu .vehicle-item {
+            border-color: var(--bs-border-color);
+        }
     </style>
 </head>
 <body>
@@ -821,6 +913,97 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 <a href="<?= BASE_URL ?>/select-area.php" class="btn btn-outline-secondary btn-sm me-2 d-md-none">
                     <i class="bi bi-building"></i>
                 </a>
+                <?php endif; ?>
+                
+                <!-- Notificación de vehículos ocupados -->
+                <?php if ($occupiedCount > 0): ?>
+                <div class="dropdown me-2 occupied-notification">
+                    <button class="btn btn-outline-warning btn-sm position-relative" 
+                            type="button" 
+                            id="occupiedDropdown" 
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            title="Vehículos ocupados">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        <span class="badge-count bg-danger text-white"><?= $occupiedCount ?></span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end occupied-dropdown-menu" aria-labelledby="occupiedDropdown">
+                        <h6 class="dropdown-header bg-warning bg-opacity-25">
+                            <i class="bi bi-car-front me-1"></i>
+                            Vehículos Ocupados (<?= $occupiedCount ?>)
+                        </h6>
+                        <?php 
+                        $statusLabels = [
+                            'rented' => ['label' => 'En Uso', 'icon' => 'key', 'class' => 'status-badge-rented'],
+                            'maintenance' => ['label' => 'Mantenimiento', 'icon' => 'tools', 'class' => 'status-badge-maintenance'],
+                            'unavailable' => ['label' => 'No Disponible', 'icon' => 'x-circle', 'class' => 'status-badge-unavailable']
+                        ];
+                        
+                        // Obtener rentas activas para mostrar info adicional
+                        $rentalsData = $jsonHandler->read('rentals') ?? [];
+                        $activeRentalsMap = [];
+                        foreach ($rentalsData as $rental) {
+                            if (empty($rental['return_date'])) {
+                                $activeRentalsMap[$rental['vehicle_id']] = $rental;
+                            }
+                        }
+                        
+                        foreach ($occupiedVehicles as $vehicle): 
+                            $status = $vehicle['status'] ?? 'unavailable';
+                            $statusInfo = $statusLabels[$status] ?? ['label' => 'Ocupado', 'icon' => 'dash-circle', 'class' => 'bg-secondary'];
+                            $activeRental = $activeRentalsMap[$vehicle['id']] ?? null;
+                        ?>
+                        <div class="vehicle-item">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center mb-1">
+                                        <strong class="me-2"><?= htmlspecialchars($vehicle['plate'] ?? 'Sin placa') ?></strong>
+                                        <span class="badge <?= $statusInfo['class'] ?> rounded-pill">
+                                            <i class="bi bi-<?= $statusInfo['icon'] ?> me-1"></i>
+                                            <?= $statusInfo['label'] ?>
+                                        </span>
+                                    </div>
+                                    <small class="text-muted d-block">
+                                        <?= htmlspecialchars(($vehicle['brand'] ?? '') . ' ' . ($vehicle['model'] ?? '')) ?>
+                                    </small>
+                                    <?php if ($activeRental): ?>
+                                    <small class="text-muted d-block mt-1">
+                                        <i class="bi bi-person me-1"></i>
+                                        <?= htmlspecialchars($activeRental['assigned_to'] ?? 'Sin asignar') ?>
+                                        <?php if (!empty($activeRental['departure_datetime'])): ?>
+                                        <span class="ms-2">
+                                            <i class="bi bi-clock me-1"></i>
+                                            <?= date('d/m H:i', strtotime($activeRental['departure_datetime'])) ?>
+                                        </span>
+                                        <?php endif; ?>
+                                    </small>
+                                    <?php if (!empty($activeRental['trip_type'])): 
+                                        $tripLabels = ['rental' => 'Renta', 'errand' => 'Diligencia', 'other' => 'Otro'];
+                                    ?>
+                                    <small class="text-info">
+                                        <i class="bi bi-tag me-1"></i>
+                                        <?= $tripLabels[$activeRental['trip_type']] ?? ucfirst($activeRental['trip_type']) ?>
+                                        <?php if (!empty($activeRental['destination'])): ?>
+                                        - <?= htmlspecialchars($activeRental['destination']) ?>
+                                        <?php endif; ?>
+                                    </small>
+                                    <?php endif; ?>
+                                    <?php endif; ?>
+                                </div>
+                                <a href="<?= BASE_URL ?>/vehicles.php?id=<?= htmlspecialchars($vehicle['id']) ?>" 
+                                   class="btn btn-sm btn-outline-primary ms-2" 
+                                   title="Ver detalles">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="dropdown-divider"></div>
+                        <a class="dropdown-item text-center py-2" href="<?= BASE_URL ?>/rentals.php">
+                            <i class="bi bi-list-ul me-1"></i>Ver todas las salidas
+                        </a>
+                    </div>
+                </div>
                 <?php endif; ?>
                 
                 <!-- User dropdown -->

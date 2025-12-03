@@ -93,6 +93,24 @@ $unavailableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? 
 $activeRentals = count(array_filter($rentals, fn($r) => !isset($r['return_date']) || empty($r['return_date'])));
 $pendingMaintenances = count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'pending'));
 
+// Obtener vehículos ocupados con detalles de rentas activas
+$occupiedVehiclesData = [];
+$activeRentalsMap = [];
+foreach ($rentals as $rental) {
+    if (empty($rental['return_date'])) {
+        $activeRentalsMap[$rental['vehicle_id']] = $rental;
+    }
+}
+
+foreach ($vehicles as $vehicle) {
+    $status = $vehicle['status'] ?? 'available';
+    if (in_array($status, ['rented', 'maintenance', 'unavailable'])) {
+        $vehicleData = $vehicle;
+        $vehicleData['active_rental'] = $activeRentalsMap[$vehicle['id']] ?? null;
+        $occupiedVehiclesData[] = $vehicleData;
+    }
+}
+
 $pageTitle = 'Dashboard';
 
 // Incluir header
@@ -194,6 +212,147 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
         </div>
     </div>
+    
+    <!-- ========== ALERTA DE VEHÍCULOS OCUPADOS ========== -->
+    <?php if (!empty($occupiedVehiclesData)): ?>
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-warning">
+                <div class="card-header bg-warning bg-opacity-25 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 text-warning-emphasis">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                        Vehículos Ocupados (<?= count($occupiedVehiclesData) ?>)
+                    </h5>
+                    <span class="badge bg-warning text-dark fs-6">
+                        <i class="bi bi-car-front me-1"></i>
+                        <?= count($occupiedVehiclesData) ?> de <?= $totalVehicles ?>
+                    </span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Vehículo</th>
+                                    <th>Estado</th>
+                                    <th>Tipo</th>
+                                    <th>Responsable/Cliente</th>
+                                    <th>Salida</th>
+                                    <th class="text-end">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php 
+                                $statusLabels = [
+                                    'rented' => ['label' => 'En Uso', 'bg' => 'warning', 'icon' => 'key'],
+                                    'maintenance' => ['label' => 'Mantenimiento', 'bg' => 'info', 'icon' => 'tools'],
+                                    'unavailable' => ['label' => 'No Disponible', 'bg' => 'secondary', 'icon' => 'x-circle']
+                                ];
+                                $tripLabels = ['rental' => 'Renta', 'errand' => 'Diligencia', 'other' => 'Otro'];
+                                
+                                foreach ($occupiedVehiclesData as $vehicle): 
+                                    $status = $vehicle['status'] ?? 'unavailable';
+                                    $statusInfo = $statusLabels[$status] ?? ['label' => 'Ocupado', 'bg' => 'secondary', 'icon' => 'dash-circle'];
+                                    $rental = $vehicle['active_rental'];
+                                ?>
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <div class="vehicle-icon me-3 rounded-circle d-flex align-items-center justify-content-center"
+                                                 style="width: 45px; height: 45px; background: var(--bs-<?= $statusInfo['bg'] ?>); color: <?= $status === 'rented' ? '#000' : '#fff' ?>;">
+                                                <i class="bi bi-<?= $statusInfo['icon'] ?> fs-5"></i>
+                                            </div>
+                                            <div>
+                                                <strong class="d-block"><?= htmlspecialchars($vehicle['plate'] ?? 'Sin placa') ?></strong>
+                                                <small class="text-muted"><?= htmlspecialchars(($vehicle['brand'] ?? '') . ' ' . ($vehicle['model'] ?? '')) ?></small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-<?= $statusInfo['bg'] ?> <?= $status === 'rented' ? 'text-dark' : '' ?>">
+                                            <i class="bi bi-<?= $statusInfo['icon'] ?> me-1"></i>
+                                            <?= $statusInfo['label'] ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <?php if ($rental && !empty($rental['trip_type'])): ?>
+                                        <span class="badge bg-outline-primary border border-primary text-primary">
+                                            <?= $tripLabels[$rental['trip_type']] ?? ucfirst($rental['trip_type']) ?>
+                                        </span>
+                                        <?php if (!empty($rental['destination'])): ?>
+                                        <br><small class="text-muted"><?= htmlspecialchars($rental['destination']) ?></small>
+                                        <?php endif; ?>
+                                        <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($rental): ?>
+                                        <div>
+                                            <i class="bi bi-person me-1 text-muted"></i>
+                                            <strong><?= htmlspecialchars($rental['assigned_to'] ?? 'Sin asignar') ?></strong>
+                                        </div>
+                                        <?php if (!empty($rental['phone']) || !empty($rental['client']['phone'] ?? '')): ?>
+                                        <small class="text-muted">
+                                            <i class="bi bi-telephone me-1"></i>
+                                            <?= htmlspecialchars($rental['phone'] ?? $rental['client']['phone'] ?? '') ?>
+                                        </small>
+                                        <?php endif; ?>
+                                        <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($rental && !empty($rental['departure_datetime'])): ?>
+                                        <div>
+                                            <i class="bi bi-calendar me-1 text-muted"></i>
+                                            <?= date('d/m/Y', strtotime($rental['departure_datetime'])) ?>
+                                        </div>
+                                        <small class="text-muted">
+                                            <i class="bi bi-clock me-1"></i>
+                                            <?= date('H:i', strtotime($rental['departure_datetime'])) ?>
+                                            <span class="ms-1 text-info">
+                                                (<?php 
+                                                $diff = (new DateTime())->diff(new DateTime($rental['departure_datetime']));
+                                                if ($diff->days > 0) echo $diff->days . 'd ';
+                                                echo $diff->h . 'h';
+                                                ?>)
+                                            </span>
+                                        </small>
+                                        <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="btn-group btn-group-sm">
+                                            <a href="<?= BASE_URL ?>/vehicles.php?id=<?= htmlspecialchars($vehicle['id']) ?>" 
+                                               class="btn btn-outline-primary" title="Ver vehículo">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            <?php if ($rental): ?>
+                                            <a href="<?= BASE_URL ?>/rentals.php?id=<?= htmlspecialchars($rental['id']) ?>" 
+                                               class="btn btn-outline-success" title="Ver salida">
+                                                <i class="bi bi-box-arrow-right"></i>
+                                            </a>
+                                            <?php endif; ?>
+                                            <?php if ($status === 'rented' && $rental): ?>
+                                            <a href="<?= BASE_URL ?>/driver-checkout.php?qr=<?= htmlspecialchars($vehicle['qr_code'] ?? $vehicle['id']) ?>" 
+                                               class="btn btn-outline-warning" title="Registrar retorno" target="_blank">
+                                                <i class="bi bi-box-arrow-in-left"></i>
+                                            </a>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
     
     <!-- Segunda fila de estadísticas -->
     <div class="row g-4 mb-4">
