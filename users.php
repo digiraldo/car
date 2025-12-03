@@ -407,29 +407,29 @@ require_once ROOT_PATH . '/views/layout/header.php';
                             <td class="text-end">
                                 <div class="btn-group">
                                     <button type="button" class="btn btn-sm btn-outline-info" 
-                                            onclick="viewUser('<?= $user['id'] ?>')" title="Ver detalles">
+                                            onclick="viewUser('<?= $user['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Ver detalles">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-primary" 
-                                            onclick="openEditModal('<?= $user['id'] ?>')" title="Editar">
+                                            onclick="openEditModal('<?= $user['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <?php if ($user['role'] !== 'owner'): ?>
                                         <button type="button" class="btn btn-sm btn-outline-secondary" 
                                                 onclick="openPasswordModal('<?= $user['id'] ?>', '<?= htmlspecialchars(addslashes($user['username'])) ?>')" 
-                                                title="Cambiar contraseña">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Cambiar contraseña">
                                             <i class="bi bi-key"></i>
                                         </button>
                                         <?php if ($user['active'] ?? true): ?>
                                             <button type="button" class="btn btn-sm btn-outline-danger" 
                                                     onclick="confirmDeactivate('<?= $user['id'] ?>', '<?= htmlspecialchars(addslashes($user['full_name'] ?? $user['username'])) ?>')" 
-                                                    title="Desactivar">
+                                                    data-bs-toggle="tooltip" data-bs-placement="top" title="Desactivar">
                                                 <i class="bi bi-person-x"></i>
                                             </button>
                                         <?php else: ?>
                                             <button type="button" class="btn btn-sm btn-outline-success" 
                                                     onclick="activateUser('<?= $user['id'] ?>')" 
-                                                    title="Reactivar">
+                                                    data-bs-toggle="tooltip" data-bs-placement="top" title="Reactivar">
                                                 <i class="bi bi-person-check"></i>
                                             </button>
                                         <?php endif; ?>

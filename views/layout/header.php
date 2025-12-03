@@ -918,18 +918,22 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 <!-- Notificación de vehículos ocupados -->
                 <?php if ($occupiedCount > 0): ?>
                 <div class="dropdown me-2 occupied-notification">
-                    <button class="btn btn-outline-warning btn-sm position-relative" 
-                            type="button" 
-                            id="occupiedDropdown" 
-                            data-bs-toggle="dropdown"
-                            aria-expanded="false"
-                            title="Notificaciones - Vehículos ocupados">
-                        <i class="bi bi-bell-fill"></i>
-                        <span class="badge-count bg-danger text-white"><?= $occupiedCount ?></span>
-                    </button>
+                    <a class="nav-link position-relative p-2" 
+                       href="#" 
+                       role="button"
+                       id="occupiedDropdown" 
+                       data-bs-toggle="dropdown"
+                       aria-expanded="false"
+                       title="Notificaciones - Vehículos ocupados">
+                        <i class="bi bi-bell-fill fs-5 text-warning"></i>
+                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                            <?= $occupiedCount ?>
+                            <span class="visually-hidden">vehículos ocupados</span>
+                        </span>
+                    </a>
                     <div class="dropdown-menu dropdown-menu-end occupied-dropdown-menu" aria-labelledby="occupiedDropdown">
                         <h6 class="dropdown-header bg-warning bg-opacity-25">
-                            <i class="bi bi-bell me-1"></i>
+                            <i class="bi bi-exclamation-triangle me-1"></i>
                             Vehículos Ocupados (<?= $occupiedCount ?>)
                         </h6>
                         <?php 

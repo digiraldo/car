@@ -406,13 +406,13 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <div class="btn-group">
                                     <button type="button" class="btn btn-sm btn-outline-primary" 
                                             onclick="viewVehicle('<?= htmlspecialchars($vehicle['id']) ?>')"
-                                            title="Ver detalles">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Ver detalles">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                     <?php if ($canEdit && $vehicle['status'] !== 'unavailable'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" 
                                             onclick="editVehicle('<?= htmlspecialchars($vehicle['id']) ?>')"
-                                            title="Editar">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <?php endif; ?>
@@ -422,7 +422,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <!-- Restaurar - Solo Owner -->
                                         <button type="button" class="btn btn-sm btn-outline-success" 
                                                 onclick="openRestoreModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?> (<?= htmlspecialchars($vehicle['plate']) ?>)', <?= htmlspecialchars(json_encode($vehicle['unavailable_info'] ?? [])) ?>)"
-                                                title="Restaurar vehículo">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Restaurar vehículo">
                                             <i class="bi bi-arrow-counterclockwise"></i>
                                         </button>
                                         <?php endif; ?>
@@ -431,7 +431,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <!-- Dar de Baja -->
                                         <button type="button" class="btn btn-sm btn-outline-secondary" 
                                                 onclick="openUnavailableModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?> (<?= htmlspecialchars($vehicle['plate']) ?>)', <?= (int)($vehicle['mileage'] ?? 0) ?>)"
-                                                title="Dar de baja">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Dar de baja">
                                             <i class="bi bi-x-circle"></i>
                                         </button>
                                         <?php endif; ?>
@@ -440,7 +440,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <!-- Transferir - Solo Owner -->
                                         <button type="button" class="btn btn-sm btn-outline-info" 
                                                 onclick="openTransferModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['area_id'] ?? '') ?>', '<?= htmlspecialchars($vehicle['area_name'] ?? 'Sin asignar') ?>', '<?= htmlspecialchars($vehicle['area_color'] ?? '#6c757d') ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>')"
-                                                title="Transferir a otra área">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Transferir a otra área">
                                             <i class="bi bi-arrow-left-right"></i>
                                         </button>
                                         <?php endif; ?>
@@ -453,7 +453,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         ?>
                                         <button type="button" class="btn btn-sm <?= $hasDriver ? 'btn-warning' : 'btn-outline-warning' ?>" 
                                                 onclick="openDriverModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>', '<?= htmlspecialchars($vehicle['photos'][0] ?? '') ?>', <?= htmlspecialchars(json_encode($vehicle['assigned_driver'] ?? null)) ?>)"
-                                                title="<?= $hasDriver ? 'Conductor: ' . htmlspecialchars($driverName) : 'Asignar conductor' ?>">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="<?= $hasDriver ? 'Conductor: ' . htmlspecialchars($driverName) : 'Asignar conductor' ?>">
                                             <i class="bi bi-<?= $hasDriver ? 'person-check' : 'person-plus' ?>"></i>
                                             <?php if ($hasDriver): ?>
                                             <span class="d-none d-xl-inline ms-1"><?= htmlspecialchars(mb_substr($driverName, 0, 10)) ?><?= mb_strlen($driverName) > 10 ? '...' : '' ?></span>
@@ -465,7 +465,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <!-- Código QR - Visible para todos los roles -->
                                         <button type="button" class="btn btn-sm btn-outline-dark" 
                                                 onclick="openQRModal('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['brand'] . ' ' . $vehicle['model']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
-                                                title="Ver código QR">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Ver código QR">
                                             <i class="bi bi-qr-code"></i>
                                         </button>
                                         <?php endif; ?>
@@ -473,7 +473,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <?php if ($canDelete): ?>
                                         <button type="button" class="btn btn-sm btn-outline-danger" 
                                                 onclick="deleteVehicle('<?= htmlspecialchars($vehicle['id']) ?>', '<?= htmlspecialchars($vehicle['plate']) ?>')"
-                                                title="Eliminar">
+                                                data-bs-toggle="tooltip" data-bs-placement="top" title="Eliminar">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                         <?php endif; ?>

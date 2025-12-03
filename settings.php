@@ -170,7 +170,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                                         <input type="hidden" name="action" value="remove_destination">
                                         <input type="hidden" name="value" value="<?= htmlspecialchars($destination) ?>">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" data-bs-placement="left" title="Eliminar destino">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -215,7 +215,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                                         <input type="hidden" name="action" value="remove_purpose">
                                         <input type="hidden" name="value" value="<?= htmlspecialchars($purpose) ?>">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" data-bs-placement="left" title="Eliminar propósito">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -260,7 +260,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                                         <input type="hidden" name="action" value="remove_expense">
                                         <input type="hidden" name="value" value="<?= htmlspecialchars($expense) ?>">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" data-bs-placement="left" title="Eliminar gasto">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>

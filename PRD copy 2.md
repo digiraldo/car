@@ -490,16 +490,26 @@ Ejemplo:
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
 
 
-- Al editar una salida de Vehiculo, no me guarda el cambio y me sale esto en pantalla:
+
+- Al creqar una nueva salida de vehiculo en http://localhost/car/rentals.php, en el modal en el campo de Información del Viaje - Responsable * que solo aparece en la tarjeta de Diligencia y/o Otros colocar de forma predeterminada el nombre del usuario que inició seccion, tambien que al diligenciar Destino Personalizado y/o Propósito Personalizado, se guarden en `data\trip_config.json` Que esto mismo suceda cuando se diligencia la salida desde `driver-checkout.php`.
+
+ok
+- Al registrar y editar una salida de Vehiculo, me guarda el registro y me sale esto en pantalla:
 Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
 
 Warning: Undefined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
 
+Y muestra esto en consola:
+    rentals.php:1  Unchecked runtime.lastError: The message port closed before a response was received.
+
+- Al registrar una entrada de Vehiculo, me guarda el registro y me sale esto en pantalla:
+
+fined array key "return_odometer" in C:\laragon\www\car\includes\RentalManager.php on line 617
 
 
-Mostrar tooltips en las tablas de usuarios, vehiculos, mantenimientos y rentas, para campos que puedan necesitar una explicación adicional, como por ejemplo:
 
 
+ok
 - Que en el modal de Nuevo Usuario o Editar Usuario, en http://localhost/car/users.php, en el input de selector Rol, Utiliza si es Ninguno, Driver o Owner, ya que los roles de Admin Ppal, Admin y Editor, se asignan automaticamente de acuerdo al area seleccionada ya que son contextuales.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
@@ -515,5 +525,78 @@ ok
 
 ok
 - en la tabla del `Editor` en http://localhost/car/vehicles.php, me muestra el mensaje de error: No tienes permiso para generar códigos QR
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+ok
+- En el registro de Entrada que da el codigo QR en http://localhost/car/driver-checkin.php, me muestra la tarjeta de GASTOS DEL VIAJE que corresponden al tipo Diligencio y/o Otro. y no al Cálculo de Costos que corresponde al tipo Renta.
+
+- Recuerda que aqui esta como debe estar configurado o que debe mostrarse: (Actualizar esto en el archivo PRD.md)
+
+- Para el Formulario de Salida (Checkout), tenemos tres tarjetas así:
+    - Renta, Diligencia, Otro.
+**Tarjeta: Tipo de Salida**
+| Campo | Tipo | Requerido | Descripción |
+|-------|------|-----------|-------------|
+| `trip_type` | Radio buttons (3 tarjetas) | Sí | Opciones: Renta, Diligencia, Otro |
+
+Si selecciono la primer tarjeta (Renta), Trabajaremos con los siguientes campos:
+**Tarjeta: Destino y Propósito** No mostrar el contenido de esta tarjeta, su valor predeterminado es:
+    - Destino: Renta.
+    - Propósito: Rentado.
+**Tarjeta: Datos de Salida** Mostrar Para diligenciar esto:
+    - Kilometraje de Salida *
+    - Tarifa/Km o Milla *
+    - Nivel de Combustible *
+    - Condición del Vehículo
+**Tarjeta: Responsable** No mostrar el contenido de esta tarjeta, su valor predeterminado es:
+    - Nombre del Responsable: Conductor
+    - Teléfono de Contacto: vacío
+**Tarjeta: Cliente** En este caso no es el responsable si no El Nombre del Cliente Quedando así:
+    - Nombre del Cliente *
+    - Teléfono de Contacto
+
+    -Tambien actualizar la informacion del icono de ayuda (tooltip) para que diga: 
+        Cliente
+        Información del cliente responsable:
+        Ingresa el nombre completo del responsable del vehículo durante esta la renta.
+        Este dato se usa para el seguimiento y control del vehículo.
+        "Nombre y teléfono del cliente que rentará el vehículo."
+**Tarjeta: Notas (Opcional)**  Mostrar como está
+
+
+Si selecciono la segunda tarjeta (Diligencia) o la tercer tarjeta (Otro), Trabajaremos con los siguientes campos:
+**Tarjeta: Destino y Propósito** Mostrar como está que son:
+    - Destino: (Lista de destinos predefinidos + opción "Otro")
+    - Propósito: (Lista de propósitos predefinidos + opción "Otro")
+**Tarjeta: Datos de Entrada** Mostrar como está que son:
+    - Kilometraje de Entrada *
+    - Nivel de Combustible *
+    - Condición del Vehículo
+**Tarjeta: Responsable** No mostrar el contenido de esta tarjeta, su valor predeterminado es de acuerdo al Checkout.
+**Tarjeta: Cliente** No mostrar el contenido de esta tarjeta, su valor predeterminado es de acuerdo al Checkout.
+**Tarjeta: Cálculo de Costos** debe ser igual al modal del Check-in (Retorno) de http://localhost/car/rentals.php, que muestra estos datos:
+    - Km Recorridos
+    - Tarifa/Km
+    - Costo Renta
+    - Aportes Adicionales (+)
+    - Gastos a Reembolsar (-)
+    - TOTAL A PAGAR:
+**Tarjeta: Notas (Opcional)**  Mostrar como está
+
+- Los campos, inputs, selectores y textos se deben adaptar bien en modo claro y oscuro.
+
+Estas Acciones De Tipo Renta en el link del codigo QR, deben ser coherentes con las acciones que se realizan en las demas partes del sistema y cuando muestra que el vehiculo esta en Tipo Mantenimiento o En Tipo Diligenciao Tipo Otro.
+
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+
+- En dashboard.php, vehicles.php, rentals.php, maintenances.php, reports.php, users.php, settings.php y select-area.php, crear los Tooltips o Popovers necesarios con el fin de mostra informacion faltante, especialmente en las tablas, tambien mejorar los iconos o botones con los Badge para que el usuario tenga una mejor experiencia de visualizacion y usabilidad.
+- En el navbar mejorar el boton de campana, que se vea el icono y no un icono dentro de un boton.
+- En la pagina de http://localhost/car/select-area.php, me muestra dos Badge asi: `1.Área` y `2.Vehículo` mejora esto si quedo incompleto ya que en ninguna parte veo tarjetas de vehiculos, ademas en las tarjetas de Área, al agregar la pagina web del area no me muestra la cantidad de usuarios.
+
+- Las paginas no creadas realizar las indicaciones en el archivo PRD.md
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

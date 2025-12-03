@@ -263,6 +263,12 @@
             document.getElementById('sidebar').classList.add('collapsed');
             document.body.classList.add('sidebar-collapsed');
         }
+        
+        // Inicializar tooltips de Bootstrap en toda la aplicación
+        const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+        tooltipTriggerList.forEach(tooltipTriggerEl => {
+            new bootstrap.Tooltip(tooltipTriggerEl);
+        });
     });
     
     // Cerrar sidebar al hacer clic en overlay (mobile)

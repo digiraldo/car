@@ -334,23 +334,23 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm">
                                             <button type="button" onclick="viewVehicleDetails('<?= htmlspecialchars($vehicle['id']) ?>')" 
-                                               class="btn btn-outline-primary" title="Ver vehículo">
+                                               class="btn btn-outline-primary" data-bs-toggle="tooltip" data-bs-placement="top" title="Ver vehículo">
                                                 <i class="bi bi-car-front"></i>
                                             </button>
                                             <?php if ($rental): ?>
                                             <button type="button" onclick="viewRentalDetails('<?= htmlspecialchars($rental['id']) ?>')" 
-                                               class="btn btn-outline-success" title="Ver salida">
+                                               class="btn btn-outline-success" data-bs-toggle="tooltip" data-bs-placement="top" title="Ver salida">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                             <?php endif; ?>
                                             <?php if ($status === 'rented' && $rental): ?>
                                             <button type="button" onclick="openCheckinModal('<?= htmlspecialchars($rental['id']) ?>')" 
-                                               class="btn btn-outline-warning" title="Registrar retorno">
+                                               class="btn btn-outline-warning" data-bs-toggle="tooltip" data-bs-placement="top" title="Registrar retorno">
                                                 <i class="bi bi-box-arrow-in-left"></i>
                                             </button>
                                             <?php elseif ($status === 'maintenance'): ?>
                                             <a href="<?= BASE_URL ?>/maintenances.php?vehicle_id=<?= htmlspecialchars($vehicle['id']) ?>" 
-                                               class="btn btn-outline-info" title="Ver mantenimientos">
+                                               class="btn btn-outline-info" data-bs-toggle="tooltip" data-bs-placement="top" title="Ver mantenimientos">
                                                 <i class="bi bi-tools"></i>
                                             </a>
                                             <?php endif; ?>

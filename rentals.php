@@ -413,26 +413,26 @@ include ROOT_PATH . '/views/layout/header.php';
                             <td class="text-end">
                                 <div class="btn-group">
                                     <button type="button" class="btn btn-sm btn-outline-info" 
-                                            onclick="viewRental('<?= $rental['id'] ?>')" title="Ver detalles">
+                                            onclick="viewRental('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Ver detalles">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                     
                                     <?php if ($rental['status'] === 'in_progress'): ?>
                                         <button type="button" class="btn btn-sm btn-outline-success" 
-                                                onclick="openCheckinModal('<?= $rental['id'] ?>')" title="Registrar retorno">
+                                                onclick="openCheckinModal('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Registrar retorno">
                                             <i class="bi bi-box-arrow-in-down"></i>
                                         </button>
                                         
                                         <?php if ($canEdit || $rental['created_by'] === $userId): ?>
                                         <button type="button" class="btn btn-sm btn-outline-primary" 
-                                                onclick="openEditModal('<?= $rental['id'] ?>')" title="Editar">
+                                                onclick="openEditModal('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Editar">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <?php endif; ?>
                                         
                                         <?php if ($canCancel): ?>
                                         <button type="button" class="btn btn-sm btn-outline-danger" 
-                                                onclick="openCancelModal('<?= $rental['id'] ?>')" title="Cancelar">
+                                                onclick="openCancelModal('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Cancelar">
                                             <i class="bi bi-x-circle"></i>
                                         </button>
                                         <?php endif; ?>
@@ -440,7 +440,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                     
                                     <?php if ($canDelete && $rental['status'] !== 'in_progress'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-danger" 
-                                            onclick="deleteRental('<?= $rental['id'] ?>')" title="Eliminar">
+                                            onclick="deleteRental('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Eliminar">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                     <?php endif; ?>
