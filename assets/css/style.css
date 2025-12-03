@@ -746,3 +746,329 @@ footer a:hover {
     filter: brightness(0.95);
 }
 
+/* ============================================
+   BOTONES DE ACCIÓN EN TABLAS
+   Estilos mejorados para visibilidad en modo claro/oscuro
+   ============================================ */
+
+/* Grupo de botones de acción */
+.btn-group .btn {
+    transition: all 0.2s ease-in-out;
+}
+
+/* Botones outline mejorados para modo claro */
+.table .btn-outline-primary {
+    color: #0d6efd;
+    border-color: #0d6efd;
+    background-color: rgba(13, 110, 253, 0.05);
+}
+
+.table .btn-outline-primary:hover {
+    color: #fff;
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(13, 110, 253, 0.3);
+}
+
+.table .btn-outline-secondary {
+    color: #6c757d;
+    border-color: #6c757d;
+    background-color: rgba(108, 117, 125, 0.05);
+}
+
+.table .btn-outline-secondary:hover {
+    color: #fff;
+    background-color: #6c757d;
+    border-color: #6c757d;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(108, 117, 125, 0.3);
+}
+
+.table .btn-outline-success {
+    color: #198754;
+    border-color: #198754;
+    background-color: rgba(25, 135, 84, 0.05);
+}
+
+.table .btn-outline-success:hover {
+    color: #fff;
+    background-color: #198754;
+    border-color: #198754;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(25, 135, 84, 0.3);
+}
+
+.table .btn-outline-danger {
+    color: #dc3545;
+    border-color: #dc3545;
+    background-color: rgba(220, 53, 69, 0.05);
+}
+
+.table .btn-outline-danger:hover {
+    color: #fff;
+    background-color: #dc3545;
+    border-color: #dc3545;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(220, 53, 69, 0.3);
+}
+
+.table .btn-outline-warning {
+    color: #e5a000;
+    border-color: #ffc107;
+    background-color: rgba(255, 193, 7, 0.1);
+}
+
+.table .btn-outline-warning:hover {
+    color: #000;
+    background-color: #ffc107;
+    border-color: #ffc107;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(255, 193, 7, 0.3);
+}
+
+.table .btn-outline-info {
+    color: #0dcaf0;
+    border-color: #0dcaf0;
+    background-color: rgba(13, 202, 240, 0.05);
+}
+
+.table .btn-outline-info:hover {
+    color: #000;
+    background-color: #0dcaf0;
+    border-color: #0dcaf0;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(13, 202, 240, 0.3);
+}
+
+.table .btn-outline-dark {
+    color: #212529;
+    border-color: #212529;
+    background-color: rgba(33, 37, 41, 0.05);
+}
+
+.table .btn-outline-dark:hover {
+    color: #fff;
+    background-color: #212529;
+    border-color: #212529;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(33, 37, 41, 0.3);
+}
+
+/* Botón con conductor asignado (warning sólido) */
+.table .btn-warning {
+    color: #000;
+    background-color: #ffc107;
+    border-color: #ffc107;
+}
+
+.table .btn-warning:hover {
+    background-color: #e0a800;
+    border-color: #d39e00;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(255, 193, 7, 0.4);
+}
+
+/* ============================================
+   BOTONES DE ACCIÓN - MODO OSCURO
+   ============================================ */
+
+[data-bs-theme="dark"] .table .btn-outline-primary {
+    color: #6ea8fe;
+    border-color: #6ea8fe;
+    background-color: rgba(110, 168, 254, 0.1);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-primary:hover {
+    color: #fff;
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+    box-shadow: 0 2px 8px rgba(13, 110, 253, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-secondary {
+    color: #a7acb1;
+    border-color: #6c757d;
+    background-color: rgba(108, 117, 125, 0.1);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-secondary:hover {
+    color: #fff;
+    background-color: #6c757d;
+    border-color: #6c757d;
+    box-shadow: 0 2px 8px rgba(108, 117, 125, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-success {
+    color: #75b798;
+    border-color: #198754;
+    background-color: rgba(25, 135, 84, 0.15);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-success:hover {
+    color: #fff;
+    background-color: #198754;
+    border-color: #198754;
+    box-shadow: 0 2px 8px rgba(25, 135, 84, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-danger {
+    color: #ea868f;
+    border-color: #dc3545;
+    background-color: rgba(220, 53, 69, 0.15);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-danger:hover {
+    color: #fff;
+    background-color: #dc3545;
+    border-color: #dc3545;
+    box-shadow: 0 2px 8px rgba(220, 53, 69, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-warning {
+    color: #ffda6a;
+    border-color: #ffc107;
+    background-color: rgba(255, 193, 7, 0.15);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-warning:hover {
+    color: #000;
+    background-color: #ffc107;
+    border-color: #ffc107;
+    box-shadow: 0 2px 8px rgba(255, 193, 7, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-info {
+    color: #6edff6;
+    border-color: #0dcaf0;
+    background-color: rgba(13, 202, 240, 0.15);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-info:hover {
+    color: #000;
+    background-color: #0dcaf0;
+    border-color: #0dcaf0;
+    box-shadow: 0 2px 8px rgba(13, 202, 240, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-dark {
+    color: #dee2e6;
+    border-color: #6c757d;
+    background-color: rgba(108, 117, 125, 0.15);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-dark:hover {
+    color: #fff;
+    background-color: #495057;
+    border-color: #495057;
+    box-shadow: 0 2px 8px rgba(73, 80, 87, 0.5);
+}
+
+[data-bs-theme="dark"] .table .btn-warning {
+    color: #000;
+    background-color: #ffc107;
+    border-color: #ffc107;
+}
+
+[data-bs-theme="dark"] .table .btn-warning:hover {
+    background-color: #ffca2c;
+    border-color: #ffc720;
+    box-shadow: 0 2px 8px rgba(255, 193, 7, 0.5);
+}
+
+/* ============================================
+   BOTONES DE ACCIÓN EN MODALES Y CARDS
+   ============================================ */
+
+/* Modal buttons - modo oscuro */
+[data-bs-theme="dark"] .modal .btn-outline-primary,
+[data-bs-theme="dark"] .card .btn-outline-primary {
+    color: #6ea8fe;
+    border-color: #6ea8fe;
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-secondary,
+[data-bs-theme="dark"] .card .btn-outline-secondary {
+    color: #a7acb1;
+    border-color: #6c757d;
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-success,
+[data-bs-theme="dark"] .card .btn-outline-success {
+    color: #75b798;
+    border-color: #198754;
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-danger,
+[data-bs-theme="dark"] .card .btn-outline-danger {
+    color: #ea868f;
+    border-color: #dc3545;
+}
+
+[data-bs-theme="dark"] .modal .btn-outline-info,
+[data-bs-theme="dark"] .card .btn-outline-info {
+    color: #6edff6;
+    border-color: #0dcaf0;
+}
+
+/* ============================================
+   BOTONES PEQUEÑOS (btn-sm) - Ajustes específicos
+   ============================================ */
+
+.btn-group .btn-sm {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.8125rem;
+    border-radius: 0.25rem;
+}
+
+.btn-group .btn-sm i {
+    font-size: 0.875rem;
+}
+
+/* Separación entre botones del grupo */
+.btn-group > .btn:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.btn-group > .btn:not(:first-child) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1px;
+}
+
+/* Focus states mejorados */
+.btn-group .btn:focus {
+    z-index: 3;
+    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+}
+
+[data-bs-theme="dark"] .btn-group .btn:focus {
+    box-shadow: 0 0 0 0.2rem rgba(110, 168, 254, 0.35);
+}
+
+/* ============================================
+   LISTA DE ACCIONES (list-group buttons)
+   ============================================ */
+
+.list-group .btn-outline-danger {
+    color: #dc3545;
+    border-color: transparent;
+    background-color: transparent;
+}
+
+.list-group .btn-outline-danger:hover {
+    color: #fff;
+    background-color: #dc3545;
+    border-color: #dc3545;
+}
+
+[data-bs-theme="dark"] .list-group .btn-outline-danger {
+    color: #ea868f;
+}
+
+[data-bs-theme="dark"] .list-group .btn-outline-danger:hover {
+    color: #fff;
+    background-color: #dc3545;
+}
+

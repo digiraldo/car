@@ -6353,6 +6353,95 @@ $hasMultipleVehicles = $vehicleCount > 1;
 </div>
 ```
 
+### 15.3 Mejoras Visuales de Botones de Acción
+
+Se implementan estilos CSS mejorados para los botones de acción en tablas, modales y cards, garantizando visibilidad óptima en modo claro y oscuro.
+
+#### 15.3.1 Estilos CSS para Botones de Acción
+
+```css
+/* ============================================
+   BOTONES DE ACCIÓN EN TABLAS
+   Estilos mejorados para visibilidad en modo claro/oscuro
+   ============================================ */
+
+/* Botones outline mejorados para modo claro */
+.table .btn-outline-primary {
+    color: #0d6efd;
+    border-color: #0d6efd;
+    background-color: rgba(13, 110, 253, 0.05);
+}
+
+.table .btn-outline-primary:hover {
+    color: #fff;
+    background-color: #0d6efd;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px rgba(13, 110, 253, 0.3);
+}
+
+/* Similar para otros colores: secondary, success, danger, warning, info, dark */
+
+/* ============================================
+   BOTONES DE ACCIÓN - MODO OSCURO
+   ============================================ */
+
+[data-bs-theme="dark"] .table .btn-outline-primary {
+    color: #6ea8fe;
+    border-color: #6ea8fe;
+    background-color: rgba(110, 168, 254, 0.1);
+}
+
+[data-bs-theme="dark"] .table .btn-outline-primary:hover {
+    color: #fff;
+    background-color: #0d6efd;
+    box-shadow: 0 2px 8px rgba(13, 110, 253, 0.5);
+}
+
+/* Similar para otros colores en modo oscuro */
+```
+
+#### 15.3.2 Características de los Botones Mejorados
+
+| Característica | Modo Claro | Modo Oscuro |
+|----------------|------------|-------------|
+| **Color de texto** | Color del botón original | Versión más clara/brillante |
+| **Background** | Ligero tinte del color (5-10% opacidad) | Tinte más visible (10-15% opacidad) |
+| **Border** | Color sólido del botón | Mismo color, más visible |
+| **Hover** | Color sólido, texto blanco/negro | Color sólido con sombra más intensa |
+| **Transición** | `translateY(-1px)` + sombra suave | `translateY(-1px)` + sombra más intensa |
+
+#### 15.3.3 Colores por Tipo de Acción
+
+| Acción | Clase | Color Claro | Color Oscuro |
+|--------|-------|-------------|--------------|
+| Ver detalles | `btn-outline-primary` | #0d6efd | #6ea8fe |
+| Editar | `btn-outline-secondary` | #6c757d | #a7acb1 |
+| Restaurar | `btn-outline-success` | #198754 | #75b798 |
+| Eliminar | `btn-outline-danger` | #dc3545 | #ea868f |
+| Conductor | `btn-outline-warning` / `btn-warning` | #ffc107 | #ffda6a |
+| Transferir | `btn-outline-info` | #0dcaf0 | #6edff6 |
+| Código QR | `btn-outline-dark` | #212529 | #dee2e6 |
+
+#### 15.3.4 Páginas Afectadas
+
+Los estilos se aplican automáticamente a:
+- `dashboard.php` - Tabla de vehículos ocupados
+- `vehicles.php` - Lista de vehículos con todas las acciones
+- `rentals.php` - Lista de salidas/rentas
+- `maintenances.php` - Lista de mantenimientos
+- `users.php` - Lista de usuarios
+- `settings.php` - Listas de configuración
+- `reports.php` - Tablas de reportes
+
+#### 15.3.5 Archivo CSS
+
+Los estilos están ubicados en:
+```
+assets/css/style.css
+```
+
+Sección: `BOTONES DE ACCIÓN EN TABLAS`
+
 ---
 
 ## Instrucción Inicial
