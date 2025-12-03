@@ -614,8 +614,10 @@ class RentalManager
             }
             
             // Calcular kilómetros recorridos
-            if ($rental['return_odometer'] && $rental['departure_odometer']) {
-                $stats['total_km'] += ($rental['return_odometer'] - $rental['departure_odometer']);
+            $returnOdometer = $rental['return_odometer'] ?? null;
+            $departureOdometer = $rental['departure_odometer'] ?? null;
+            if ($returnOdometer && $departureOdometer) {
+                $stats['total_km'] += ($returnOdometer - $departureOdometer);
             }
             
             // Rentas de este mes
