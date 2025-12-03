@@ -5761,6 +5761,92 @@ Proporcionar una vista general de indicadores clave por área y vehículo para p
 - Consumir JSON filtrados según `Middleware::getUserVehicleIds()`.
 - Calcular KPIs en `DashboardService` (clase utilitaria opcional) para reutilizar lógica en reportes.
 
+### 12.4 Vehículos Ocupados
+
+El dashboard incluye una **tabla prominente de vehículos ocupados** y una **notificación en la barra de navegación**.
+
+#### 12.4.1 Tabla de Vehículos Ocupados
+
+```php
+// Estados de vehículo que se consideran "ocupados"
+$occupiedStatuses = ['rented', 'maintenance', 'unavailable'];
+$occupiedVehicles = array_filter($vehicles, function($v) use ($occupiedStatuses) {
+    return in_array($v['status'], $occupiedStatuses);
+});
+```
+
+**Columnas de la tabla:**
+- Placa + Marca/Modelo
+- Estado (badge con color)
+- Tipo de salida (Renta/Diligencia/Otro)
+- Asignado a (Cliente o Responsable)
+- Desde (fecha de inicio)
+- Acciones (Ver Vehículo, Ver Renta/Salida, Check-in)
+
+#### 12.4.2 Notificación en Navbar
+
+- Icono de campana (`bi-bell-fill`) con badge contador
+- Dropdown con lista de vehículos ocupados
+- Enlace al dashboard desde el dropdown
+
+#### 12.4.3 Modales de Acción
+
+**Modal de Detalles de Vehículo (`vehicleDetailsModal`):**
+- Información completa del vehículo (placa, marca, modelo, año, color)
+- Ubicación actual
+- Estadísticas de kilometraje
+
+**Modal de Detalles de Renta (`rentalDetailsModal`):**
+- Datos del cliente o responsable interno
+- Tipo de viaje (badge con color)
+- Fechas de salida y retorno estimado
+- Datos del vehículo
+
+**Modal de Check-in (`checkinModal`):**
+- Formulario para registrar el retorno del vehículo
+- Secciones dinámicas según el tipo de viaje:
+
+| Tipo | Sección Visible | Campos |
+|------|-----------------|--------|
+| `rental` | Cálculo de Costos | Km recorridos × Tarifa, Aportes adicionales, Gastos a reembolsar, Total a pagar |
+| `errand/other` | Gastos del Vehículo | Checkboxes de gastos (Gasolina, Peaje, etc.) con montos |
+
+**Campos comunes del Check-in:**
+- Fecha y hora de retorno
+- Kilometraje final
+- Nivel de combustible final
+- Condición del vehículo
+- Checkbox "Requiere mantenimiento"
+- Observaciones
+
+**JavaScript del Modal Check-in:**
+```javascript
+function openCheckinModal(rentalId) {
+    // 1. Obtener datos de la renta vía API
+    // 2. Detectar tipo de viaje (rental/errand/other)
+    // 3. Mostrar sección correspondiente:
+    //    - rental: rentalCostsSection (cálculo por km)
+    //    - errand/other: errandExpensesSection (gastos itemizados)
+    // 4. Configurar listeners para cálculos en tiempo real
+}
+
+// Cálculo automático para rentas
+function updateCostCalculations() {
+    const kmTraveled = returnKm - departureKm;
+    const rentalCost = kmTraveled * ratePerKm;
+    const total = rentalCost + additionalCharges - discounts;
+}
+
+// Cálculo de gastos para diligencias
+function updateTotalExpenses() {
+    let total = 0;
+    document.querySelectorAll('.expense-checkbox:checked').forEach(cb => {
+        const amount = document.querySelector(`.expense-amount[data-expense="${cb.dataset.expense}"]`);
+        total += parseFloat(amount.value) || 0;
+    });
+}
+```
+
 ---
 
 ## Fase 13: Reportes y Exportaciones
