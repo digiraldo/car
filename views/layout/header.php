@@ -923,13 +923,13 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                             id="occupiedDropdown" 
                             data-bs-toggle="dropdown"
                             aria-expanded="false"
-                            title="Vehículos ocupados">
-                        <i class="bi bi-exclamation-triangle"></i>
+                            title="Notificaciones - Vehículos ocupados">
+                        <i class="bi bi-bell-fill"></i>
                         <span class="badge-count bg-danger text-white"><?= $occupiedCount ?></span>
                     </button>
                     <div class="dropdown-menu dropdown-menu-end occupied-dropdown-menu" aria-labelledby="occupiedDropdown">
                         <h6 class="dropdown-header bg-warning bg-opacity-25">
-                            <i class="bi bi-car-front me-1"></i>
+                            <i class="bi bi-bell me-1"></i>
                             Vehículos Ocupados (<?= $occupiedCount ?>)
                         </h6>
                         <?php 

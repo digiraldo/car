@@ -325,20 +325,25 @@ include ROOT_PATH . '/views/layout/header.php';
                                     </td>
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm">
-                                            <a href="<?= BASE_URL ?>/vehicles.php?id=<?= htmlspecialchars($vehicle['id']) ?>" 
+                                            <button type="button" onclick="viewVehicleDetails('<?= htmlspecialchars($vehicle['id']) ?>')" 
                                                class="btn btn-outline-primary" title="Ver vehículo">
-                                                <i class="bi bi-eye"></i>
-                                            </a>
+                                                <i class="bi bi-car-front"></i>
+                                            </button>
                                             <?php if ($rental): ?>
-                                            <a href="<?= BASE_URL ?>/rentals.php?id=<?= htmlspecialchars($rental['id']) ?>" 
+                                            <button type="button" onclick="viewRentalDetails('<?= htmlspecialchars($rental['id']) ?>')" 
                                                class="btn btn-outline-success" title="Ver salida">
-                                                <i class="bi bi-box-arrow-right"></i>
-                                            </a>
+                                                <i class="bi bi-eye"></i>
+                                            </button>
                                             <?php endif; ?>
                                             <?php if ($status === 'rented' && $rental): ?>
-                                            <a href="<?= BASE_URL ?>/driver-checkout.php?qr=<?= htmlspecialchars($vehicle['qr_code'] ?? $vehicle['id']) ?>" 
-                                               class="btn btn-outline-warning" title="Registrar retorno" target="_blank">
+                                            <button type="button" onclick="openCheckinModal('<?= htmlspecialchars($rental['id']) ?>')" 
+                                               class="btn btn-outline-warning" title="Registrar retorno">
                                                 <i class="bi bi-box-arrow-in-left"></i>
+                                            </button>
+                                            <?php elseif ($status === 'maintenance'): ?>
+                                            <a href="<?= BASE_URL ?>/maintenances.php?vehicle_id=<?= htmlspecialchars($vehicle['id']) ?>" 
+                                               class="btn btn-outline-info" title="Ver mantenimientos">
+                                                <i class="bi bi-tools"></i>
                                             </a>
                                             <?php endif; ?>
                                         </div>
@@ -511,6 +516,401 @@ function clearVehicleSelection() {
         alert('Error de conexión');
     });
 }
+
+const baseUrl = '<?= BASE_URL ?>';
+
+// ========== MODAL DE DETALLES DEL VEHÍCULO ==========
+function viewVehicleDetails(vehicleId) {
+    fetch(`${baseUrl}/api/vehicles.php?action=get&id=${vehicleId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.vehicle) {
+                const v = data.vehicle;
+                const statusLabels = {
+                    'available': { label: 'Disponible', color: 'success', icon: 'check-circle' },
+                    'rented': { label: 'En Uso', color: 'warning', icon: 'key' },
+                    'maintenance': { label: 'Mantenimiento', color: 'info', icon: 'tools' },
+                    'unavailable': { label: 'No Disponible', color: 'secondary', icon: 'x-circle' }
+                };
+                const statusInfo = statusLabels[v.status] || statusLabels['available'];
+                
+                let photosHtml = '';
+                if (v.photos && v.photos.length > 0) {
+                    photosHtml = `
+                        <div class="mb-3">
+                            <div class="row g-2">
+                                ${v.photos.map(photo => `
+                                    <div class="col-4">
+                                        <img src="${baseUrl}/${photo}" class="img-fluid rounded" 
+                                             style="height: 80px; width: 100%; object-fit: cover; cursor: pointer;"
+                                             onclick="window.open('${baseUrl}/${photo}', '_blank')">
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                document.getElementById('vehicleModalContent').innerHTML = `
+                    ${photosHtml}
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <h5 class="mb-1"><strong>${v.brand || ''} ${v.model || ''}</strong></h5>
+                            <span class="badge bg-dark">${v.plate || 'Sin placa'}</span>
+                            <span class="badge ms-1" style="background-color: ${v.area_color || '#667eea'};">
+                                ${v.area_name || 'Sin área'}
+                            </span>
+                        </div>
+                        <span class="badge bg-${statusInfo.color} fs-6">
+                            <i class="bi bi-${statusInfo.icon} me-1"></i>${statusInfo.label}
+                        </span>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-6">
+                            <table class="table table-sm table-borderless">
+                                <tr><th>Año:</th><td>${v.year || '-'}</td></tr>
+                                <tr><th>Color:</th><td>${v.color || '-'}</td></tr>
+                                <tr><th>Kilometraje:</th><td>${v.mileage ? v.mileage.toLocaleString() + ' km' : '-'}</td></tr>
+                            </table>
+                        </div>
+                        <div class="col-6">
+                            <table class="table table-sm table-borderless">
+                                <tr><th>Tipo:</th><td>${v.vehicle_type || '-'}</td></tr>
+                                <tr><th>Combustible:</th><td>${v.fuel_type || '-'}</td></tr>
+                                <tr><th>Transmisión:</th><td>${v.transmission || '-'}</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    ${v.vin ? `<p class="mb-2"><small class="text-muted">VIN: ${v.vin}</small></p>` : ''}
+                    ${v.notes ? `<div class="alert alert-light mb-0"><small>${v.notes}</small></div>` : ''}
+                `;
+                
+                document.getElementById('vehicleModalTitle').textContent = `${v.plate || 'Vehículo'} - Detalles`;
+                new bootstrap.Modal(document.getElementById('vehicleDetailsModal')).show();
+            } else {
+                alert(data.message || 'Error al cargar el vehículo');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión');
+        });
+}
+
+// ========== MODAL DE DETALLES DE LA SALIDA ==========
+function viewRentalDetails(rentalId) {
+    fetch(`${baseUrl}/api/rentals.php?action=get&id=${rentalId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.rental) {
+                const r = data.rental;
+                const v = r.vehicle_info || {};
+                const tripTypes = {
+                    'rental': { label: 'Renta', color: 'primary' },
+                    'errand': { label: 'Diligencia', color: 'info' },
+                    'other': { label: 'Otro', color: 'secondary' }
+                };
+                const tripInfo = tripTypes[r.trip_type] || tripTypes['other'];
+                
+                let kmTraveled = '-';
+                if (r.return_odometer && r.departure_odometer) {
+                    kmTraveled = (r.return_odometer - r.departure_odometer).toLocaleString() + ' km';
+                }
+                
+                // Info de responsable/cliente
+                let assignedInfo = r.assigned_to || 'N/A';
+                if (r.trip_type === 'rental' && r.client) {
+                    assignedInfo = r.client.name || r.assigned_to || 'N/A';
+                } else if (r.internal) {
+                    assignedInfo = r.internal.responsible || r.assigned_to || 'N/A';
+                }
+                
+                // Fecha formateada
+                const departureDate = r.departure_datetime ? new Date(r.departure_datetime).toLocaleString('es-ES') : '-';
+                const returnDate = r.return_date ? new Date(r.return_date).toLocaleString('es-ES') : 'En progreso';
+                
+                document.getElementById('rentalModalContent').innerHTML = `
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <h5 class="mb-1"><strong>${v.plate || 'Sin placa'}</strong></h5>
+                            <small class="text-muted">${v.brand || ''} ${v.model || ''}</small>
+                        </div>
+                        <span class="badge bg-${tripInfo.color} fs-6">${tripInfo.label}</span>
+                    </div>
+                    
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="card bg-light">
+                                <div class="card-body p-3">
+                                    <h6 class="card-title mb-2"><i class="bi bi-person me-1"></i>Responsable</h6>
+                                    <p class="mb-1"><strong>${assignedInfo}</strong></p>
+                                    ${r.client?.phone || r.internal?.phone ? `<small class="text-muted"><i class="bi bi-telephone me-1"></i>${r.client?.phone || ''}</small>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card bg-light">
+                                <div class="card-body p-3">
+                                    <h6 class="card-title mb-2"><i class="bi bi-geo-alt me-1"></i>Destino</h6>
+                                    <p class="mb-0">${r.destination || r.internal?.destination || '-'}</p>
+                                    ${r.purpose || r.internal?.purpose ? `<small class="text-muted">${r.purpose || r.internal?.purpose}</small>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr>
+                    
+                    <div class="row">
+                        <div class="col-6">
+                            <table class="table table-sm table-borderless mb-0">
+                                <tr><th>Salida:</th><td>${departureDate}</td></tr>
+                                <tr><th>Km Salida:</th><td>${r.departure_odometer ? r.departure_odometer.toLocaleString() : '-'}</td></tr>
+                            </table>
+                        </div>
+                        <div class="col-6">
+                            <table class="table table-sm table-borderless mb-0">
+                                <tr><th>Retorno:</th><td>${returnDate}</td></tr>
+                                <tr><th>Km Retorno:</th><td>${r.return_odometer ? r.return_odometer.toLocaleString() : '-'}</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    ${kmTraveled !== '-' ? `
+                    <div class="alert alert-info mt-3 mb-0">
+                        <strong>Km Recorridos:</strong> ${kmTraveled}
+                    </div>
+                    ` : ''}
+                    
+                    ${r.notes_checkout ? `<div class="alert alert-light mt-3 mb-0"><small><strong>Notas:</strong> ${r.notes_checkout}</small></div>` : ''}
+                `;
+                
+                document.getElementById('rentalModalTitle').textContent = `Salida - ${v.plate || 'Detalles'}`;
+                new bootstrap.Modal(document.getElementById('rentalDetailsModal')).show();
+            } else {
+                alert(data.message || 'Error al cargar la salida');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión');
+        });
+}
+
+// ========== MODAL DE CHECK-IN (RETORNO) ==========
+let currentCheckinData = null;
+
+function openCheckinModal(rentalId) {
+    fetch(`${baseUrl}/api/rentals.php?action=get&id=${rentalId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.rental) {
+                const r = data.rental;
+                currentCheckinData = r;
+                const v = r.vehicle_info || {};
+                
+                document.getElementById('checkinRentalId').value = r.id;
+                document.getElementById('checkinVehicleInfo').textContent = 
+                    `${v.plate || ''} - ${v.brand || ''} ${v.model || ''}`;
+                document.getElementById('checkinDepartureKm').textContent = 
+                    (r.departure_odometer || 0).toLocaleString();
+                document.getElementById('checkinClientInfo').textContent = 
+                    r.client?.name || r.internal?.responsible || r.assigned_to || 'N/A';
+                
+                // Limpiar campos
+                document.getElementById('checkinReturnKm').value = '';
+                document.getElementById('checkinReturnKm').min = r.departure_odometer || 0;
+                document.getElementById('checkinReturnFuel').value = 'full';
+                document.getElementById('checkinReturnCondition').value = 'good';
+                document.getElementById('checkinNotes').value = '';
+                
+                new bootstrap.Modal(document.getElementById('checkinModal')).show();
+            } else {
+                alert(data.message || 'Error al cargar la salida');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error de conexión');
+        });
+}
+
+// Procesar Check-in
+document.getElementById('checkinForm')?.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const rentalId = document.getElementById('checkinRentalId').value;
+    const returnKm = document.getElementById('checkinReturnKm').value;
+    const returnFuel = document.getElementById('checkinReturnFuel').value;
+    const returnCondition = document.getElementById('checkinReturnCondition').value;
+    const notes = document.getElementById('checkinNotes').value;
+    
+    if (!returnKm) {
+        alert('Por favor ingrese el kilometraje de retorno');
+        return;
+    }
+    
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/rentals.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                action: 'checkin',
+                csrf_token: csrfToken,
+                rental_id: rentalId,
+                return_odometer: returnKm,
+                return_fuel: returnFuel,
+                return_condition: returnCondition,
+                return_notes: notes
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            bootstrap.Modal.getInstance(document.getElementById('checkinModal')).hide();
+            alert('Retorno registrado exitosamente');
+            window.location.reload();
+        } else {
+            alert(result.message || 'Error al registrar el retorno');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Error de conexión');
+    }
+});
 </script>
+
+<!-- Modal: Detalles del Vehículo -->
+<div class="modal fade" id="vehicleDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="vehicleModalTitle">
+                    <i class="bi bi-car-front me-2"></i>Detalles del Vehículo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="vehicleModalContent">
+                <div class="text-center py-4">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Detalles de la Salida -->
+<div class="modal fade" id="rentalDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rentalModalTitle">
+                    <i class="bi bi-key me-2"></i>Detalles de la Salida
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="rentalModalContent">
+                <div class="text-center py-4">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Registrar Retorno (Check-in) -->
+<div class="modal fade" id="checkinModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning bg-opacity-25">
+                <h5 class="modal-title">
+                    <i class="bi bi-box-arrow-in-left me-2"></i>Registrar Retorno
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="checkinForm">
+                <div class="modal-body">
+                    <input type="hidden" id="checkinRentalId">
+                    
+                    <!-- Info del viaje -->
+                    <div class="alert alert-light mb-3">
+                        <div class="row">
+                            <div class="col-12 mb-2">
+                                <strong id="checkinVehicleInfo">-</strong>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Responsable:</small><br>
+                                <span id="checkinClientInfo">-</span>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Km Salida:</small><br>
+                                <span id="checkinDepartureKm">-</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Kilometraje de retorno -->
+                    <div class="mb-3">
+                        <label class="form-label">Kilometraje de Retorno <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="checkinReturnKm" required min="0">
+                    </div>
+                    
+                    <!-- Nivel de combustible -->
+                    <div class="mb-3">
+                        <label class="form-label">Nivel de Combustible</label>
+                        <select class="form-select" id="checkinReturnFuel">
+                            <option value="full">Lleno (8/8)</option>
+                            <option value="7/8">7/8</option>
+                            <option value="3/4">3/4</option>
+                            <option value="5/8">5/8</option>
+                            <option value="1/2">1/2</option>
+                            <option value="3/8">3/8</option>
+                            <option value="1/4">1/4</option>
+                            <option value="1/8">1/8</option>
+                            <option value="empty">Vacío</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Condición -->
+                    <div class="mb-3">
+                        <label class="form-label">Condición del Vehículo</label>
+                        <select class="form-select" id="checkinReturnCondition">
+                            <option value="excellent">Excelente</option>
+                            <option value="good" selected>Bueno</option>
+                            <option value="fair">Regular</option>
+                            <option value="poor">Malo</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Notas -->
+                    <div class="mb-0">
+                        <label class="form-label">Notas de Retorno</label>
+                        <textarea class="form-control" id="checkinNotes" rows="2" placeholder="Observaciones..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning">
+                        <i class="bi bi-check-lg me-1"></i>Registrar Retorno
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <?php include ROOT_PATH . '/views/layout/footer.php'; ?>
