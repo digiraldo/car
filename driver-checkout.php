@@ -1069,7 +1069,7 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     </button>
                 </div>
                 
-                <div class="mb-0">
+                <div class="mb-3">
                     <label for="responsible_name" class="form-label small">
                         Nombre del Responsable <span class="text-danger">*</span>
                     </label>
@@ -1082,6 +1082,14 @@ $prefersDark = true; // Por defecto oscuro para móvil
                     ?>
                     <input type="text" class="form-control" id="responsible_name" name="responsible_name" 
                            required placeholder="Nombre completo" value="<?= htmlspecialchars($defaultResponsible) ?>">
+                </div>
+                
+                <div class="mb-0">
+                    <label for="responsible_phone" class="form-label small">
+                        Teléfono de Contacto
+                    </label>
+                    <input type="tel" class="form-control" id="responsible_phone" name="responsible_phone" 
+                           placeholder="Número de teléfono">
                 </div>
             </div>
             
