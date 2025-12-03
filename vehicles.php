@@ -2446,7 +2446,7 @@ function printQR() {
 
 // Abrir URL del QR en nueva pestaña
 function openQRUrl() {
-    const url = document.getElementById('qrUrl').value;
+    const url = document.getElementById('qrCheckoutUrl').value;
     if (url) {
         window.open(url, '_blank');
     } else {
@@ -2456,7 +2456,7 @@ function openQRUrl() {
 
 // Copiar URL del QR al portapapeles
 function copyQRUrl() {
-    const url = document.getElementById('qrUrl').value;
+    const url = document.getElementById('qrCheckoutUrl').value;
     if (url) {
         navigator.clipboard.writeText(url).then(() => {
             showAlert('success', 'URL copiada al portapapeles');
