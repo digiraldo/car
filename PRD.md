@@ -6444,6 +6444,140 @@ Sección: `BOTONES DE ACCIÓN EN TABLAS`
 
 ---
 
+## Fase 13: Reportes y Exportaciones - IMPLEMENTACIÓN COMPLETADA ✅
+
+### 13.1 Descripción General
+
+Sistema de reportes ejecutivos con filtros avanzados y exportación a múltiples formatos.
+
+### 13.2 Archivos Creados
+
+| Archivo | Descripción |
+|---------|-------------|
+| `reports.php` | Página principal de reportes con filtros y vista previa |
+| `api/reports.php` | API para generar y exportar reportes |
+| `includes/ReportManager.php` | Clase gestora de lógica de reportes |
+
+### 13.3 Tipos de Reportes Disponibles
+
+| Tipo | Clave | Descripción |
+|------|-------|-------------|
+| Salidas y Rentas | `rentals` | Historial de salidas, rentas y diligencias |
+| Mantenimientos | `maintenances` | Registro de mantenimientos preventivos y correctivos |
+| Costos Consolidados | `costs` | Análisis de costos por vehículo y área |
+| Kilometraje | `mileage` | Reporte de kilometraje recorrido por vehículo |
+| Estado de Vehículos | `vehicles` | Estado actual y estadísticas de la flota |
+| Resumen Ejecutivo | `summary` | Resumen general con métricas clave |
+
+### 13.4 Filtros Disponibles
+
+- **Rango de fechas**: Fecha inicio y fin
+- **Áreas**: Selección múltiple de áreas
+- **Vehículos**: Selección múltiple de vehículos
+- **Tipo de reporte**: Selector con descripción dinámica
+
+### 13.5 Formatos de Exportación
+
+| Formato | Descripción |
+|---------|-------------|
+| Vista Previa | DataTable interactivo con paginación y búsqueda |
+| CSV | Archivo descargable con todos los datos y totales |
+| PDF/Imprimir | Modal con vista optimizada para impresión |
+
+### 13.6 Permisos
+
+- **Owner**: Acceso total a todos los reportes y todas las áreas
+- **Primary Admin**: Acceso a reportes de sus áreas asignadas
+- **Otros roles**: Sin acceso
+
+### 13.7 Características de la Interfaz
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Reportes y Exportaciones                                       │
+├─────────────────────────────────────────────────────────────────┤
+│  Configuración del Reporte                                      │
+│  ┌───────────────┬───────────────┬───────────────┐              │
+│  │ Tipo Reporte  │ Rango Fechas  │ Áreas         │              │
+│  │ [Dropdown]    │ [Date-Date]   │ [Multi-sel]   │              │
+│  ├───────────────┼───────────────┼───────────────┤              │
+│  │ Vehículos     │ [Vista Previa] [CSV] [PDF]    │              │
+│  │ [Multi-sel]   │                               │              │
+│  └───────────────┴───────────────────────────────┘              │
+├─────────────────────────────────────────────────────────────────┤
+│  [Salidas] [Mant.] [Costos] [Km] [Vehículos] [Resumen]          │
+│  (Tarjetas de selección visual de tipo de reporte)              │
+├─────────────────────────────────────────────────────────────────┤
+│  Resumen del Reporte                                            │
+│  ┌──────────┬──────────┬──────────┬──────────┐                  │
+│  │ Total    │ Km Total │ Ingresos │ Complet. │                  │
+│  │   25     │  1,234   │ $45,000  │    20    │                  │
+│  └──────────┴──────────┴──────────┴──────────┘                  │
+├─────────────────────────────────────────────────────────────────┤
+│  Resultados                                     [25 registros]  │
+│  ┌─────────────────────────────────────────────────────────────┐│
+│  │ Fecha | Placa | Vehículo | Área | Tipo | Cliente | Km | Tot ││
+│  │───────────────────────────────────────────────────────────────│
+│  │ 2024-01-15 | ABC123 | Toyota Corolla | Norte | Renta | ... ││
+│  │ ...                                                         ││
+│  └─────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 13.8 API Endpoints
+
+| Endpoint | Método | Acción | Descripción |
+|----------|--------|--------|-------------|
+| `api/reports.php` | POST | `get_types` | Obtener tipos de reportes disponibles |
+| `api/reports.php` | POST | `preview` | Generar vista previa del reporte |
+| `api/reports.php` | POST | `export_csv` | Exportar reporte a CSV |
+| `api/reports.php` | POST | `export_pdf` | Preparar reporte para impresión |
+
+### 13.9 Estructura de Respuesta del Reporte
+
+```json
+{
+    "success": true,
+    "report": {
+        "type": "rentals",
+        "title": "Reporte de Salidas y Rentas",
+        "period": "2024-01-01 al 2024-01-31",
+        "generated_at": "2024-01-31 12:00:00",
+        "data": [...],
+        "totals": {
+            "count": 25,
+            "km_total": 1234,
+            "revenue": 45000,
+            "by_type": {"rental": 15, "errand": 8, "other": 2},
+            "by_status": {"returned": 20, "in_progress": 5}
+        },
+        "columns": {
+            "date": "Fecha",
+            "plate": "Placa",
+            ...
+        }
+    }
+}
+```
+
+### 13.10 Historial de Exportaciones
+
+Las exportaciones se registran en `data/reports_log.json`:
+
+```json
+[
+    {
+        "id": "log_abc123",
+        "user_id": "user_123",
+        "report_type": "rentals",
+        "format": "csv",
+        "timestamp": "2024-01-31 12:00:00"
+    }
+]
+```
+
+---
+
 ## Instrucción Inicial
 
 Para comenzar este proyecto desde cero:
@@ -6456,3 +6590,4 @@ Para comenzar este proyecto desde cero:
 6. **Fase 6**: Modificar todas las páginas para filtrar datos según área/vehículo seleccionado
 
 ¿Deseas comenzar con la Fase 1?
+

@@ -833,7 +833,7 @@ class Middleware
             'edit_vehicles' => ['owner', 'admin'],
             'delete_vehicles' => ['owner', 'admin'],
             'complete_maintenances' => ['owner', 'admin'],
-            'view_reports' => ['owner', 'admin'],
+            'view_reports' => ['owner', 'admin', 'primary_admin'],
             'register_rentals' => ['owner', 'admin', 'editor'],
             'checkin_returns' => ['owner', 'admin', 'editor'],
             'register_maintenances' => ['owner', 'admin', 'editor'],
