@@ -14,13 +14,13 @@ require_once __DIR__ . '/config.php';
 Middleware::requireAuth();
 
 // Solo Owner y Primary Admin pueden acceder
-if (!Middleware::hasRole(['owner', 'primary_admin'])) {
+$userRole = Middleware::getUserRole();
+if (!in_array($userRole, ['owner', 'primary_admin', 'admin'])) {
     header('Location: ' . BASE_URL . '/dashboard.php');
     exit;
 }
 
 // Obtener contexto del usuario
-$userRole = Middleware::getUserRole();
 $userId = Middleware::getUserId();
 $isOwner = Middleware::isOwner();
 $selectedAreaId = $_SESSION['selected_area_id'] ?? null;

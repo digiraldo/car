@@ -23,7 +23,8 @@ if (!Middleware::isAuthenticated()) {
 }
 
 // Solo Owner y Primary Admin pueden acceder
-if (!Middleware::hasRole(['owner', 'primary_admin'])) {
+$userRole = Middleware::getUserRole();
+if (!in_array($userRole, ['owner', 'primary_admin', 'admin'])) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Acceso denegado. Solo Owner y Primary Admin pueden generar reportes.']);
     exit;
