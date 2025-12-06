@@ -5,6 +5,7 @@
  * Endpoints para generar y exportar reportes.
  * 
  * Acciones soportadas:
+ * - get_types: Obtener tipos de reportes disponibles
  * - preview: Vista previa del reporte (HTML/JSON)
  * - export_csv: Exportar a CSV
  * - export_pdf: Preparar datos para PDF (impresión)
@@ -13,39 +14,76 @@
  */
 require_once __DIR__ . '/../config.php';
 
-header('Content-Type: application/json');
+// Verificar autenticación via API
+Middleware::apiRequireAuth();
 
-// Verificar autenticación
-if (!Middleware::isAuthenticated()) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'No autenticado']);
-    exit;
-}
+// Configurar respuesta JSON
+header('Content-Type: application/json; charset=utf-8');
 
-// Solo Owner y Primary Admin pueden acceder
+// Obtener contexto del usuario
 $userRole = Middleware::getUserRole();
-if (!in_array($userRole, ['owner', 'primary_admin', 'admin'])) {
+$userId = Middleware::getUserId();
+$isOwner = Middleware::isOwner();
+
+// Solo Owner, Primary Admin y Admin pueden acceder a reportes
+$allowedRoles = ['owner', 'primary_admin', 'admin'];
+if (!in_array($userRole, $allowedRoles)) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Acceso denegado. Solo Owner y Primary Admin pueden generar reportes.']);
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Acceso denegado. Solo Owner, Primary Admin y Admin pueden generar reportes.'
+    ]);
     exit;
 }
 
 // Obtener datos de la solicitud
-$input = json_decode(file_get_contents('php://input'), true);
+$input = json_decode(file_get_contents('php://input'), true) ?? [];
 $action = $input['action'] ?? $_GET['action'] ?? '';
 $filters = $input['filters'] ?? [];
 
 // Validar acción
-if (!in_array($action, ['preview', 'export_csv', 'export_pdf', 'get_types'])) {
+$validActions = ['preview', 'export_csv', 'export_pdf', 'get_types'];
+if (empty($action) || !in_array($action, $validActions)) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Acción no válida']);
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Acción no válida. Acciones permitidas: ' . implode(', ', $validActions)
+    ]);
     exit;
 }
 
+/**
+ * Función auxiliar para aplicar restricciones de área
+ */
+function applyAreaRestrictions(array &$filters, bool $isOwner): void
+{
+    if ($isOwner) {
+        // Owner puede ver todo
+        return;
+    }
+    
+    // Obtener áreas del usuario
+    $userAreas = Middleware::getUserAreas();
+    $userAreaIds = array_column($userAreas, 'id');
+    
+    if (empty($userAreaIds)) {
+        // Si no tiene áreas asignadas, usar array vacío
+        $filters['area_ids'] = [];
+        return;
+    }
+    
+    // Si especificó áreas, filtrar solo las que tiene acceso
+    if (!empty($filters['area_ids'])) {
+        $filters['area_ids'] = array_values(array_intersect($filters['area_ids'], $userAreaIds));
+    } else {
+        // Si no especificó, usar todas sus áreas
+        $filters['area_ids'] = $userAreaIds;
+    }
+}
+
 try {
+    // Inicializar ReportManager
     $reportManager = new ReportManager();
-    $userId = Middleware::getUserId();
-    $isOwner = Middleware::isOwner();
     
     switch ($action) {
         case 'get_types':
@@ -57,19 +95,20 @@ try {
             break;
             
         case 'preview':
-            // Validar filtros requeridos
+            // Validar tipo de reporte
             $reportType = $filters['report_type'] ?? 'rentals';
+            $validTypes = array_keys(ReportManager::getReportTypes());
             
-            // Verificar permisos de área para Primary Admin
-            if (!$isOwner && !empty($filters['area_ids'])) {
-                $userAreaIds = array_column(Middleware::getUserAreas(), 'id');
-                $filters['area_ids'] = array_intersect($filters['area_ids'], $userAreaIds);
+            if (!in_array($reportType, $validTypes)) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Tipo de reporte no válido: ' . $reportType
+                ]);
+                break;
             }
             
-            // Si Primary Admin no especifica áreas, usar solo las suyas
-            if (!$isOwner && empty($filters['area_ids'])) {
-                $filters['area_ids'] = array_column(Middleware::getUserAreas(), 'id');
-            }
+            // Aplicar restricciones de área según rol
+            applyAreaRestrictions($filters, $isOwner);
             
             // Generar reporte
             $report = $reportManager->generateReport($reportType, $filters);
@@ -82,16 +121,18 @@ try {
             
         case 'export_csv':
             $reportType = $filters['report_type'] ?? 'rentals';
+            $validTypes = array_keys(ReportManager::getReportTypes());
             
-            // Aplicar mismas restricciones de área
-            if (!$isOwner && !empty($filters['area_ids'])) {
-                $userAreaIds = array_column(Middleware::getUserAreas(), 'id');
-                $filters['area_ids'] = array_intersect($filters['area_ids'], $userAreaIds);
+            if (!in_array($reportType, $validTypes)) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Tipo de reporte no válido: ' . $reportType
+                ]);
+                break;
             }
             
-            if (!$isOwner && empty($filters['area_ids'])) {
-                $filters['area_ids'] = array_column(Middleware::getUserAreas(), 'id');
-            }
+            // Aplicar restricciones de área
+            applyAreaRestrictions($filters, $isOwner);
             
             // Generar reporte
             $report = $reportManager->generateReport($reportType, $filters);
@@ -102,25 +143,32 @@ try {
             // Registrar exportación
             $reportManager->logExport($userId, $reportType, 'csv');
             
+            // Generar nombre de archivo
+            $startDate = $filters['start_date'] ?? date('Y-m-01');
+            $endDate = $filters['end_date'] ?? date('Y-m-d');
+            $filename = "reporte_{$reportType}_{$startDate}_a_{$endDate}.csv";
+            
             echo json_encode([
                 'success' => true,
                 'csv' => $csv,
-                'filename' => "reporte_{$reportType}_" . date('Y-m-d') . ".csv"
+                'filename' => $filename
             ]);
             break;
             
         case 'export_pdf':
             $reportType = $filters['report_type'] ?? 'rentals';
+            $validTypes = array_keys(ReportManager::getReportTypes());
             
-            // Aplicar mismas restricciones de área
-            if (!$isOwner && !empty($filters['area_ids'])) {
-                $userAreaIds = array_column(Middleware::getUserAreas(), 'id');
-                $filters['area_ids'] = array_intersect($filters['area_ids'], $userAreaIds);
+            if (!in_array($reportType, $validTypes)) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Tipo de reporte no válido: ' . $reportType
+                ]);
+                break;
             }
             
-            if (!$isOwner && empty($filters['area_ids'])) {
-                $filters['area_ids'] = array_column(Middleware::getUserAreas(), 'id');
-            }
+            // Aplicar restricciones de área
+            applyAreaRestrictions($filters, $isOwner);
             
             // Generar reporte
             $report = $reportManager->generateReport($reportType, $filters);
@@ -138,13 +186,21 @@ try {
             
         default:
             http_response_code(400);
-            echo json_encode(['success' => false, 'message' => 'Acción no soportada']);
+            echo json_encode([
+                'success' => false, 
+                'message' => 'Acción no soportada: ' . $action
+            ]);
     }
     
 } catch (Exception $e) {
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'message' => 'Error al generar el reporte: ' . $e->getMessage()
+        'message' => 'Error al generar el reporte: ' . $e->getMessage(),
+        'debug' => DEBUG_MODE ? [
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'trace' => $e->getTraceAsString()
+        ] : null
     ]);
 }
