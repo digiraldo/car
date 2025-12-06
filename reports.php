@@ -400,6 +400,8 @@ document.addEventListener('DOMContentLoaded', function() {
     reportTypeSelect.addEventListener('change', function() {
         const type = this.value;
         updateReportTypeSelection(type);
+        // Generar vista previa automáticamente
+        generateReport();
     });
     
     // Cambiar tipo de reporte desde tarjetas
@@ -408,6 +410,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const type = this.dataset.type;
             reportTypeSelect.value = type;
             updateReportTypeSelection(type);
+            // Generar vista previa automáticamente
+            generateReport();
         });
         
         card.addEventListener('keypress', function(e) {
