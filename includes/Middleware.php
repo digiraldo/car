@@ -957,6 +957,132 @@ class Middleware
     }
     
     // =====================================================
+    // MÉTODOS PARA GESTIÓN DE MANTENIMIENTOS
+    // =====================================================
+    
+    /**
+     * Verificar si el usuario puede gestionar mantenimientos
+     * Owner, Primary Admin, Admin pueden gestionar; Editor solo puede ver
+     * @return bool
+     */
+    public static function canManageMaintenances(): bool
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return false;
+        }
+        
+        // Owner siempre puede
+        if (self::isOwner()) {
+            return true;
+        }
+        
+        // Verificar rol contextual en el área seleccionada
+        $contextualRole = self::getUserRoleInSelectedArea();
+        
+        // Primary Admin, Admin pueden gestionar
+        return in_array($contextualRole, ['primary_admin', 'admin']);
+    }
+    
+    /**
+     * Verificar si el usuario puede crear mantenimientos
+     * @return bool
+     */
+    public static function canCreateMaintenances(): bool
+    {
+        return self::canManageMaintenances();
+    }
+    
+    /**
+     * Verificar si el usuario puede editar un mantenimiento específico
+     * Owner puede editar cualquiera, Admin puede en su área, Editor solo los propios
+     * @param string $areaId ID del área del mantenimiento
+     * @param string $createdBy ID del usuario que creó el mantenimiento
+     * @return bool
+     */
+    public static function canEditMaintenance(string $areaId, string $createdBy): bool
+    {
+        $userRole = $_SESSION['user_role'] ?? '';
+        $userId = self::getUserId();
+        
+        if (!$userRole || !$userId) {
+            return false;
+        }
+        
+        // Owner puede editar cualquier mantenimiento
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Verificar acceso al área
+        if (!self::requireAreaAccess($areaId)) {
+            return false;
+        }
+        
+        // Admin puede editar cualquier mantenimiento de su área
+        if (self::isAreaAdmin($areaId)) {
+            return true;
+        }
+        
+        // Editor solo puede editar sus propios mantenimientos
+        // (si allow_editor_maintenance está habilitado en settings)
+        $settingsFile = ROOT_PATH . '/data/settings.json';
+        $settings = file_exists($settingsFile) ? json_decode(file_get_contents($settingsFile), true) : [];
+        $allowEditorMaintenance = $settings['allow_editor_maintenance'] ?? false;
+        
+        if ($allowEditorMaintenance && $userId === $createdBy) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Verificar si el usuario puede eliminar adjuntos de mantenimiento
+     * Solo Owner, Primary Admin y Admin pueden eliminar
+     * @param string $areaId ID del área del mantenimiento
+     * @return bool
+     */
+    public static function canDeleteAttachment(string $areaId): bool
+    {
+        $userRole = $_SESSION['user_role'] ?? '';
+        
+        if (!$userRole) {
+            return false;
+        }
+        
+        // Owner puede eliminar cualquier adjunto
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Verificar acceso al área
+        if (!self::requireAreaAccess($areaId)) {
+            return false;
+        }
+        
+        // Admin puede eliminar adjuntos en su área
+        return self::isAreaAdmin($areaId);
+    }
+    
+    /**
+     * Verificar si el usuario puede completar/cancelar mantenimientos
+     * @param string $areaId ID del área del mantenimiento
+     * @return bool
+     */
+    public static function canCloseMaintenances(string $areaId): bool
+    {
+        $userRole = $_SESSION['user_role'] ?? '';
+        
+        // Owner puede cerrar cualquier mantenimiento
+        if ($userRole === 'owner') {
+            return true;
+        }
+        
+        // Solo admins del área pueden cerrar
+        return self::isAreaAdmin($areaId);
+    }
+    
+    // =====================================================
     // MÉTODOS PARA ROL DRIVER (CONDUCTOR)
     // =====================================================
     
