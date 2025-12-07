@@ -378,7 +378,7 @@ class MaintenanceManager
         if ($newMaintenance['status'] === 'in_progress') {
             $newMaintenance['started_at'] = date('c');
             $newMaintenance['odometer_start'] = $vehicle['mileage'] ?? 0;
-            $vehicleManager->setStatus($data['vehicle_id'], 'maintenance');
+            $vehicleManager->changeStatus($data['vehicle_id'], 'maintenance');
         }
         
         if ($this->jsonHandler->append($this->dataFile, $newMaintenance)) {
@@ -463,7 +463,7 @@ class MaintenanceManager
         
         $updates['updated_at'] = date('c');
         
-        if ($this->jsonHandler->updateById($this->dataFile, $id, $updates)) {
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
             return [
                 'success' => true, 
                 'message' => 'Mantenimiento actualizado exitosamente',
@@ -516,7 +516,7 @@ class MaintenanceManager
         
         if ($result['success']) {
             // Cambiar estado del vehículo
-            $vehicleManager->setStatus($maintenance['vehicle_id'], 'maintenance');
+            $vehicleManager->changeStatus($maintenance['vehicle_id'], 'maintenance');
             $result['message'] = 'Mantenimiento iniciado. Vehículo marcado como "En Mantenimiento"';
         }
         
@@ -572,7 +572,7 @@ class MaintenanceManager
         if ($result['success']) {
             // Restaurar estado del vehículo y actualizar kilometraje
             $vehicleManager = new VehicleManager();
-            $vehicleManager->setStatus($maintenance['vehicle_id'], 'available');
+            $vehicleManager->changeStatus($maintenance['vehicle_id'], 'available');
             
             // Actualizar kilometraje del vehículo si se proporcionó
             if ($odometerEnd !== null) {
@@ -617,7 +617,7 @@ class MaintenanceManager
         
         if ($result['success'] && $wasInProgress) {
             $vehicleManager = new VehicleManager();
-            $vehicleManager->setStatus($maintenance['vehicle_id'], 'available');
+            $vehicleManager->changeStatus($maintenance['vehicle_id'], 'available');
             $result['message'] = 'Mantenimiento cancelado. Vehículo disponible nuevamente';
         }
         
@@ -642,7 +642,7 @@ class MaintenanceManager
             return ['success' => false, 'message' => 'No se puede eliminar un mantenimiento en progreso'];
         }
         
-        if ($this->jsonHandler->updateById($this->dataFile, $id, [
+        if ($this->jsonHandler->update($this->dataFile, $id, [
             'deleted' => true,
             'updated_at' => date('c')
         ])) {
