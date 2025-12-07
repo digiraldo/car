@@ -223,8 +223,14 @@ class ReportManager
         
         // Filtrar mantenimientos
         $filtered = array_filter($maintenances, function($m) use ($startDate, $endDate, $areaIds, $vehicleIds, $vehicleMap) {
-            $mDate = substr($m['date'] ?? $m['created_at'] ?? '', 0, 10);
+            // Usar scheduled_date o completion_date o created_at
+            $mDate = substr($m['scheduled_date'] ?? $m['completion_date'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) {
+                return false;
+            }
+            
+            // Excluir eliminados
+            if ($m['deleted'] ?? false) {
                 return false;
             }
             
@@ -245,32 +251,58 @@ class ReportManager
         $data = [];
         $totals = [
             'count' => 0,
-            'total_cost' => 0,
-            'by_type' => ['preventive' => 0, 'corrective' => 0, 'emergency' => 0]
+            'total_estimated_cost' => 0,
+            'total_actual_cost' => 0,
+            'by_type' => ['preventive' => 0, 'corrective' => 0, 'inspection' => 0],
+            'by_status' => ['scheduled' => 0, 'in_progress' => 0, 'completed' => 0, 'cancelled' => 0],
+            'by_priority' => ['low' => 0, 'medium' => 0, 'high' => 0, 'urgent' => 0]
         ];
         
         foreach ($filtered as $m) {
             $vehicle = $vehicleMap[$m['vehicle_id']] ?? null;
             $area = $vehicle ? ($areaMap[$vehicle['area_id']] ?? null) : null;
             
+            $estimatedCost = (float)($m['estimated_cost'] ?? 0);
+            $actualCost = (float)($m['actual_cost'] ?? 0);
+            $status = $m['status'] ?? 'scheduled';
+            $type = $m['type'] ?? 'corrective';
+            $priority = $m['priority'] ?? 'medium';
+            
             $data[] = [
                 'id' => $m['id'],
-                'date' => substr($m['date'] ?? $m['created_at'] ?? '', 0, 10),
+                'scheduled_date' => substr($m['scheduled_date'] ?? '', 0, 10),
+                'completion_date' => !empty($m['completion_date']) ? substr($m['completion_date'], 0, 10) : '-',
                 'vehicle' => $vehicle ? ($vehicle['brand'] . ' ' . $vehicle['model']) : 'N/A',
                 'plate' => $vehicle['plate'] ?? 'N/A',
                 'area' => $area['name'] ?? 'Sin área',
-                'type' => $m['type'] ?? 'corrective',
-                'type_label' => $this->getMaintenanceTypeLabel($m['type'] ?? 'corrective'),
+                'type' => $type,
+                'type_label' => $this->getMaintenanceTypeLabel($type),
+                'priority' => $priority,
+                'priority_label' => $this->getMaintenancePriorityLabel($priority),
+                'title' => $m['title'] ?? 'Sin título',
                 'description' => $m['description'] ?? '',
-                'mileage' => $m['mileage'] ?? 0,
-                'cost' => $m['cost'] ?? 0,
+                'odometer_start' => $m['odometer_start'] ?? 0,
+                'odometer_end' => $m['odometer_end'] ?? 0,
+                'estimated_cost' => $estimatedCost,
+                'actual_cost' => $actualCost,
                 'provider' => $m['provider'] ?? '-',
-                'status' => $m['status'] ?? 'completed'
+                'status' => $status,
+                'status_label' => $this->getMaintenanceStatusLabel($status)
             ];
             
             $totals['count']++;
-            $totals['total_cost'] += $m['cost'] ?? 0;
-            $totals['by_type'][$m['type'] ?? 'corrective']++;
+            $totals['total_estimated_cost'] += $estimatedCost;
+            $totals['total_actual_cost'] += ($status === 'completed') ? $actualCost : 0;
+            
+            if (isset($totals['by_type'][$type])) {
+                $totals['by_type'][$type]++;
+            }
+            if (isset($totals['by_status'][$status])) {
+                $totals['by_status'][$status]++;
+            }
+            if (isset($totals['by_priority'][$priority])) {
+                $totals['by_priority'][$priority]++;
+            }
         }
         
         return [
@@ -281,15 +313,18 @@ class ReportManager
             'data' => $data,
             'totals' => $totals,
             'columns' => [
-                'date' => 'Fecha',
+                'scheduled_date' => 'Fecha Programada',
+                'completion_date' => 'Fecha Completado',
                 'plate' => 'Placa',
                 'vehicle' => 'Vehículo',
                 'area' => 'Área',
                 'type_label' => 'Tipo',
-                'description' => 'Descripción',
-                'mileage' => 'Kilometraje',
-                'cost' => 'Costo',
-                'provider' => 'Proveedor'
+                'priority_label' => 'Prioridad',
+                'title' => 'Título',
+                'estimated_cost' => 'Costo Est.',
+                'actual_cost' => 'Costo Real',
+                'provider' => 'Proveedor',
+                'status_label' => 'Estado'
             ]
         ];
     }
@@ -343,9 +378,13 @@ class ReportManager
             $costsByVehicle[$vehicleId]['trips_count']++;
         }
         
-        // Procesar mantenimientos (gastos)
+        // Procesar mantenimientos (gastos) - solo los completados
         foreach ($maintenances as $m) {
-            $mDate = substr($m['date'] ?? $m['created_at'] ?? '', 0, 10);
+            // Excluir eliminados y no completados
+            if ($m['deleted'] ?? false) continue;
+            if (($m['status'] ?? '') !== 'completed') continue;
+            
+            $mDate = substr($m['completion_date'] ?? $m['scheduled_date'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) continue;
             
             $vehicleId = $m['vehicle_id'];
@@ -365,11 +404,15 @@ class ReportManager
                     'rental_income' => 0,
                     'trip_expenses' => 0,
                     'maintenance_cost' => 0,
-                    'trips_count' => 0
+                    'trips_count' => 0,
+                    'maintenances_count' => 0
                 ];
             }
             
-            $costsByVehicle[$vehicleId]['maintenance_cost'] += $m['cost'] ?? 0;
+            // Usar actual_cost si existe, si no estimated_cost
+            $maintenanceCost = (float)($m['actual_cost'] ?? $m['estimated_cost'] ?? 0);
+            $costsByVehicle[$vehicleId]['maintenance_cost'] += $maintenanceCost;
+            $costsByVehicle[$vehicleId]['maintenances_count'] = ($costsByVehicle[$vehicleId]['maintenances_count'] ?? 0) + 1;
         }
         
         // Calcular balance neto
@@ -755,9 +798,32 @@ class ReportManager
         $labels = [
             'preventive' => 'Preventivo',
             'corrective' => 'Correctivo',
+            'inspection' => 'Inspección',
             'emergency' => 'Emergencia'
         ];
         return $labels[$type] ?? $type;
+    }
+    
+    private function getMaintenancePriorityLabel(string $priority): string
+    {
+        $labels = [
+            'low' => 'Baja',
+            'medium' => 'Media',
+            'high' => 'Alta',
+            'urgent' => 'Urgente'
+        ];
+        return $labels[$priority] ?? $priority;
+    }
+    
+    private function getMaintenanceStatusLabel(string $status): string
+    {
+        $labels = [
+            'scheduled' => 'Programado',
+            'in_progress' => 'En Progreso',
+            'completed' => 'Completado',
+            'cancelled' => 'Cancelado'
+        ];
+        return $labels[$status] ?? $status;
     }
     
     private function getVehicleStatusLabel(string $status): string

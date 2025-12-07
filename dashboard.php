@@ -91,6 +91,10 @@ $maintenances = array_values($maintenances);
 // Obtener áreas accesibles del usuario
 $userAreas = Middleware::getUserAreas();
 
+// Instanciar MaintenanceManager para estadísticas
+$maintenanceManager = new MaintenanceManager();
+$maintenanceStats = $maintenanceManager->getStats($accessibleVehicleIds, $selectedAreaId);
+
 // Estadísticas básicas (por ahora sin filtrar por área)
 $totalVehicles = count($vehicles);
 $availableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'available'));
@@ -100,6 +104,13 @@ $unavailableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? 
 
 $activeRentals = count(array_filter($rentals, fn($r) => !isset($r['return_date']) || empty($r['return_date'])));
 $pendingMaintenances = count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'pending'));
+
+// Estadísticas detalladas de mantenimientos
+$scheduledMaintenances = $maintenanceStats['by_status']['scheduled'] ?? 0;
+$inProgressMaintenances = $maintenanceStats['by_status']['in_progress'] ?? 0;
+$completedMaintenances = $maintenanceStats['by_status']['completed'] ?? 0;
+$overdueMaintenances = $maintenanceStats['overdue'] ?? 0;
+$scheduledThisWeek = $maintenanceStats['scheduled_this_week'] ?? 0;
 
 // Obtener vehículos ocupados con detalles de rentas activas
 $occupiedVehiclesData = [];
@@ -373,25 +384,90 @@ include ROOT_PATH . '/views/layout/header.php';
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h5 class="mb-0">
-                        <i class="bi bi-activity me-2 text-primary"></i>Actividad Reciente
+                        <i class="bi bi-tools me-2 text-info"></i>Tareas Pendientes
                     </h5>
+                    <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-info">Ver todo</a>
                 </div>
                 <div class="card-body">
-                    <?php if (empty($rentals) && empty($maintenances)): ?>
+                    <?php if ($maintenanceStats['pending'] === 0 && $activeRentals === 0): ?>
                     <div class="text-center text-muted py-5">
-                        <i class="bi bi-inbox fs-1 d-block mb-3"></i>
-                        <p>No hay actividad reciente</p>
+                        <i class="bi bi-check-circle fs-1 d-block mb-3 text-success"></i>
+                        <p class="mb-0">No hay tareas pendientes</p>
                     </div>
                     <?php else: ?>
                     <div class="list-group list-group-flush">
-                        <div class="list-group-item d-flex align-items-center">
-                            <span class="badge bg-warning me-3"><?= $activeRentals ?></span>
-                            <span>Salidas activas</span>
+                        <?php if ($activeRentals > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-warning text-dark rounded-pill me-3 px-3 py-2"><?= $activeRentals ?></span>
+                                <div>
+                                    <strong>Salidas activas</strong>
+                                    <br><small class="text-muted">Vehículos en uso</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/rentals.php?status=in_progress" class="btn btn-sm btn-outline-warning">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
                         </div>
-                        <div class="list-group-item d-flex align-items-center">
-                            <span class="badge bg-danger me-3"><?= $pendingMaintenances ?></span>
-                            <span>Mantenimientos pendientes</span>
+                        <?php endif; ?>
+                        
+                        <?php if ($overdueMaintenances > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3 border-danger bg-danger bg-opacity-10">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-danger rounded-pill me-3 px-3 py-2"><?= $overdueMaintenances ?></span>
+                                <div>
+                                    <strong class="text-danger">Mantenimientos vencidos</strong>
+                                    <br><small class="text-danger">Requieren atención urgente</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/maintenances.php?status=scheduled" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
                         </div>
+                        <?php endif; ?>
+                        
+                        <?php if ($scheduledMaintenances > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-secondary rounded-pill me-3 px-3 py-2"><?= $scheduledMaintenances ?></span>
+                                <div>
+                                    <strong>Mantenimientos programados</strong>
+                                    <br><small class="text-muted">Pendientes de iniciar</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/maintenances.php?status=scheduled" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <?php if ($inProgressMaintenances > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-info rounded-pill me-3 px-3 py-2"><?= $inProgressMaintenances ?></span>
+                                <div>
+                                    <strong>Mantenimientos en progreso</strong>
+                                    <br><small class="text-muted">En taller/reparación</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/maintenances.php?status=in_progress" class="btn btn-sm btn-outline-info">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <?php if ($scheduledThisWeek > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3 bg-light">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-primary rounded-pill me-3 px-3 py-2"><?= $scheduledThisWeek ?></span>
+                                <div>
+                                    <strong>Esta semana</strong>
+                                    <br><small class="text-muted">Mantenimientos programados</small>
+                                </div>
+                            </div>
+                            <i class="bi bi-calendar-week text-primary fs-4"></i>
+                        </div>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                 </div>
@@ -425,7 +501,7 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
     
     <!-- Accesos rápidos -->
-    <div class="row g-4">
+    <div class="row g-4 mb-4">
         <div class="col-12">
             <div class="card">
                 <div class="card-header">
@@ -464,6 +540,38 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
         </div>
     </div>
+    
+    <!-- Tercera fila: Gráficos de mantenimientos -->
+    <?php if ($maintenanceStats['total'] > 0): ?>
+    <div class="row g-4 mb-4">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="bi bi-graph-up me-2 text-primary"></i>Mantenimientos por Estado
+                    </h5>
+                    <span class="badge bg-info"><?= $maintenanceStats['total'] ?> total</span>
+                </div>
+                <div class="card-body">
+                    <canvas id="maintenanceStatusChart" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="bi bi-wrench me-2 text-warning"></i>Mantenimientos por Tipo
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="maintenanceTypeChart" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($totalVehicles > 0): ?>
@@ -491,6 +599,73 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
+    
+    <?php if ($maintenanceStats['total'] > 0): ?>
+    // Gráfica de mantenimientos por estado
+    const statusCtx = document.getElementById('maintenanceStatusChart').getContext('2d');
+    new Chart(statusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Programados', 'En Progreso', 'Completados', 'Cancelados'],
+            datasets: [{
+                data: [
+                    <?= $maintenanceStats['by_status']['scheduled'] ?? 0 ?>,
+                    <?= $maintenanceStats['by_status']['in_progress'] ?? 0 ?>,
+                    <?= $maintenanceStats['by_status']['completed'] ?? 0 ?>,
+                    <?= $maintenanceStats['by_status']['cancelled'] ?? 0 ?>
+                ],
+                backgroundColor: ['#6c757d', '#ffc107', '#28a745', '#343a40'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+    
+    // Gráfica de mantenimientos por tipo
+    const typeCtx = document.getElementById('maintenanceTypeChart').getContext('2d');
+    new Chart(typeCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Preventivo', 'Correctivo', 'Inspección'],
+            datasets: [{
+                label: 'Cantidad',
+                data: [
+                    <?= $maintenanceStats['by_type']['preventive'] ?? 0 ?>,
+                    <?= $maintenanceStats['by_type']['corrective'] ?? 0 ?>,
+                    <?= $maintenanceStats['by_type']['inspection'] ?? 0 ?>
+                ],
+                backgroundColor: ['#0d6efd', '#dc3545', '#17a2b8'],
+                borderRadius: 8,
+                borderSkipped: false
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1
+                    }
+                }
+            }
+        }
+    });
+    <?php endif; ?>
 });
 </script>
 <?php endif; ?>
