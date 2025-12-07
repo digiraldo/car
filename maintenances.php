@@ -340,14 +340,6 @@ include ROOT_PATH . '/views/layout/header.php';
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($maintenances)): ?>
-                        <tr>
-                            <td colspan="8" class="text-center py-4 text-muted">
-                                <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-                                No hay mantenimientos registrados
-                            </td>
-                        </tr>
-                        <?php else: ?>
                         <?php foreach ($maintenances as $maintenance): ?>
                         <tr data-id="<?= $maintenance['id'] ?>" 
                             data-type="<?= $maintenance['type'] ?>"
@@ -442,7 +434,6 @@ include ROOT_PATH . '/views/layout/header.php';
                             </td>
                         </tr>
                         <?php endforeach; ?>
-                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
