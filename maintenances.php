@@ -363,7 +363,7 @@ include ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td>
                                 <span class="badge badge-<?= $maintenance['type'] ?>">
-                                    <?= $maintenanceTypes[$maintenance['type']] ?? $maintenance['type'] ?>
+                                    <?= $maintenanceTypes[$maintenance['type']]['label'] ?? $maintenance['type'] ?>
                                 </span>
                             </td>
                             <td>
@@ -373,13 +373,13 @@ include ROOT_PATH . '/views/layout/header.php';
                             </td>
                             <td>
                                 <span class="badge badge-<?= $maintenance['status'] ?>">
-                                    <?= $maintenanceStatuses[$maintenance['status']] ?? $maintenance['status'] ?>
+                                    <?= $maintenanceStatuses[$maintenance['status']]['label'] ?? $maintenance['status'] ?>
                                 </span>
                             </td>
                             <td>
                                 <?php $priority = $maintenance['priority'] ?? 'medium'; ?>
                                 <span class="badge badge-priority-<?= $priority ?>">
-                                    <?= $maintenancePriorities[$priority] ?? $priority ?>
+                                    <?= $maintenancePriorities[$priority]['label'] ?? $priority ?>
                                 </span>
                             </td>
                             <td>
@@ -473,8 +473,8 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-md-6 mb-3">
                             <label for="maintenanceType" class="form-label">Tipo <span class="text-danger">*</span></label>
                             <select class="form-select" id="maintenanceType" name="type" required>
-                                <?php foreach ($maintenanceTypes as $key => $label): ?>
-                                <option value="<?= $key ?>"><?= $label ?></option>
+                                <?php foreach ($maintenanceTypes as $key => $typeInfo): ?>
+                                <option value="<?= $key ?>"><?= $typeInfo['label'] ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -483,8 +483,8 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-md-6 mb-3">
                             <label for="maintenancePriority" class="form-label">Prioridad <span class="text-danger">*</span></label>
                             <select class="form-select" id="maintenancePriority" name="priority" required>
-                                <?php foreach ($maintenancePriorities as $key => $label): ?>
-                                <option value="<?= $key ?>" <?= $key === 'medium' ? 'selected' : '' ?>><?= $label ?></option>
+                                <?php foreach ($maintenancePriorities as $key => $priorityInfo): ?>
+                                <option value="<?= $key ?>" <?= $key === 'medium' ? 'selected' : '' ?>><?= $priorityInfo['label'] ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
