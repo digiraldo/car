@@ -5875,6 +5875,84 @@ async function removeAttachment(path) {
 - **VehicleManager:** bloqueo opcional de rentas cuando un vehículo está en `maintenance` (validar en `api/rentals.php`).
 - **Reportes:** inclusión de mantenimientos completados en reportes mensuales.
 
+#### 11.6.1 Validaciones Cruzadas entre Módulos
+
+**IMPORTANTE:** Los módulos de Rentas y Mantenimientos implementan validaciones cruzadas para evitar conflictos:
+
+##### Validación en MaintenanceManager.php
+```php
+// En create() y start():
+// Verificar que el vehículo no tenga una renta activa
+$rentalManager = new RentalManager();
+$activeRental = $rentalManager->getActiveRental($data['vehicle_id']);
+if ($activeRental) {
+    return [
+        'success' => false, 
+        'message' => 'El vehículo tiene una salida activa. Debe completarse antes de crear/iniciar mantenimiento.'
+    ];
+}
+```
+
+##### Validación en RentalManager.php
+```php
+// En create():
+// Verificar que no tenga mantenimiento activo
+$maintenanceManager = new MaintenanceManager();
+if ($maintenanceManager->vehicleHasActiveMaintenance($data['vehicle_id'])) {
+    return [
+        'success' => false, 
+        'message' => 'El vehículo tiene un mantenimiento activo. Debe completarse antes de crear salida.'
+    ];
+}
+```
+
+**Métodos de apoyo existentes:**
+- `RentalManager::getActiveRental(string $vehicleId)` → Obtiene renta activa (status = 'in_progress')
+- `MaintenanceManager::vehicleHasActiveMaintenance(string $vehicleId)` → Verifica si hay mantenimiento en progreso
+- `MaintenanceManager::getActiveMaintenanceForVehicle(string $vehicleId)` → Obtiene mantenimiento activo
+
+#### 11.6.2 Seguimiento de Odómetro
+
+El sistema mantiene un registro del kilometraje a través de múltiples fuentes:
+
+##### Fuentes de Odómetro
+1. **vehicles.json** - Campo `mileage` (registro base del vehículo)
+2. **rentals.json** - `departure.odometer` y `return.odometer` (salidas)
+3. **maintenances.json** - `odometer_start` y `odometer_end` (mantenimientos)
+
+##### API para obtener último odómetro
+```php
+// Endpoint: GET api/maintenances.php?action=get_odometer&vehicle_id=XXX
+// Respuesta:
+{
+    "success": true,
+    "data": {
+        "odometer": 45780,
+        "source": "rental|maintenance|vehicle",
+        "source_date": "2025-01-15T10:30:00+00:00",
+        "vehicle_id": "veh_xxx"
+    }
+}
+```
+
+##### Método MaintenanceManager::getLastOdometerForVehicle()
+```php
+public function getLastOdometerForVehicle(string $vehicleId): array
+// Busca el mayor odómetro registrado entre:
+// - vehicle.mileage (base)
+// - rental.return.odometer (rentas completadas)
+// - rental.departure.odometer (rentas en progreso)
+// - maintenance.odometer_end (mantenimientos completados)
+// - maintenance.odometer_start (mantenimientos en progreso)
+```
+
+##### Auto-llenado en formulario de mantenimientos
+El modal de crear/editar mantenimiento incluye:
+- Campo de odómetro de referencia (solo lectura)
+- Indicador de fuente del dato
+- Botón para refrescar manualmente
+- Carga automática al seleccionar vehículo
+
 ---
 
 ## Fase 12: Dashboard Analítico y KPIs

@@ -515,6 +515,23 @@ include ROOT_PATH . '/views/layout/header.php';
                         </div>
                     </div>
                     
+                    <!-- Kilometraje actual (auto-llenado) -->
+                    <div class="mb-3" id="odometerSection">
+                        <label for="currentOdometer" class="form-label">
+                            <i class="bi bi-speedometer me-1"></i>Kilometraje Actual
+                            <small class="text-muted">(Referencia)</small>
+                        </label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="currentOdometer" name="current_odometer" 
+                                   min="0" step="1" placeholder="Se carga automáticamente" readonly>
+                            <span class="input-group-text">km</span>
+                            <button type="button" class="btn btn-outline-secondary" onclick="refreshOdometer()" title="Actualizar">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                        </div>
+                        <small class="text-muted" id="odometerSource">Seleccione un vehículo</small>
+                    </div>
+                    
                     <div class="row">
                         <!-- Proveedor -->
                         <div class="col-md-6 mb-3">
@@ -704,11 +721,63 @@ function openCreateModal() {
     document.getElementById('maintenanceModalLabel').innerHTML = '<i class="bi bi-tools me-2"></i>Nuevo Mantenimiento';
     document.getElementById('attachmentsSection').style.display = 'none';
     
+    // Limpiar odómetro
+    document.getElementById('currentOdometer').value = '';
+    document.getElementById('odometerSource').textContent = 'Seleccione un vehículo';
+    
     // Establecer fecha de hoy por defecto
     document.getElementById('scheduledDate').value = new Date().toISOString().split('T')[0];
     
     new bootstrap.Modal(document.getElementById('maintenanceModal')).show();
 }
+
+// Cargar odómetro del vehículo seleccionado
+async function loadVehicleOdometer(vehicleId) {
+    if (!vehicleId) {
+        document.getElementById('currentOdometer').value = '';
+        document.getElementById('odometerSource').textContent = 'Seleccione un vehículo';
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php?action=get_odometer&vehicle_id=${vehicleId}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('currentOdometer').value = data.data.odometer;
+            
+            // Mostrar fuente del odómetro
+            const sources = {
+                'vehicle': 'Registro del vehículo',
+                'rental': 'Última salida completada',
+                'maintenance': 'Último mantenimiento'
+            };
+            const sourceText = sources[data.data.source] || data.data.source;
+            const dateText = data.data.source_date ? 
+                ` (${new Date(data.data.source_date).toLocaleDateString('es-ES')})` : '';
+            
+            document.getElementById('odometerSource').innerHTML = 
+                `<i class="bi bi-info-circle me-1"></i>Fuente: ${sourceText}${dateText}`;
+        }
+    } catch (error) {
+        console.error('Error cargando odómetro:', error);
+        document.getElementById('odometerSource').textContent = 'Error al cargar';
+    }
+}
+
+// Actualizar odómetro manualmente
+function refreshOdometer() {
+    const vehicleId = document.getElementById('vehicleId').value;
+    if (vehicleId) {
+        loadVehicleOdometer(vehicleId);
+        showToast('Kilometraje actualizado', 'info');
+    }
+}
+
+// Event listener para cambio de vehículo
+document.getElementById('vehicleId').addEventListener('change', function() {
+    loadVehicleOdometer(this.value);
+});
 
 // Editar mantenimiento
 async function editMaintenance(id) {
@@ -734,6 +803,16 @@ async function editMaintenance(id) {
         document.getElementById('provider').value = m.provider || '';
         document.getElementById('contact').value = m.contact || '';
         document.getElementById('notes').value = m.notes || '';
+        
+        // Cargar odómetro del vehículo
+        loadVehicleOdometer(m.vehicle_id);
+        
+        // Si el mantenimiento tiene odómetro registrado, mostrarlo
+        if (m.odometer_start) {
+            document.getElementById('currentOdometer').value = m.odometer_start;
+            document.getElementById('odometerSource').innerHTML = 
+                '<i class="bi bi-info-circle me-1"></i>Registrado al iniciar mantenimiento';
+        }
         
         document.getElementById('maintenanceModalLabel').innerHTML = '<i class="bi bi-pencil me-2"></i>Editar Mantenimiento';
         document.getElementById('attachmentsSection').style.display = 'block';

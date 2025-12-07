@@ -335,6 +335,16 @@ class MaintenanceManager
             return ['success' => false, 'message' => 'Vehículo no encontrado'];
         }
         
+        // Verificar que el vehículo no tenga una renta activa (validación cruzada)
+        $rentalManager = new RentalManager();
+        $activeRental = $rentalManager->getActiveRental($data['vehicle_id']);
+        if ($activeRental) {
+            return [
+                'success' => false, 
+                'message' => 'El vehículo tiene una salida activa. Debe completarse antes de crear mantenimiento.'
+            ];
+        }
+        
         // Verificar que el vehículo no esté ya en mantenimiento (si se quiere iniciar de inmediato)
         if (($data['status'] ?? 'scheduled') === 'in_progress') {
             if ($vehicle['status'] === 'maintenance') {
@@ -497,6 +507,16 @@ class MaintenanceManager
         
         if (!$vehicle) {
             return ['success' => false, 'message' => 'Vehículo no encontrado'];
+        }
+        
+        // Verificar que el vehículo no tenga una renta activa (validación cruzada)
+        $rentalManager = new RentalManager();
+        $activeRental = $rentalManager->getActiveRental($maintenance['vehicle_id']);
+        if ($activeRental) {
+            return [
+                'success' => false, 
+                'message' => 'El vehículo tiene una salida activa. Debe completarse antes de iniciar mantenimiento.'
+            ];
         }
         
         if ($vehicle['status'] === 'maintenance') {
@@ -912,5 +932,80 @@ class MaintenanceManager
         }
         
         return array_values($maintenances);
+    }
+    
+    /**
+     * Obtener el último odómetro registrado de un vehículo
+     * Busca en mantenimientos completados y rentas completadas
+     * @param string $vehicleId ID del vehículo
+     * @return array Información del último odómetro
+     */
+    public function getLastOdometerForVehicle(string $vehicleId): array
+    {
+        $lastOdometer = 0;
+        $source = 'vehicle';
+        $sourceDate = null;
+        
+        // Obtener kilometraje del vehículo (base)
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($vehicleId);
+        
+        if ($vehicle) {
+            $lastOdometer = (int)($vehicle['mileage'] ?? 0);
+            $source = 'vehicle';
+            $sourceDate = $vehicle['updated_at'] ?? null;
+        }
+        
+        // Buscar en mantenimientos completados
+        $maintenances = $this->getByVehicle($vehicleId);
+        foreach ($maintenances as $m) {
+            if (($m['status'] === 'completed' || $m['status'] === 'in_progress') && !empty($m['odometer_end'])) {
+                $odometerEnd = (int)$m['odometer_end'];
+                if ($odometerEnd > $lastOdometer) {
+                    $lastOdometer = $odometerEnd;
+                    $source = 'maintenance';
+                    $sourceDate = $m['completed_at'] ?? $m['started_at'] ?? null;
+                }
+            }
+            // También revisar odometer_start si está en progreso
+            if ($m['status'] === 'in_progress' && !empty($m['odometer_start'])) {
+                $odometerStart = (int)$m['odometer_start'];
+                if ($odometerStart > $lastOdometer) {
+                    $lastOdometer = $odometerStart;
+                    $source = 'maintenance';
+                    $sourceDate = $m['started_at'] ?? null;
+                }
+            }
+        }
+        
+        // Buscar en rentas completadas
+        $rentalManager = new RentalManager();
+        $rentals = $rentalManager->getByVehicle($vehicleId);
+        foreach ($rentals as $r) {
+            if ($r['status'] === 'completed' && !empty($r['return']['odometer'])) {
+                $returnOdometer = (int)$r['return']['odometer'];
+                if ($returnOdometer > $lastOdometer) {
+                    $lastOdometer = $returnOdometer;
+                    $source = 'rental';
+                    $sourceDate = $r['return']['datetime'] ?? null;
+                }
+            }
+            // También revisar odometer de salida para rentas en progreso
+            if ($r['status'] === 'in_progress' && !empty($r['departure']['odometer'])) {
+                $departureOdometer = (int)$r['departure']['odometer'];
+                if ($departureOdometer > $lastOdometer) {
+                    $lastOdometer = $departureOdometer;
+                    $source = 'rental';
+                    $sourceDate = $r['departure']['datetime'] ?? null;
+                }
+            }
+        }
+        
+        return [
+            'odometer' => $lastOdometer,
+            'source' => $source,
+            'source_date' => $sourceDate,
+            'vehicle_id' => $vehicleId
+        ];
     }
 }

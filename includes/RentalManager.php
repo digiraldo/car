@@ -283,6 +283,15 @@ class RentalManager
             return ['success' => false, 'message' => 'El vehículo ya tiene una salida activa'];
         }
         
+        // Verificar que no tenga mantenimiento activo (validación cruzada)
+        $maintenanceManager = new MaintenanceManager();
+        if ($maintenanceManager->vehicleHasActiveMaintenance($data['vehicle_id'])) {
+            return [
+                'success' => false, 
+                'message' => 'El vehículo tiene un mantenimiento activo. Debe completarse antes de crear salida.'
+            ];
+        }
+        
         // Generar ID único
         $id = 'rental_' . substr(uniqid(), -6);
         

@@ -614,3 +614,7 @@ No ok no necesidad
 - Que al dar click en `vehicles.php` en el boton de Accion de Ver Código QR, abajo del boton Descargar aparezca un boton que abra la url del QR y debajo de este un boton de Copiar la url del codigo QR, me abra el modal de Agregar Vehiculo y no me redirija a otra pagina.
 
 **Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+- Cuando el vehiculo tenga un ingreso en Salidas de Vehículos (rentals.php), no permita crear salidas en Mantenimientos o generar Nuevo Mantenimiento (maintenances.php). Lo anterior que funcione al contrario tambien, que si el vehiculo tiene un ingreso en Mantenimientos, no permita crear salidas en Salidas de Vehículos o generar Nueva Salida.
+- En el modal de Nuevo Mantenimiento (maintenances.php), no aparece el registro del kilometraje actual del vehiculo, que este campo se diligencie automaticamente con el ultimo kilometraje registrado en Salidas de Vehículos (rentals.php) o en el mismo Mantenimiento si ya tiene registros. Recuerda que tambien debe aparecer el campo del kilometraje en el registro de retorno del mantenimiento.
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**

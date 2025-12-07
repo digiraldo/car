@@ -326,6 +326,29 @@ switch ($action) {
         break;
     
     // ==========================================
+    // OBTENER ÚLTIMO ODÓMETRO DE VEHÍCULO
+    // ==========================================
+    case 'get_odometer':
+        $vehicleId = $_GET['vehicle_id'] ?? $input['vehicle_id'] ?? '';
+        
+        if (empty($vehicleId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de vehículo requerido'], 400);
+        }
+        
+        // Verificar acceso al vehículo
+        if (!in_array($vehicleId, $accessibleVehicleIds)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este vehículo'], 403);
+        }
+        
+        $odometerInfo = $maintenanceManager->getLastOdometerForVehicle($vehicleId);
+        
+        jsonResponse([
+            'success' => true,
+            'data' => $odometerInfo
+        ]);
+        break;
+    
+    // ==========================================
     // CREAR MANTENIMIENTO
     // ==========================================
     case 'create':
