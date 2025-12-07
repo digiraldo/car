@@ -1,0 +1,21 @@
+# Seguridad para directorio de adjuntos de mantenimientos
+# Evitar listado de directorios
+Options -Indexes
+
+# Evitar ejecución de scripts PHP
+<FilesMatch "\.php$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Permitir solo tipos de archivo específicos
+<FilesMatch "\.(jpg|jpeg|png|gif|webp|pdf|doc|docx|xls|xlsx)$">
+    Order Allow,Deny
+    Allow from all
+</FilesMatch>
+
+# Proteger archivos ocultos
+<FilesMatch "^\.">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
