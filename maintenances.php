@@ -616,11 +616,14 @@ include ROOT_PATH . '/views/layout/header.php';
                     
                     <!-- Kilometraje -->
                     <div class="mb-3">
-                        <label for="completeOdometer" class="form-label">Kilometraje Actual</label>
+                        <label for="completeOdometer" class="form-label">
+                            <i class="bi bi-speedometer me-1"></i>Kilometraje Final <span class="text-danger">*</span>
+                        </label>
                         <div class="input-group">
-                            <input type="number" class="form-control" id="completeOdometer" name="odometer" min="0">
+                            <input type="number" class="form-control" id="completeOdometer" name="odometer_end" min="0" required>
                             <span class="input-group-text">km</span>
                         </div>
+                        <small class="text-muted" id="completeOdometerRef">Kilometraje inicial: -</small>
                     </div>
                     
                     <!-- Costo Real -->
@@ -984,18 +987,52 @@ async function startMaintenance(id) {
 }
 
 // Mostrar modal de completar
-function completeMaintenance(id) {
+async function completeMaintenance(id) {
     document.getElementById('completeMaintenanceId').value = id;
     document.getElementById('completeMaintenanceForm').reset();
+    
+    // Cargar datos del mantenimiento para mostrar el odómetro inicial
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php?action=get&id=${id}`);
+        const data = await response.json();
+        
+        if (data.success && data.maintenance) {
+            const m = data.maintenance;
+            const odometerStart = m.odometer_start || 0;
+            
+            // Mostrar referencia del odómetro inicial
+            document.getElementById('completeOdometerRef').innerHTML = 
+                `<i class="bi bi-info-circle me-1"></i>Kilometraje inicial: <strong>${odometerStart.toLocaleString()} km</strong>`;
+            
+            // Pre-llenar con el odómetro inicial como mínimo sugerido
+            document.getElementById('completeOdometer').min = odometerStart;
+            document.getElementById('completeOdometer').placeholder = `Mín. ${odometerStart.toLocaleString()} km`;
+            
+            // Si ya tiene costo estimado, mostrarlo como referencia
+            if (m.estimated_cost) {
+                document.getElementById('actualCost').placeholder = `Estimado: $${parseFloat(m.estimated_cost).toFixed(2)}`;
+            }
+        }
+    } catch (error) {
+        console.error('Error cargando datos:', error);
+    }
+    
     new bootstrap.Modal(document.getElementById('completeMaintenanceModal')).show();
 }
 
 // Confirmar completar mantenimiento
 async function confirmComplete() {
     const id = document.getElementById('completeMaintenanceId').value;
-    const odometer = document.getElementById('completeOdometer').value;
+    const odometerEnd = document.getElementById('completeOdometer').value;
     const actualCost = document.getElementById('actualCost').value;
     const completeNotes = document.getElementById('completeNotes').value;
+    
+    // Validar que se ingrese el kilometraje
+    if (!odometerEnd) {
+        showToast('El kilometraje final es requerido', 'warning');
+        document.getElementById('completeOdometer').focus();
+        return;
+    }
     
     try {
         const response = await fetch(`${baseUrl}/api/maintenances.php`, {
@@ -1004,9 +1041,9 @@ async function confirmComplete() {
             body: JSON.stringify({
                 action: 'complete',
                 id: id,
-                odometer: odometer ? parseInt(odometer) : null,
+                odometer_end: parseInt(odometerEnd),
                 actual_cost: actualCost ? parseFloat(actualCost) : null,
-                complete_notes: completeNotes,
+                completion_notes: completeNotes,
                 csrf_token: csrfToken
             })
         });
