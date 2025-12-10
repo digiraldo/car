@@ -5953,6 +5953,22 @@ El modal de crear/editar mantenimiento incluye:
 - Botón para refrescar manualmente
 - Carga automática al seleccionar vehículo
 
+##### Modal de Completar Mantenimiento
+El modal de completar (`completeMaintenanceModal`) incluye:
+- **Kilometraje Final (requerido):** Campo obligatorio que registra el odómetro al finalizar
+- **Referencia del odómetro inicial:** Muestra el `odometer_start` registrado al iniciar
+- **Validación:** El kilometraje final debe ser >= al inicial
+- **Costo Real:** Campo opcional, muestra el estimado como placeholder
+- **Notas de Finalización:** Detalle de trabajos realizados
+
+```javascript
+// Al abrir modal de completar:
+// 1. Cargar datos del mantenimiento via API
+// 2. Mostrar odometer_start como referencia
+// 3. Establecer min del campo = odometer_start
+// 4. Validar antes de enviar
+```
+
 ---
 
 ## Fase 12: Dashboard Analítico y KPIs
