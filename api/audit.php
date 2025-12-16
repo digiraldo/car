@@ -12,14 +12,30 @@
  * Solo accesible para usuarios Owner.
  */
 
-// Limpiar cualquier salida previa y establecer error reporting
+// Desactivar display de errores para evitar HTML en la respuesta JSON
+ini_set('display_errors', 0);
+error_reporting(E_ALL);
+
+// Limpiar cualquier salida previa
 ob_start();
-error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
+
+// Manejador de errores personalizado para capturar errores como JSON
+set_error_handler(function($errno, $errstr, $errfile, $errline) {
+    if (ob_get_level()) ob_clean();
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Error interno del servidor',
+        'debug' => "Error: $errstr en $errfile línea $errline"
+    ]);
+    exit;
+});
 
 require_once __DIR__ . '/../config.php';
 
 // Limpiar cualquier output que se haya generado durante require
-ob_clean();
+if (ob_get_level()) ob_clean();
 
 // Headers para API
 header('Content-Type: application/json; charset=utf-8');
