@@ -676,6 +676,21 @@ include ROOT_PATH . '/views/layout/header.php';
                         <textarea class="form-control" id="completeNotes" name="complete_notes" rows="3" 
                                   placeholder="Trabajos realizados, observaciones..."></textarea>
                     </div>
+                    
+                    <!-- Archivos adjuntos -->
+                    <div class="mb-3">
+                        <label class="form-label">
+                            <i class="bi bi-paperclip me-1"></i>Archivos Adjuntos
+                            <span class="badge bg-secondary ms-1" data-bs-toggle="tooltip" 
+                                  title="Facturas, fotos del trabajo, documentos de garantía, etc.">?</span>
+                        </label>
+                        <input type="file" class="form-control" id="completeAttachments" name="attachments[]" multiple
+                               accept="image/*,.pdf,.doc,.docx,.xls,.xlsx">
+                        <small class="text-muted">Formatos: Imágenes, PDF, Word, Excel (máx. 5MB c/u)</small>
+                        
+                        <!-- Archivos existentes -->
+                        <div id="completeExistingAttachments" class="mt-2"></div>
+                    </div>
                 </form>
             </div>
             <div class="modal-footer">
@@ -927,9 +942,9 @@ async function viewMaintenance(id) {
                 <div class="col-md-6">
                     <h6 class="text-muted mb-2">Información General</h6>
                     <p><strong>Vehículo:</strong> ${m.vehicle?.display_name || 'N/A'}</p>
-                    <p><strong>Tipo:</strong> <span class="badge badge-${m.type}">${maintenanceTypes[m.type] || m.type}</span></p>
-                    <p><strong>Estado:</strong> <span class="badge badge-${m.status}">${maintenanceStatuses[m.status] || m.status}</span></p>
-                    <p><strong>Prioridad:</strong> <span class="badge badge-priority-${m.priority || 'medium'}">${maintenancePriorities[m.priority] || 'Media'}</span></p>
+                    <p><strong>Tipo:</strong> <span class="badge badge-${m.type}">${maintenanceTypes[m.type]?.label || m.type}</span></p>
+                    <p><strong>Estado:</strong> <span class="badge badge-${m.status}">${maintenanceStatuses[m.status]?.label || m.status}</span></p>
+                    <p><strong>Prioridad:</strong> <span class="badge badge-priority-${m.priority || 'medium'}">${maintenancePriorities[m.priority]?.label || 'Media'}</span></p>
                     <p><strong>Descripción:</strong><br>${m.description || 'Sin descripción'}</p>
                 </div>
                 <div class="col-md-6">
@@ -1024,8 +1039,9 @@ async function startMaintenance(id) {
 async function completeMaintenance(id) {
     document.getElementById('completeMaintenanceId').value = id;
     document.getElementById('completeMaintenanceForm').reset();
+    document.getElementById('completeExistingAttachments').innerHTML = '';
     
-    // Cargar datos del mantenimiento para mostrar el odómetro inicial
+    // Cargar datos del mantenimiento para mostrar el odómetro inicial y adjuntos existentes
     try {
         const response = await fetch(`${baseUrl}/api/maintenances.php?action=get&id=${id}`);
         const data = await response.json();
@@ -1046,6 +1062,24 @@ async function completeMaintenance(id) {
             if (m.estimated_cost) {
                 document.getElementById('actualCost').placeholder = `Estimado: $${parseFloat(m.estimated_cost).toFixed(2)}`;
             }
+            
+            // Mostrar adjuntos existentes
+            if (m.attachments && m.attachments.length > 0) {
+                let attachmentsHtml = '<div class="list-group list-group-flush small">';
+                attachmentsHtml += '<div class="list-group-item px-0 py-1 text-muted"><i class="bi bi-folder2-open me-1"></i>Archivos existentes:</div>';
+                m.attachments.forEach(att => {
+                    const icon = getFileIcon(att.type);
+                    attachmentsHtml += `
+                        <a href="${baseUrl}/${att.path}" target="_blank" class="list-group-item list-group-item-action d-flex align-items-center px-2 py-1">
+                            <i class="bi ${icon} me-2 text-primary"></i>
+                            <span class="text-truncate">${att.original_name}</span>
+                            <small class="ms-auto text-muted">${formatFileSize(att.size)}</small>
+                        </a>
+                    `;
+                });
+                attachmentsHtml += '</div>';
+                document.getElementById('completeExistingAttachments').innerHTML = attachmentsHtml;
+            }
         }
     } catch (error) {
         console.error('Error cargando datos:', error);
@@ -1060,6 +1094,7 @@ async function confirmComplete() {
     const odometerEnd = document.getElementById('completeOdometer').value;
     const actualCost = document.getElementById('actualCost').value;
     const completeNotes = document.getElementById('completeNotes').value;
+    const attachmentFiles = document.getElementById('completeAttachments').files;
     
     // Validar que se ingrese el kilometraje
     if (!odometerEnd) {
@@ -1069,6 +1104,7 @@ async function confirmComplete() {
     }
     
     try {
+        // Primero completar el mantenimiento
         const response = await fetch(`${baseUrl}/api/maintenances.php`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1085,6 +1121,28 @@ async function confirmComplete() {
         const data = await response.json();
         
         if (data.success) {
+            // Si hay archivos adjuntos, subirlos
+            if (attachmentFiles.length > 0) {
+                const formData = new FormData();
+                formData.append('action', 'upload_attachment');
+                formData.append('id', id);
+                formData.append('csrf_token', csrfToken);
+                
+                for (let i = 0; i < attachmentFiles.length; i++) {
+                    formData.append('attachments[]', attachmentFiles[i]);
+                }
+                
+                const uploadResponse = await fetch(`${baseUrl}/api/maintenances.php`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const uploadData = await uploadResponse.json();
+                if (!uploadData.success) {
+                    console.warn('Error al subir adjuntos:', uploadData.message);
+                }
+            }
+            
             showToast('Mantenimiento completado', 'success');
             bootstrap.Modal.getInstance(document.getElementById('completeMaintenanceModal')).hide();
             setTimeout(() => location.reload(), 1000);

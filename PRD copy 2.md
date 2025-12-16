@@ -626,6 +626,14 @@ ok
 🟡 Media prioridad: Verificar y completar modal Check-in dinámico
 
 
+
+
+- En el modal de mantenimentos (maintenances.php), al dar click en el boton de ver detalles, me muestra en el modal estos datos que no son o son errror:
+    - Tipo: [object Object]
+    - Estado: [object Object]
+    - Prioridad: [object Object]
+- Cuando el mantenimiento esta en progreso, no veo donde adjuntar algun archivo o imagen cuando abre el modal de Completar Mantenimiento, solo aparece cuando esta en estado Programado y doy clic en el boton de editar.
+
 📌 RECOMENDACIÓN DE PRIORIDADES
 🔴 Alta Prioridad:
 
