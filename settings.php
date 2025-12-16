@@ -1281,13 +1281,7 @@ function renderAuditTable(logs, pagination) {
     const tbody = document.getElementById('auditTableBody');
     
     if (!logs || logs.length === 0) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="5" class="text-center py-4 text-muted">
-                    <i class="bi bi-inbox display-6 d-block mb-2"></i>
-                    No hay registros de auditoría
-                </td>
-            </tr>`;
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><i class="bi bi-inbox display-6 d-block mb-2"></i>No hay registros de auditoría</td></tr>';
         document.getElementById('auditResultsInfo').textContent = 'Sin resultados';
         document.getElementById('auditPagination').innerHTML = '';
         return;
@@ -1315,11 +1309,10 @@ function renderAuditTable(logs, pagination) {
             'editor': '✏️',
             'driver': '🚗'
         };
-        const roleIcon = roleIcons[userRole.toLowerCase()] || '';
+        const roleIcon = roleIcons[userRole.toLowerCase()] || '👤';
         
         // Formatear detalles de forma más legible
         let detailsHtml = '<span class="text-muted">-</span>';
-        let detailsExpanded = '';
         
         if (log.details && Object.keys(log.details).length > 0) {
             const details = log.details;
@@ -1327,7 +1320,7 @@ function renderAuditTable(logs, pagination) {
             
             // Vehículo
             if (details.vehicle_id) {
-                chips.push(\`<span class="badge bg-light text-dark border me-1"><i class="bi bi-car-front me-1"></i>\${details.vehicle_id.substring(8, 14)}</span>\`);
+                chips.push('<span class="badge bg-light text-dark border me-1"><i class="bi bi-car-front me-1"></i>' + details.vehicle_id.substring(0, 8) + '</span>');
             }
             
             // Tipo de operación específica
@@ -1336,86 +1329,70 @@ function renderAuditTable(logs, pagination) {
                     'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro',
                     'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección'
                 };
-                chips.push(\`<span class="badge bg-info text-dark me-1">\${typeLabels[details.type] || details.type}</span>\`);
+                chips.push('<span class="badge bg-info text-dark me-1">' + (typeLabels[details.type] || details.type) + '</span>');
             }
             
             if (details.trip_type) {
                 const tripLabels = { 'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro' };
-                chips.push(\`<span class="badge bg-info text-dark me-1">\${tripLabels[details.trip_type] || details.trip_type}</span>\`);
+                chips.push('<span class="badge bg-info text-dark me-1">' + (tripLabels[details.trip_type] || details.trip_type) + '</span>');
             }
             
             // Kilometraje
             if (details.km_traveled) {
-                chips.push(\`<span class="badge bg-secondary me-1"><i class="bi bi-speedometer2 me-1"></i>\${details.km_traveled} km</span>\`);
+                chips.push('<span class="badge bg-secondary me-1"><i class="bi bi-speedometer2 me-1"></i>' + details.km_traveled + ' km</span>');
             }
             
             // Costo
             if (details.total_cost) {
-                chips.push(\`<span class="badge bg-success me-1">$\${parseFloat(details.total_cost).toFixed(2)}</span>\`);
+                chips.push('<span class="badge bg-success me-1">$' + parseFloat(details.total_cost).toFixed(2) + '</span>');
             }
             
             // Cambios realizados
             if (details.changes && Array.isArray(details.changes)) {
-                const changeCount = details.changes.length;
-                chips.push(\`<span class="badge bg-warning text-dark me-1" data-bs-toggle="tooltip" title="\${details.changes.join(', ')}"><i class="bi bi-pencil me-1"></i>\${changeCount} cambio(s)</span>\`);
+                chips.push('<span class="badge bg-warning text-dark me-1"><i class="bi bi-pencil me-1"></i>' + details.changes.length + ' cambio(s)</span>');
             }
             
             // Backup
             if (details.backup_file) {
-                chips.push(\`<span class="badge bg-warning text-dark me-1"><i class="bi bi-file-zip me-1"></i>\${details.backup_file.substring(0, 15)}...</span>\`);
+                chips.push('<span class="badge bg-warning text-dark me-1"><i class="bi bi-file-zip me-1"></i>backup</span>');
             }
             
             // ID del objetivo
             if (log.target_id && !details.vehicle_id) {
-                chips.push(\`<span class="badge bg-light text-muted border me-1 small">ID: \${log.target_id.substring(0, 10)}...</span>\`);
+                chips.push('<span class="badge bg-light text-muted border me-1 small">ID: ' + log.target_id.substring(0, 8) + '...</span>');
             }
             
-            detailsHtml = chips.length > 0 
-                ? \`<div class="d-flex flex-wrap gap-1">\${chips.join('')}</div>\`
-                : '<span class="text-muted">-</span>';
+            if (chips.length > 0) {
+                detailsHtml = '<div class="d-flex flex-wrap gap-1">' + chips.join('') + '</div>';
+            }
         }
         
-        return \`
-            <tr class="align-middle">
-                <td>
-                    <div class="d-flex flex-column">
-                        <span class="fw-medium">\${formattedDate}</span>
-                        <small class="text-muted"><i class="bi bi-clock me-1"></i>\${formattedTime}</small>
-                    </div>
-                </td>
-                <td>
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="avatar-sm bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                            <span>\${roleIcon || '👤'}</span>
-                        </div>
-                        <div>
-                            <span class="fw-medium d-block">\${userName}</span>
-                            \${userRole ? \`<small class="text-muted text-capitalize">\${userRole.replace('_', ' ')}</small>\` : ''}
-                        </div>
-                    </div>
-                </td>
-                <td>
-                    <span class="badge bg-\${opInfo.badge} d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-\${opInfo.icon}"></i>
-                        <span>\${opInfo.label}</span>
-                    </span>
-                </td>
-                <td>\${detailsHtml}</td>
-                <td>
-                    <code class="small bg-light px-2 py-1 rounded">\${log.ip_address || '-'}</code>
-                </td>
-            </tr>\`;
+        // Construir fila HTML
+        let row = '<tr class="align-middle">';
+        row += '<td><div class="d-flex flex-column"><span class="fw-medium">' + formattedDate + '</span>';
+        row += '<small class="text-muted"><i class="bi bi-clock me-1"></i>' + formattedTime + '</small></div></td>';
+        row += '<td><div class="d-flex align-items-center gap-2">';
+        row += '<div class="avatar-sm bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">';
+        row += '<span>' + roleIcon + '</span></div>';
+        row += '<div><span class="fw-medium d-block">' + userName + '</span>';
+        if (userRole) {
+            row += '<small class="text-muted text-capitalize">' + userRole.replace('_', ' ') + '</small>';
+        }
+        row += '</div></div></td>';
+        row += '<td><span class="badge bg-' + opInfo.badge + ' d-inline-flex align-items-center gap-1">';
+        row += '<i class="bi bi-' + opInfo.icon + '"></i><span>' + opInfo.label + '</span></span></td>';
+        row += '<td>' + detailsHtml + '</td>';
+        row += '<td><code class="small bg-light px-2 py-1 rounded">' + (log.ip_address || '-') + '</code></td>';
+        row += '</tr>';
+        
+        return row;
     }).join('');
-    
-    // Reinicializar tooltips
-    const tooltips = tbody.querySelectorAll('[data-bs-toggle="tooltip"]');
-    tooltips.forEach(el => new bootstrap.Tooltip(el));
     
     // Actualizar info de resultados
     const start = (pagination.current_page - 1) * pagination.per_page + 1;
     const end = Math.min(pagination.current_page * pagination.per_page, pagination.total_items);
     document.getElementById('auditResultsInfo').textContent = 
-        `Mostrando ${start}-${end} de ${pagination.total_items} registros`;
+        'Mostrando ' + start + '-' + end + ' de ' + pagination.total_items + ' registros';
     
     // Renderizar paginación
     renderAuditPagination(pagination);
