@@ -276,46 +276,54 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                 $userAreasList = $userAreasMap[$user['id']] ?? [];
                                 
                                 $roleBadges = [
-                                    'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner'],
-                                    'primary_admin' => ['bg' => 'purple', 'icon' => 'shield-lock-fill', 'text' => 'Admin Ppal'],
-                                    'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin'],
-                                    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor'],
-                                    'driver' => ['bg' => 'warning', 'icon' => 'truck', 'text' => 'Conductor']
+                                    'owner' => ['bg' => 'danger', 'icon' => 'shield-fill', 'text' => 'Owner', 'desc' => 'Acceso total al sistema'],
+                                    'primary_admin' => ['bg' => 'purple', 'icon' => 'shield-lock-fill', 'text' => 'Admin Ppal', 'desc' => 'Administrador principal de área'],
+                                    'admin' => ['bg' => 'success', 'icon' => 'shield-check', 'text' => 'Admin', 'desc' => 'Administrador de área'],
+                                    'editor' => ['bg' => 'info', 'icon' => 'pencil-square', 'text' => 'Editor', 'desc' => 'Editor de contenido'],
+                                    'driver' => ['bg' => 'warning', 'icon' => 'truck', 'text' => 'Conductor', 'desc' => 'Conductor de vehículos']
                                 ];
                                 
                                 if ($user['role'] === 'owner'):
                                     // Usuario Owner: mostrar badge Owner
                                     $badge = $roleBadges['owner'];
                                 ?>
-                                    <span class="badge bg-<?= $badge['bg'] ?>">
+                                    <span class="badge text-bg-<?= $badge['bg'] ?>" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="<?= $badge['desc'] ?>">
                                         <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                     </span>
                                 <?php elseif ($isOwner):
                                     // Vista de Owner: mostrar TODOS los roles contextuales del usuario
                                     if (empty($userAreasList)):
                                 ?>
-                                    <span class="text-muted small">Sin roles asignados</span>
+                                    <span class="text-body-secondary small" data-bs-toggle="tooltip" data-bs-title="Este usuario no tiene roles asignados en ningún área">
+                                        <i class="bi bi-exclamation-circle me-1"></i>Sin roles
+                                    </span>
                                 <?php else:
                                     // Obtener roles únicos del usuario en todas sus áreas
                                     $uniqueRoles = [];
                                     foreach ($userAreasList as $areaInfo) {
                                         $role = $areaInfo['role'];
                                         if (!isset($uniqueRoles[$role])) {
-                                            $uniqueRoles[$role] = 0;
+                                            $uniqueRoles[$role] = [];
                                         }
-                                        $uniqueRoles[$role]++;
+                                        $uniqueRoles[$role][] = $areaInfo['name'];
                                     }
                                     // Ordenar por jerarquía: primary_admin > admin > editor
                                     $roleOrder = ['primary_admin' => 1, 'admin' => 2, 'editor' => 3];
                                     uksort($uniqueRoles, fn($a, $b) => ($roleOrder[$a] ?? 99) - ($roleOrder[$b] ?? 99));
                                 ?>
                                     <div class="d-flex flex-wrap gap-1">
-                                        <?php foreach ($uniqueRoles as $role => $count): 
-                                            $badge = $roleBadges[$role] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($role)];
+                                        <?php foreach ($uniqueRoles as $role => $areaNames): 
+                                            $badge = $roleBadges[$role] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($role), 'desc' => 'Rol de usuario'];
+                                            $areasTooltip = implode(', ', $areaNames);
+                                            $count = count($areaNames);
                                         ?>
-                                            <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
+                                            <span class="badge text-bg-<?= $badge['bg'] ?>" 
+                                                  <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>
+                                                  data-bs-toggle="tooltip" 
+                                                  data-bs-placement="top" 
+                                                  data-bs-title="<?= $badge['desc'] ?> en: <?= htmlspecialchars($areasTooltip) ?>">
                                                 <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
-                                                <?php if ($count > 1): ?><small>(<?= $count ?>)</small><?php endif; ?>
+                                                <?php if ($count > 1): ?><small class="opacity-75">(<?= $count ?>)</small><?php endif; ?>
                                             </span>
                                         <?php endforeach; ?>
                                     </div>
@@ -329,9 +337,13 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                             $displayRole = $userRoleInArea;
                                         }
                                     }
-                                    $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole)];
+                                    $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole), 'desc' => 'Rol de usuario'];
                                 ?>
-                                    <span class="badge bg-<?= $badge['bg'] ?>" <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>>
+                                    <span class="badge text-bg-<?= $badge['bg'] ?>" 
+                                          <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>
+                                          data-bs-toggle="tooltip" 
+                                          data-bs-placement="top" 
+                                          data-bs-title="<?= $badge['desc'] ?> en esta área">
                                         <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                     </span>
                                 <?php endif; ?>
@@ -340,29 +352,44 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                 <?php 
                                 // Para Owner: mostrar todas las áreas del usuario con sus roles
                                 // Para PA/Admin: mostrar solo el área actual seleccionada
+                                $roleAbrev = ['primary_admin' => 'Admin Ppal', 'admin' => 'Admin', 'editor' => 'Editor'];
+                                
                                 if ($isOwner): 
                                     // Comportamiento para Owner: todas las áreas con roles contextuales
                                     if (empty($userAreasList) && $user['role'] !== 'owner'): 
                                 ?>
-                                    <span class="text-muted small">Sin áreas asignadas</span>
-                                <?php elseif ($user['role'] === 'owner'): ?>
-                                    <span class="badge bg-dark">
-                                        <i class="bi bi-globe me-1"></i>Todas las áreas
+                                    <span class="text-body-secondary small" data-bs-toggle="tooltip" data-bs-title="Usuario sin acceso a ningún área">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>Sin áreas
                                     </span>
-                                <?php else: ?>
+                                <?php elseif ($user['role'] === 'owner'): ?>
+                                    <span class="badge text-bg-dark" data-bs-toggle="tooltip" data-bs-title="El propietario tiene acceso total a todas las áreas del sistema">
+                                        <i class="bi bi-globe me-1"></i>Acceso global
+                                    </span>
+                                <?php else: 
+                                    // Generar lista completa para tooltip
+                                    $allAreasTooltip = array_map(function($a) use ($roleAbrev) {
+                                        return $a['name'] . ' (' . ($roleAbrev[$a['role']] ?? $a['role']) . ')';
+                                    }, $userAreasList);
+                                    $totalAreas = count($userAreasList);
+                                ?>
                                     <div class="d-flex flex-wrap gap-1">
-                                        <?php foreach (array_slice($userAreasList, 0, 3) as $area): ?>
-                                            <span class="badge" style="background-color: <?= htmlspecialchars($area['color']) ?>;">
-                                                <?= htmlspecialchars($area['name']) ?>
-                                                <small>(<?php 
-                                                    if ($area['role'] === 'primary_admin') echo 'PA';
-                                                    elseif ($area['role'] === 'admin') echo 'A';
-                                                    else echo 'E';
-                                                ?>)</small>
+                                        <?php foreach (array_slice($userAreasList, 0, 2) as $area): 
+                                            $roleFullName = $roleAbrev[$area['role']] ?? $area['role'];
+                                        ?>
+                                            <span class="badge" 
+                                                  style="background-color: <?= htmlspecialchars($area['color']) ?>;"
+                                                  data-bs-toggle="tooltip"
+                                                  data-bs-title="<?= htmlspecialchars($area['name']) ?>: <?= $roleFullName ?>">
+                                                <i class="bi bi-building me-1"></i><?= htmlspecialchars($area['name']) ?>
                                             </span>
                                         <?php endforeach; ?>
-                                        <?php if (count($userAreasList) > 3): ?>
-                                            <span class="badge bg-secondary">+<?= count($userAreasList) - 3 ?> más</span>
+                                        <?php if ($totalAreas > 2): ?>
+                                            <span class="badge bg-body-secondary text-body border" 
+                                                  data-bs-toggle="tooltip"
+                                                  data-bs-html="true"
+                                                  data-bs-title="<?= htmlspecialchars(implode('<br>', array_slice($allAreasTooltip, 2))) ?>">
+                                                <i class="bi bi-plus-lg me-1"></i><?= $totalAreas - 2 ?> más
+                                            </span>
                                         <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
@@ -370,38 +397,82 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     // Comportamiento para PA/Admin: solo área actual
                                     $currentAreaName = '';
                                     $currentAreaColor = '';
+                                    $vehicleCount = 0;
                                     foreach ($areas as $area) {
                                         if ($area['id'] === $selectedAreaId) {
                                             $currentAreaName = $area['name'];
                                             $currentAreaColor = $area['color'];
+                                            $vehicleCount = count($area['vehicles'] ?? []);
                                             break;
                                         }
                                     }
                                 ?>
-                                    <span class="badge" style="background-color: <?= htmlspecialchars($currentAreaColor) ?>;">
-                                        <?= htmlspecialchars($currentAreaName) ?>
+                                    <span class="badge" 
+                                          style="background-color: <?= htmlspecialchars($currentAreaColor) ?>;"
+                                          data-bs-toggle="tooltip"
+                                          data-bs-title="Área actual con <?= $vehicleCount ?> vehículo(s)">
+                                        <i class="bi bi-building me-1"></i><?= htmlspecialchars($currentAreaName) ?>
                                     </span>
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if ($user['active'] ?? true): ?>
-                                    <span class="badge bg-success-subtle text-success">
+                                <?php 
+                                $isActive = $user['active'] ?? true;
+                                $createdAt = isset($user['created_at']) ? date('d/m/Y', strtotime($user['created_at'])) : 'N/A';
+                                $lastLogin = !empty($user['last_login']) ? date('d/m/Y H:i', strtotime($user['last_login'])) : 'Nunca';
+                                
+                                if ($isActive): 
+                                ?>
+                                    <span class="badge bg-success-subtle text-success" 
+                                          data-bs-toggle="tooltip"
+                                          data-bs-title="Cuenta activa desde <?= $createdAt ?>. Puede acceder al sistema.">
                                         <i class="bi bi-check-circle me-1"></i>Activo
                                     </span>
                                 <?php else: ?>
-                                    <span class="badge bg-danger-subtle text-danger">
+                                    <span class="badge bg-danger-subtle text-danger"
+                                          data-bs-toggle="tooltip"
+                                          data-bs-title="Cuenta desactivada. No puede acceder al sistema.">
                                         <i class="bi bi-x-circle me-1"></i>Inactivo
                                     </span>
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if (!empty($user['last_login'])): ?>
-                                    <small class="text-muted">
-                                        <i class="bi bi-clock me-1"></i>
-                                        <?= date('d/m/Y H:i', strtotime($user['last_login'])) ?>
-                                    </small>
+                                <?php if (!empty($user['last_login'])): 
+                                    $lastLoginDate = new DateTime($user['last_login']);
+                                    $now = new DateTime();
+                                    $diff = $now->diff($lastLoginDate);
+                                    
+                                    // Calcular texto relativo
+                                    if ($diff->days == 0) {
+                                        $relativeTime = 'Hoy';
+                                        $badgeClass = 'text-bg-success';
+                                    } elseif ($diff->days == 1) {
+                                        $relativeTime = 'Ayer';
+                                        $badgeClass = 'text-bg-success';
+                                    } elseif ($diff->days < 7) {
+                                        $relativeTime = 'Hace ' . $diff->days . ' días';
+                                        $badgeClass = 'text-bg-info';
+                                    } elseif ($diff->days < 30) {
+                                        $weeks = floor($diff->days / 7);
+                                        $relativeTime = 'Hace ' . $weeks . ' sem.';
+                                        $badgeClass = 'text-bg-warning';
+                                    } else {
+                                        $months = floor($diff->days / 30);
+                                        $relativeTime = 'Hace ' . $months . ' mes' . ($months > 1 ? 'es' : '');
+                                        $badgeClass = 'text-bg-secondary';
+                                    }
+                                ?>
+                                    <span class="badge <?= $badgeClass ?>"
+                                          data-bs-toggle="tooltip"
+                                          data-bs-title="<?= date('d/m/Y H:i', strtotime($user['last_login'])) ?>">
+                                        <i class="bi bi-clock-history me-1"></i><?= $relativeTime ?>
+                                    </span>
                                 <?php else: ?>
-                                    <small class="text-muted">Nunca</small>
+                                    <span class="badge bg-body-secondary text-body-secondary border"
+                                          data-bs-toggle="tooltip"
+                                          data-bs-title="Este usuario nunca ha iniciado sesión">
+                                        <i class="bi bi-dash-circle me-1"></i>Nunca
+                                    </span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end">
