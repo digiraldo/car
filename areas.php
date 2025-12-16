@@ -100,19 +100,19 @@ require_once ROOT_PATH . '/views/layout/header.php';
                     <!-- Estadísticas -->
                     <div class="row g-2 mb-3">
                         <div class="col-4 text-center">
-                            <div class="p-2 bg-light rounded">
+                            <div class="p-2 bg-light rounded" data-bs-toggle="tooltip" title="Vehículos asignados a esta área">
                                 <div class="fw-bold text-primary"><?= count($area['vehicles'] ?? []) ?></div>
                                 <small class="text-muted">Vehículos</small>
                             </div>
                         </div>
                         <div class="col-4 text-center">
-                            <div class="p-2 bg-light rounded">
+                            <div class="p-2 bg-light rounded" data-bs-toggle="tooltip" title="Usuarios con rol de administrador en esta área">
                                 <div class="fw-bold text-success"><?= count($area['admins'] ?? []) ?></div>
                                 <small class="text-muted">Admins</small>
                             </div>
                         </div>
                         <div class="col-4 text-center">
-                            <div class="p-2 bg-light rounded">
+                            <div class="p-2 bg-light rounded" data-bs-toggle="tooltip" title="Usuarios con rol de editor en esta área">
                                 <div class="fw-bold text-info"><?= count($area['editors'] ?? []) ?></div>
                                 <small class="text-muted">Editores</small>
                             </div>
@@ -134,17 +134,19 @@ require_once ROOT_PATH . '/views/layout/header.php';
                 <div class="card-footer bg-transparent border-top-0">
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" 
-                                onclick="openEditModal('<?= $area['id'] ?>')">
+                                onclick="openEditModal('<?= $area['id'] ?>')"
+                                data-bs-toggle="tooltip" data-bs-placement="top" title="Editar información del área">
                             <i class="bi bi-pencil me-1"></i>Editar
                         </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" 
-                                onclick="openUsersModal('<?= $area['id'] ?>')" title="Gestionar usuarios">
+                                onclick="openUsersModal('<?= $area['id'] ?>')" 
+                                data-bs-toggle="tooltip" data-bs-placement="top" title="Gestionar administradores y editores">
                             <i class="bi bi-people"></i>
                         </button>
                         <?php if (empty($area['vehicles'])): ?>
                         <button type="button" class="btn btn-outline-danger btn-sm" 
                                 onclick="confirmDelete('<?= $area['id'] ?>', '<?= htmlspecialchars(addslashes($area['name'])) ?>')" 
-                                title="Eliminar">
+                                data-bs-toggle="tooltip" data-bs-placement="top" title="Eliminar área">
                             <i class="bi bi-trash"></i>
                         </button>
                         <?php endif; ?>

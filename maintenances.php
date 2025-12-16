@@ -361,14 +361,14 @@ include ROOT_PATH . '/views/layout/header.php';
                 <table id="maintenancesTable" class="table table-hover mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>Vehículo</th>
-                            <th>Tipo</th>
-                            <th>Descripción</th>
-                            <th>Estado</th>
-                            <th>Prioridad</th>
-                            <th>Fecha Prog.</th>
-                            <th>Proveedor</th>
-                            <th class="text-end">Acciones</th>
+                            <th data-bs-toggle="tooltip" title="Vehículo asignado al mantenimiento">Vehículo</th>
+                            <th data-bs-toggle="tooltip" title="Tipo de mantenimiento: Preventivo, Correctivo o Inspección">Tipo</th>
+                            <th data-bs-toggle="tooltip" title="Descripción del trabajo a realizar">Descripción</th>
+                            <th data-bs-toggle="tooltip" title="Estado actual: Programado, En Progreso, Completado o Cancelado">Estado</th>
+                            <th data-bs-toggle="tooltip" title="Nivel de urgencia: Baja, Media, Alta o Urgente">Prioridad</th>
+                            <th data-bs-toggle="tooltip" title="Fecha programada para el mantenimiento">Fecha Prog.</th>
+                            <th data-bs-toggle="tooltip" title="Taller o proveedor del servicio">Proveedor</th>
+                            <th class="text-end" data-bs-toggle="tooltip" title="Ver detalles, iniciar, completar o cancelar mantenimiento">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -399,7 +399,9 @@ include ROOT_PATH . '/views/layout/header.php';
                                 </span>
                             </td>
                             <td>
-                                <div class="text-truncate" style="max-width: 200px;" title="<?= htmlspecialchars($maintenance['description'] ?? '') ?>">
+                                <div class="text-truncate" style="max-width: 200px;" 
+                                     data-bs-toggle="tooltip" data-bs-placement="top"
+                                     title="<?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>">
                                     <?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>
                                 </div>
                             </td>
@@ -428,7 +430,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <div class="btn-group">
                                     <button type="button" class="btn btn-sm btn-outline-info" 
                                             onclick="viewMaintenance('<?= $maintenance['id'] ?>')" 
-                                            title="Ver detalles">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Ver detalles">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                     
@@ -436,12 +438,12 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <?php if ($maintenance['status'] === 'scheduled'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary" 
                                             onclick="startMaintenance('<?= $maintenance['id'] ?>')" 
-                                            title="Iniciar">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Iniciar mantenimiento">
                                         <i class="bi bi-play-fill"></i>
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" 
                                             onclick="editMaintenance('<?= $maintenance['id'] ?>')" 
-                                            title="Editar">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <?php endif; ?>
@@ -449,7 +451,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <?php if ($maintenance['status'] === 'in_progress'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-success" 
                                             onclick="completeMaintenance('<?= $maintenance['id'] ?>')" 
-                                            title="Completar">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Completar mantenimiento">
                                         <i class="bi bi-check-lg"></i>
                                     </button>
                                     <?php endif; ?>
@@ -457,7 +459,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <?php if (in_array($maintenance['status'], ['scheduled', 'in_progress']) && $canManage): ?>
                                     <button type="button" class="btn btn-sm btn-outline-danger" 
                                             onclick="cancelMaintenance('<?= $maintenance['id'] ?>')" 
-                                            title="Cancelar">
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Cancelar mantenimiento">
                                         <i class="bi bi-x-lg"></i>
                                     </button>
                                     <?php endif; ?>
