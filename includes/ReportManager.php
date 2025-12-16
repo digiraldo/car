@@ -223,8 +223,8 @@ class ReportManager
         
         // Filtrar mantenimientos
         $filtered = array_filter($maintenances, function($m) use ($startDate, $endDate, $areaIds, $vehicleIds, $vehicleMap) {
-            // Usar scheduled_date o completion_date o created_at
-            $mDate = substr($m['scheduled_date'] ?? $m['completion_date'] ?? $m['created_at'] ?? '', 0, 10);
+            // Usar scheduled_date o completed_at o created_at
+            $mDate = substr($m['scheduled_date'] ?? $m['completed_at'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) {
                 return false;
             }
@@ -251,6 +251,7 @@ class ReportManager
         $data = [];
         $totals = [
             'count' => 0,
+            'total_cost' => 0,
             'total_estimated_cost' => 0,
             'total_actual_cost' => 0,
             'by_type' => ['preventive' => 0, 'corrective' => 0, 'inspection' => 0],
@@ -271,7 +272,7 @@ class ReportManager
             $data[] = [
                 'id' => $m['id'],
                 'scheduled_date' => substr($m['scheduled_date'] ?? '', 0, 10),
-                'completion_date' => !empty($m['completion_date']) ? substr($m['completion_date'], 0, 10) : '-',
+                'completed_at' => !empty($m['completed_at']) ? substr($m['completed_at'], 0, 10) : '-',
                 'vehicle' => $vehicle ? ($vehicle['brand'] . ' ' . $vehicle['model']) : 'N/A',
                 'plate' => $vehicle['plate'] ?? 'N/A',
                 'area' => $area['name'] ?? 'Sin área',
@@ -279,8 +280,7 @@ class ReportManager
                 'type_label' => $this->getMaintenanceTypeLabel($type),
                 'priority' => $priority,
                 'priority_label' => $this->getMaintenancePriorityLabel($priority),
-                'title' => $m['title'] ?? 'Sin título',
-                'description' => $m['description'] ?? '',
+                'description' => $m['description'] ?? 'Sin descripción',
                 'odometer_start' => $m['odometer_start'] ?? 0,
                 'odometer_end' => $m['odometer_end'] ?? 0,
                 'estimated_cost' => $estimatedCost,
@@ -293,6 +293,7 @@ class ReportManager
             $totals['count']++;
             $totals['total_estimated_cost'] += $estimatedCost;
             $totals['total_actual_cost'] += ($status === 'completed') ? $actualCost : 0;
+            $totals['total_cost'] += ($status === 'completed') ? ($actualCost > 0 ? $actualCost : $estimatedCost) : 0;
             
             if (isset($totals['by_type'][$type])) {
                 $totals['by_type'][$type]++;
@@ -314,13 +315,13 @@ class ReportManager
             'totals' => $totals,
             'columns' => [
                 'scheduled_date' => 'Fecha Programada',
-                'completion_date' => 'Fecha Completado',
+                'completed_at' => 'Fecha Completado',
                 'plate' => 'Placa',
                 'vehicle' => 'Vehículo',
                 'area' => 'Área',
                 'type_label' => 'Tipo',
                 'priority_label' => 'Prioridad',
-                'title' => 'Título',
+                'description' => 'Descripción',
                 'estimated_cost' => 'Costo Est.',
                 'actual_cost' => 'Costo Real',
                 'provider' => 'Proveedor',
@@ -384,7 +385,7 @@ class ReportManager
             if ($m['deleted'] ?? false) continue;
             if (($m['status'] ?? '') !== 'completed') continue;
             
-            $mDate = substr($m['completion_date'] ?? $m['scheduled_date'] ?? $m['created_at'] ?? '', 0, 10);
+            $mDate = substr($m['completed_at'] ?? $m['scheduled_date'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) continue;
             
             $vehicleId = $m['vehicle_id'];
