@@ -1318,48 +1318,108 @@ function renderAuditTable(logs, pagination) {
             const details = log.details;
             const chips = [];
             
-            // Vehículo
+            // Vehículo con placa si está disponible
             if (details.vehicle_id) {
-                chips.push('<span class="badge bg-light text-dark border me-1"><i class="bi bi-car-front me-1"></i>' + details.vehicle_id.substring(0, 8) + '</span>');
+                let vehicleLabel = details.plate || details.vehicle_id.substring(0, 8);
+                chips.push('<span class="badge bg-primary me-1" title="Vehículo"><i class="bi bi-car-front me-1"></i>' + vehicleLabel + '</span>');
             }
             
-            // Tipo de operación específica
-            if (details.type) {
-                const typeLabels = {
-                    'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro',
-                    'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección'
-                };
-                chips.push('<span class="badge bg-info text-dark me-1">' + (typeLabels[details.type] || details.type) + '</span>');
-            }
-            
+            // Tipo de operación específica (rentas/viajes)
             if (details.trip_type) {
                 const tripLabels = { 'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro' };
-                chips.push('<span class="badge bg-info text-dark me-1">' + (tripLabels[details.trip_type] || details.trip_type) + '</span>');
+                const tripIcons = { 'rental': 'currency-dollar', 'errand': 'briefcase', 'other': 'three-dots' };
+                chips.push('<span class="badge bg-info text-dark me-1" title="Tipo de viaje"><i class="bi bi-' + (tripIcons[details.trip_type] || 'tag') + ' me-1"></i>' + (tripLabels[details.trip_type] || details.trip_type) + '</span>');
+            }
+            
+            // Tipo de mantenimiento
+            if (details.type && !details.trip_type) {
+                const typeLabels = {
+                    'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección'
+                };
+                const typeIcons = { 'preventive': 'shield-check', 'corrective': 'wrench', 'inspection': 'search' };
+                if (typeLabels[details.type]) {
+                    chips.push('<span class="badge bg-info text-dark me-1" title="Tipo de mantenimiento"><i class="bi bi-' + (typeIcons[details.type] || 'tag') + ' me-1"></i>' + typeLabels[details.type] + '</span>');
+                }
+            }
+            
+            // Cliente o responsable
+            if (details.customer_name || details.responsible_name) {
+                const personName = details.customer_name || details.responsible_name;
+                chips.push('<span class="badge bg-light text-dark border me-1" title="Cliente/Responsable"><i class="bi bi-person me-1"></i>' + personName + '</span>');
+            }
+            
+            // Destino
+            if (details.destination) {
+                chips.push('<span class="badge bg-light text-dark border me-1" title="Destino"><i class="bi bi-geo-alt me-1"></i>' + (details.destination.length > 20 ? details.destination.substring(0, 20) + '...' : details.destination) + '</span>');
+            }
+            
+            // Descripción del mantenimiento
+            if (details.description) {
+                chips.push('<span class="badge bg-light text-dark border me-1" title="' + details.description + '"><i class="bi bi-card-text me-1"></i>' + (details.description.length > 25 ? details.description.substring(0, 25) + '...' : details.description) + '</span>');
             }
             
             // Kilometraje
             if (details.km_traveled) {
-                chips.push('<span class="badge bg-secondary me-1"><i class="bi bi-speedometer2 me-1"></i>' + details.km_traveled + ' km</span>');
+                chips.push('<span class="badge bg-secondary me-1" title="Kilometraje recorrido"><i class="bi bi-speedometer2 me-1"></i>' + details.km_traveled + ' km</span>');
+            }
+            
+            // Kilometraje inicio/fin
+            if (details.km_start && details.km_end) {
+                chips.push('<span class="badge bg-secondary me-1" title="Km inicio → fin"><i class="bi bi-arrow-left-right me-1"></i>' + details.km_start + ' → ' + details.km_end + '</span>');
             }
             
             // Costo
             if (details.total_cost) {
-                chips.push('<span class="badge bg-success me-1">$' + parseFloat(details.total_cost).toFixed(2) + '</span>');
+                chips.push('<span class="badge bg-success me-1" title="Costo total"><i class="bi bi-cash me-1"></i>$' + parseFloat(details.total_cost).toFixed(2) + '</span>');
+            }
+            
+            // Costo del mantenimiento
+            if (details.cost && !details.total_cost) {
+                chips.push('<span class="badge bg-success me-1" title="Costo"><i class="bi bi-cash me-1"></i>$' + parseFloat(details.cost).toFixed(2) + '</span>');
+            }
+            
+            // Taller/Proveedor
+            if (details.provider) {
+                chips.push('<span class="badge bg-light text-dark border me-1" title="Proveedor/Taller"><i class="bi bi-building me-1"></i>' + details.provider + '</span>');
+            }
+            
+            // Usuario afectado (para operaciones de usuarios)
+            if (details.username) {
+                chips.push('<span class="badge bg-dark me-1" title="Usuario"><i class="bi bi-person-badge me-1"></i>' + details.username + '</span>');
+            }
+            
+            // Rol del usuario afectado
+            if (details.role && !details.username) {
+                const roleLabels = { 'owner': 'Propietario', 'admin': 'Admin', 'editor': 'Editor', 'driver': 'Conductor' };
+                chips.push('<span class="badge bg-secondary me-1" title="Rol asignado"><i class="bi bi-shield me-1"></i>' + (roleLabels[details.role] || details.role) + '</span>');
             }
             
             // Cambios realizados
-            if (details.changes && Array.isArray(details.changes)) {
-                chips.push('<span class="badge bg-warning text-dark me-1"><i class="bi bi-pencil me-1"></i>' + details.changes.length + ' cambio(s)</span>');
+            if (details.changes && Array.isArray(details.changes) && details.changes.length > 0) {
+                const changesTitle = details.changes.join(', ');
+                chips.push('<span class="badge bg-warning text-dark me-1" title="Campos modificados: ' + changesTitle + '"><i class="bi bi-pencil-square me-1"></i>' + details.changes.length + ' cambio(s)</span>');
             }
             
             // Backup
             if (details.backup_file) {
-                chips.push('<span class="badge bg-warning text-dark me-1"><i class="bi bi-file-zip me-1"></i>backup</span>');
+                chips.push('<span class="badge bg-warning text-dark me-1" title="Archivo: ' + details.backup_file + '"><i class="bi bi-file-zip me-1"></i>Backup</span>');
             }
             
-            // ID del objetivo
-            if (log.target_id && !details.vehicle_id) {
-                chips.push('<span class="badge bg-light text-muted border me-1 small">ID: ' + log.target_id.substring(0, 8) + '...</span>');
+            // Área
+            if (details.area_name) {
+                chips.push('<span class="badge bg-light text-dark border me-1" title="Área"><i class="bi bi-building me-1"></i>' + details.area_name + '</span>');
+            }
+            
+            // Estado nuevo (para cambios de estado)
+            if (details.new_status) {
+                const statusLabels = { 'scheduled': 'Programado', 'in_progress': 'En progreso', 'completed': 'Completado', 'cancelled': 'Cancelado' };
+                const statusColors = { 'scheduled': 'info', 'in_progress': 'warning', 'completed': 'success', 'cancelled': 'danger' };
+                chips.push('<span class="badge bg-' + (statusColors[details.new_status] || 'secondary') + ' me-1" title="Nuevo estado"><i class="bi bi-arrow-right-circle me-1"></i>' + (statusLabels[details.new_status] || details.new_status) + '</span>');
+            }
+            
+            // ID del objetivo (solo si no hay otra información más útil)
+            if (log.target_id && chips.length === 0) {
+                chips.push('<span class="badge bg-light text-muted border me-1 small" title="ID del registro">ID: ' + log.target_id.substring(0, 8) + '...</span>');
             }
             
             if (chips.length > 0) {
