@@ -598,6 +598,13 @@ include ROOT_PATH . '/views/layout/header.php';
                             </select>
                         </div>
                         <div class="col-md-2">
+                            <label class="form-label">Usuario</label>
+                            <select class="form-select" id="filterUser">
+                                <option value="">Todos los usuarios</option>
+                                <!-- Se carga dinámicamente -->
+                            </select>
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label">Desde</label>
                             <input type="date" class="form-control" id="filterDateFrom">
                         </div>
@@ -607,12 +614,15 @@ include ROOT_PATH . '/views/layout/header.php';
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Dirección IP</label>
-                            <input type="text" class="form-control" id="filterIp" placeholder="Ej: 192.168.1.1">
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button type="button" class="btn btn-primary w-100" id="btnApplyFilters">
-                                <i class="bi bi-search me-1"></i>Buscar
-                            </button>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="filterIp" placeholder="Ej: 192.168.1.1">
+                                <button type="button" class="btn btn-primary" id="btnApplyFilters" data-bs-toggle="tooltip" title="Aplicar filtros">
+                                    <i class="bi bi-search"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnClearFilters" data-bs-toggle="tooltip" title="Limpiar filtros">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1157,7 +1167,37 @@ const auditPerPage = 25;
 document.getElementById('audit-tab')?.addEventListener('shown.bs.tab', function() {
     loadAuditLogs();
     loadAuditSummary();
+    loadAuditUsers();
 });
+
+// Cargar usuarios para filtro de auditoría
+async function loadAuditUsers() {
+    const select = document.getElementById('filterUser');
+    if (!select || select.options.length > 1) return; // Ya cargados
+    
+    try {
+        const formData = new FormData();
+        formData.append('action', 'list');
+        
+        const response = await fetch(`${baseUrl}/api/users.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.users) {
+            data.users.forEach(user => {
+                const option = document.createElement('option');
+                option.value = user.id;
+                option.textContent = `${user.full_name} (${user.username})`;
+                select.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('Error al cargar usuarios para filtro:', error);
+    }
+}
 
 // Mapeo de operaciones a etiquetas legibles
 const operationLabels = {
@@ -1199,6 +1239,7 @@ async function loadAuditLogs(page = 1) {
             page: page,
             per_page: auditPerPage,
             operation: document.getElementById('filterOperation')?.value || '',
+            user_id: document.getElementById('filterUser')?.value || '',
             date_from: document.getElementById('filterDateFrom')?.value || '',
             date_to: document.getElementById('filterDateTo')?.value || '',
             ip_address: document.getElementById('filterIp')?.value || ''
@@ -1260,47 +1301,115 @@ function renderAuditTable(logs, pagination) {
         };
         
         const date = new Date(log.timestamp);
-        const formattedDate = date.toLocaleDateString('es-ES') + ' ' + 
-                              date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        const formattedDate = date.toLocaleDateString('es-ES');
+        const formattedTime = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
         
-        const userName = log.user_info?.name || log.user_id;
+        const userName = log.user_info?.name || log.user_id || 'Sistema';
         const userRole = log.user_info?.role || '';
         
-        // Formatear detalles
-        let detailsHtml = '-';
+        // Iconos de rol
+        const roleIcons = {
+            'owner': '👑',
+            'primary_admin': '🛡️',
+            'admin': '⚙️',
+            'editor': '✏️',
+            'driver': '🚗'
+        };
+        const roleIcon = roleIcons[userRole.toLowerCase()] || '';
+        
+        // Formatear detalles de forma más legible
+        let detailsHtml = '<span class="text-muted">-</span>';
+        let detailsExpanded = '';
+        
         if (log.details && Object.keys(log.details).length > 0) {
-            const detailItems = [];
-            if (log.details.vehicle_id) detailItems.push(`Vehículo: ${log.details.vehicle_id.substring(0, 8)}...`);
-            if (log.details.trip_type) detailItems.push(`Tipo: ${log.details.trip_type}`);
-            if (log.details.type) detailItems.push(`Tipo: ${log.details.type}`);
-            if (log.details.total_cost) detailItems.push(`Costo: $${log.details.total_cost}`);
-            if (log.details.km_traveled) detailItems.push(`${log.details.km_traveled} km`);
-            if (log.details.backup_file) detailItems.push(`Archivo: ${log.details.backup_file.substring(0, 20)}...`);
-            if (log.target_id) detailItems.push(`ID: ${log.target_id.substring(0, 12)}...`);
+            const details = log.details;
+            const chips = [];
             
-            detailsHtml = detailItems.length > 0 
-                ? `<small class="text-muted">${detailItems.join(' | ')}</small>`
-                : '<small class="text-muted">-</small>';
+            // Vehículo
+            if (details.vehicle_id) {
+                chips.push(\`<span class="badge bg-light text-dark border me-1"><i class="bi bi-car-front me-1"></i>\${details.vehicle_id.substring(8, 14)}</span>\`);
+            }
+            
+            // Tipo de operación específica
+            if (details.type) {
+                const typeLabels = {
+                    'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro',
+                    'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección'
+                };
+                chips.push(\`<span class="badge bg-info text-dark me-1">\${typeLabels[details.type] || details.type}</span>\`);
+            }
+            
+            if (details.trip_type) {
+                const tripLabels = { 'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro' };
+                chips.push(\`<span class="badge bg-info text-dark me-1">\${tripLabels[details.trip_type] || details.trip_type}</span>\`);
+            }
+            
+            // Kilometraje
+            if (details.km_traveled) {
+                chips.push(\`<span class="badge bg-secondary me-1"><i class="bi bi-speedometer2 me-1"></i>\${details.km_traveled} km</span>\`);
+            }
+            
+            // Costo
+            if (details.total_cost) {
+                chips.push(\`<span class="badge bg-success me-1">$\${parseFloat(details.total_cost).toFixed(2)}</span>\`);
+            }
+            
+            // Cambios realizados
+            if (details.changes && Array.isArray(details.changes)) {
+                const changeCount = details.changes.length;
+                chips.push(\`<span class="badge bg-warning text-dark me-1" data-bs-toggle="tooltip" title="\${details.changes.join(', ')}"><i class="bi bi-pencil me-1"></i>\${changeCount} cambio(s)</span>\`);
+            }
+            
+            // Backup
+            if (details.backup_file) {
+                chips.push(\`<span class="badge bg-warning text-dark me-1"><i class="bi bi-file-zip me-1"></i>\${details.backup_file.substring(0, 15)}...</span>\`);
+            }
+            
+            // ID del objetivo
+            if (log.target_id && !details.vehicle_id) {
+                chips.push(\`<span class="badge bg-light text-muted border me-1 small">ID: \${log.target_id.substring(0, 10)}...</span>\`);
+            }
+            
+            detailsHtml = chips.length > 0 
+                ? \`<div class="d-flex flex-wrap gap-1">\${chips.join('')}</div>\`
+                : '<span class="text-muted">-</span>';
         }
         
-        return `
-            <tr>
+        return \`
+            <tr class="align-middle">
                 <td>
-                    <small>${formattedDate}</small>
+                    <div class="d-flex flex-column">
+                        <span class="fw-medium">\${formattedDate}</span>
+                        <small class="text-muted"><i class="bi bi-clock me-1"></i>\${formattedTime}</small>
+                    </div>
                 </td>
                 <td>
-                    <span class="fw-medium">${userName}</span>
-                    ${userRole ? `<br><small class="text-muted">${userRole}</small>` : ''}
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="avatar-sm bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <span>\${roleIcon || '👤'}</span>
+                        </div>
+                        <div>
+                            <span class="fw-medium d-block">\${userName}</span>
+                            \${userRole ? \`<small class="text-muted text-capitalize">\${userRole.replace('_', ' ')}</small>\` : ''}
+                        </div>
+                    </div>
                 </td>
                 <td>
-                    <span class="badge bg-${opInfo.badge}">
-                        <i class="bi bi-${opInfo.icon} me-1"></i>${opInfo.label}
+                    <span class="badge bg-\${opInfo.badge} d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-\${opInfo.icon}"></i>
+                        <span>\${opInfo.label}</span>
                     </span>
                 </td>
-                <td>${detailsHtml}</td>
-                <td><code class="small">${log.ip_address || '-'}</code></td>
-            </tr>`;
+                <td>\${detailsHtml}</td>
+                <td>
+                    <code class="small bg-light px-2 py-1 rounded">\${log.ip_address || '-'}</code>
+                </td>
+            </tr>\`;
     }).join('');
+    
+    // Reinicializar tooltips
+    const tooltips = tbody.querySelectorAll('[data-bs-toggle="tooltip"]');
+    tooltips.forEach(el => new bootstrap.Tooltip(el));
     
     // Actualizar info de resultados
     const start = (pagination.current_page - 1) * pagination.per_page + 1;
@@ -1444,6 +1553,16 @@ document.getElementById('btnApplyFilters')?.addEventListener('click', function()
     loadAuditLogs(1);
 });
 
+// Limpiar filtros
+document.getElementById('btnClearFilters')?.addEventListener('click', function() {
+    document.getElementById('filterOperation').value = '';
+    document.getElementById('filterUser').value = '';
+    document.getElementById('filterDateFrom').value = '';
+    document.getElementById('filterDateTo').value = '';
+    document.getElementById('filterIp').value = '';
+    loadAuditLogs(1);
+});
+
 // Refrescar
 document.getElementById('btnRefreshAudit')?.addEventListener('click', function() {
     loadAuditLogs(auditCurrentPage);
@@ -1460,6 +1579,7 @@ document.getElementById('btnExportAudit')?.addEventListener('click', async funct
         const filters = {
             action: 'export',
             operation: document.getElementById('filterOperation')?.value || '',
+            user_id: document.getElementById('filterUser')?.value || '',
             date_from: document.getElementById('filterDateFrom')?.value || '',
             date_to: document.getElementById('filterDateTo')?.value || ''
         };

@@ -5746,8 +5746,26 @@ El sistema permite adjuntar archivos en diferentes momentos del ciclo de vida de
 | `scheduled` | Modal Edición | "Editar Mantenimiento" | Sección de adjuntos con drag & drop al final del formulario |
 | `in_progress` | Botón dedicado | "Archivos Adjuntos" (modal independiente) | Botón de clip (📎) en acciones de la tabla |
 | `in_progress` | Modal Completar | "Completar Mantenimiento" | Sección de adjuntos + visualización de existentes |
-| `completed` | Solo lectura | "Ver Detalles" | Lista de adjuntos descargables |
+| `completed` | Botón dedicado | "Archivos Adjuntos" (modal independiente) | Botón de clip (📎) para agregar facturas/documentos tardíos |
+| `completed` | Ver Detalles | "Ver Detalles" | Lista de adjuntos descargables |
 | `cancelled` | Solo lectura | "Ver Detalles" | Lista de adjuntos descargables |
+
+##### Indicador Visual de Adjuntos en Tabla
+
+La tabla de mantenimientos muestra un indicador visual (badge) cuando existen archivos adjuntos:
+
+```html
+<!-- Columna Estado con badge de adjuntos -->
+<td>
+    <span class="badge bg-success">Completado</span>
+    <!-- Badge de adjuntos si existen -->
+    <span class="badge bg-secondary ms-1" title="3 archivos adjuntos">
+        <i class="bi bi-paperclip"></i> 3
+    </span>
+</td>
+```
+
+Esto permite al usuario identificar rápidamente qué mantenimientos tienen documentación adjunta sin necesidad de abrir el modal de detalles.
 
 ##### Botones de Acción por Estado
 
@@ -5770,8 +5788,9 @@ El sistema permite adjuntar archivos en diferentes momentos del ciclo de vida de
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ ESTADO: completed (Completado)                                              │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ Botones: [👁 Ver]                                                           │
+│ Botones: [👁 Ver] [📎 Adjuntar]                                             │
 │          * Ver detalles muestra adjuntos como lista descargable             │
+│          * Adjuntar permite agregar facturas/recibos tardíos                │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -6492,6 +6511,116 @@ Generar reportes ejecutivos descargables con la información consolidada de rent
 
 - Registrar en `data/audit_log.json` las operaciones sensibles: creación/edición de rentas, mantenimientos, backups y restauraciones, con timestamp, usuario, IP y detalles relevantes.
 - Exponer un endpoint protegido (`api/audit.php`) para consultar logs resumidos (solo Owner).
+
+### 14.4 Mejoras de Visualización de Auditoría (UX Enhancement)
+
+#### 14.4.1 Filtros de Búsqueda Mejorados
+
+La sección de filtros incluye:
+
+| Filtro | Tipo | Descripción |
+|--------|------|-------------|
+| Tipo de Operación | Select con optgroups | Agrupado por categorías: Rentas, Mantenimientos, Backups, Usuarios, Sesiones |
+| Usuario | Select dinámico | Lista de usuarios cargada desde API `/api/users.php` |
+| Desde/Hasta | Input date | Rango de fechas para filtrar |
+| Dirección IP | Input text | Filtrar por IP específica |
+
+```html
+<!-- Estructura de filtros mejorada -->
+<div class="row g-3">
+    <div class="col-md-3">
+        <select id="filterOperation">
+            <optgroup label="Rentas/Viajes">...</optgroup>
+            <optgroup label="Mantenimientos">...</optgroup>
+            ...
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select id="filterUser">
+            <!-- Carga dinámica desde API -->
+        </select>
+    </div>
+    <div class="col-md-2"><input type="date" id="filterDateFrom"></div>
+    <div class="col-md-2"><input type="date" id="filterDateTo"></div>
+    <div class="col-md-3">
+        <div class="input-group">
+            <input type="text" id="filterIp">
+            <button id="btnApplyFilters"><i class="bi bi-search"></i></button>
+            <button id="btnClearFilters"><i class="bi bi-x-lg"></i></button>
+        </div>
+    </div>
+</div>
+```
+
+#### 14.4.2 Tabla de Auditoría Mejorada
+
+La tabla muestra información enriquecida con:
+
+```javascript
+// Mapeo de operaciones con colores e iconos
+const operationLabels = {
+    'rental_create': { label: 'Crear renta/viaje', badge: 'success', icon: 'plus-circle' },
+    'rental_update': { label: 'Actualizar renta', badge: 'info', icon: 'pencil' },
+    'rental_checkin': { label: 'Check-in', badge: 'primary', icon: 'box-arrow-in-right' },
+    'rental_delete': { label: 'Eliminar renta', badge: 'danger', icon: 'trash' },
+    'maintenance_create': { label: 'Crear mantenimiento', badge: 'success', icon: 'plus-circle' },
+    // ... etc.
+};
+```
+
+**Características visuales:**
+- **Badges con colores semánticos**: Verde para creación, Azul para actualización, Rojo para eliminación
+- **Iconos descriptivos**: Cada tipo de operación tiene su icono correspondiente
+- **Usuario con rol badge**: Nombre del usuario + badge indicando su rol (owner/admin/editor)
+- **IP con icono de red**: Visualización clara de la dirección IP
+- **Detalles expandibles**: Click para ver/ocultar detalles JSON formateados
+
+```html
+<!-- Ejemplo de fila de tabla mejorada -->
+<tr>
+    <td>
+        <div class="d-flex flex-column">
+            <span class="fw-medium">{fecha}</span>
+            <small class="text-muted">{hora}</small>
+        </div>
+    </td>
+    <td>
+        <span class="badge bg-{color}">
+            <i class="bi bi-{icon} me-1"></i>{operacion}
+        </span>
+    </td>
+    <td>
+        <span class="fw-medium">{nombre_usuario}</span><br>
+        <span class="badge bg-secondary">{rol}</span>
+    </td>
+    <td>
+        <span class="text-muted"><i class="bi bi-hdd-network me-1"></i>{ip}</span>
+    </td>
+    <td>
+        <button class="btn btn-sm btn-outline-info" onclick="toggleDetails('{id}')">
+            <i class="bi bi-info-circle"></i>
+        </button>
+    </td>
+</tr>
+<!-- Fila de detalles expandible -->
+<tr id="details_{id}" style="display:none">
+    <td colspan="5">
+        <div class="card bg-light">
+            <!-- Detalles formateados key:value -->
+        </div>
+    </td>
+</tr>
+```
+
+#### 14.4.3 Funcionalidades Adicionales
+
+| Acción | Botón | Descripción |
+|--------|-------|-------------|
+| Buscar | `btnApplyFilters` | Aplica todos los filtros seleccionados |
+| Limpiar | `btnClearFilters` | Resetea todos los filtros y recarga la tabla |
+| Refrescar | `btnRefreshAudit` | Recarga datos sin modificar filtros |
+| Exportar CSV | `btnExportAudit` | Exporta resultados filtrados a archivo CSV |
+| Limpiar logs | `btnCleanupAudit` | Modal para eliminar logs antiguos (con confirmación) |
 
 ---
 

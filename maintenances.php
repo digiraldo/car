@@ -399,10 +399,18 @@ include ROOT_PATH . '/views/layout/header.php';
                                 </span>
                             </td>
                             <td>
-                                <div class="text-truncate" style="max-width: 200px;" 
-                                     data-bs-toggle="tooltip" data-bs-placement="top"
-                                     title="<?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>">
-                                    <?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="text-truncate" style="max-width: 180px;" 
+                                         data-bs-toggle="tooltip" data-bs-placement="top"
+                                         title="<?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>">
+                                        <?= htmlspecialchars($maintenance['description'] ?? 'Sin descripción') ?>
+                                    </div>
+                                    <?php if (!empty($maintenance['attachments'])): ?>
+                                    <span class="badge bg-light text-dark border" 
+                                          data-bs-toggle="tooltip" title="<?= count($maintenance['attachments']) ?> archivo(s) adjunto(s)">
+                                        <i class="bi bi-paperclip"></i> <?= count($maintenance['attachments']) ?>
+                                    </span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td>
@@ -461,6 +469,17 @@ include ROOT_PATH . '/views/layout/header.php';
                                             onclick="completeMaintenance('<?= $maintenance['id'] ?>')" 
                                             data-bs-toggle="tooltip" data-bs-placement="top" title="Completar mantenimiento">
                                         <i class="bi bi-check-lg"></i>
+                                    </button>
+                                    <?php endif; ?>
+                                    
+                                    <?php if ($maintenance['status'] === 'completed'): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                            onclick="openAttachmentsModal('<?= $maintenance['id'] ?>')" 
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Ver/Agregar adjuntos">
+                                        <i class="bi bi-paperclip"></i>
+                                        <?php if (!empty($maintenance['attachments'])): ?>
+                                        <span class="badge bg-success rounded-pill"><?= count($maintenance['attachments']) ?></span>
+                                        <?php endif; ?>
                                     </button>
                                     <?php endif; ?>
                                     

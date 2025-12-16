@@ -642,8 +642,9 @@ ok
 
 
 - Ahora requiero una forma mas intuitiva de ver los archivos adjuntos en los mantenimientos, ya que al parecer hay dos formas diferentes de adjuntar los archivos, una es al crear el mantenimiento y otra es al editar el mantenimiento, pero no veo una forma clara de ver todos los archivos adjuntos en un solo lugar.
-- Tambien quiro que cuando el mantebnimiento este en estado Completado, permita adjuntar mas archivos, ya que en ocaciones llega la factura, recibo o imagenes de las piezas reemplazadas despues de la reparacion.
-**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+- Tambien quiero que cuando el mantenimiento este en estado Completado, permita adjuntar mas archivos, ya que en ocaciones llega la factura, recibo o imagenes de las piezas reemplazadas despues de la reparacion.
+- Mejora la visualizacion de la tabla de Auditoria ya que no se entiende muy bien lo que muestra la tabla, ademas de que no se puede filtrar por fechas o por usuario.
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione y que sea adaptable a computadoras y dispositivos moviles**
 
 
 📌 RECOMENDACIÓN DE PRIORIDADES
