@@ -15,7 +15,14 @@
  * Solo accesible para usuarios Owner.
  */
 
+// Limpiar cualquier salida previa y establecer error reporting
+ob_start();
+error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
+
 require_once __DIR__ . '/../config.php';
+
+// Limpiar cualquier output que se haya generado durante require
+ob_clean();
 
 // Headers para API
 header('Content-Type: application/json; charset=utf-8');
@@ -25,7 +32,13 @@ header('Content-Type: application/json; charset=utf-8');
  */
 function jsonResponse(array $data, int $code = 200): void
 {
+    // Limpiar cualquier salida previa
+    if (ob_get_level()) {
+        ob_clean();
+    }
+    
     http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
 }
