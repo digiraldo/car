@@ -151,6 +151,11 @@ include ROOT_PATH . '/views/layout/header.php';
                 <?php endif; ?>
             </button>
         </li>
+        <li class="nav-item">
+            <button class="nav-link" id="audit-tab" data-bs-toggle="tab" data-bs-target="#audit" type="button">
+                <i class="bi bi-shield-check me-1"></i>Auditoría
+            </button>
+        </li>
         <?php endif; ?>
     </ul>
     
@@ -510,7 +515,210 @@ include ROOT_PATH . '/views/layout/header.php';
                 </ul>
             </div>
         </div>
+        
+        <!-- Tab de Auditoría -->
+        <div class="tab-pane fade" id="audit" role="tabpanel">
+            <!-- Resumen de Auditoría -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-6">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #6f42c1, #e83e8c);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-journal-text stat-icon"></i>
+                            <div class="stat-value" id="auditTotalLogs">-</div>
+                            <div class="stat-label">Total Registros</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #28a745, #20c997);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-calendar-event stat-icon"></i>
+                            <div class="stat-value small" id="auditLastEntry">-</div>
+                            <div class="stat-label">Última Actividad</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #17a2b8, #138496);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-person-check stat-icon"></i>
+                            <div class="stat-value" id="auditActiveUsers">-</div>
+                            <div class="stat-label">Usuarios Activos</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-activity stat-icon"></i>
+                            <div class="stat-value" id="auditTodayOps">-</div>
+                            <div class="stat-label">Operaciones Hoy</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Filtros -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <i class="bi bi-funnel me-2"></i>Filtros de Búsqueda
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Tipo de Operación</label>
+                            <select class="form-select" id="filterOperation">
+                                <option value="">Todas las operaciones</option>
+                                <optgroup label="Rentas/Viajes">
+                                    <option value="rental_create">Crear renta/viaje</option>
+                                    <option value="rental_update">Actualizar renta/viaje</option>
+                                    <option value="rental_checkin">Check-in de renta</option>
+                                    <option value="rental_delete">Eliminar renta/viaje</option>
+                                </optgroup>
+                                <optgroup label="Mantenimientos">
+                                    <option value="maintenance_create">Crear mantenimiento</option>
+                                    <option value="maintenance_update">Actualizar mantenimiento</option>
+                                    <option value="maintenance_delete">Eliminar mantenimiento</option>
+                                </optgroup>
+                                <optgroup label="Backups">
+                                    <option value="backup_create">Crear backup</option>
+                                    <option value="backup_restore">Restaurar backup</option>
+                                    <option value="backup_delete">Eliminar backup</option>
+                                </optgroup>
+                                <optgroup label="Usuarios">
+                                    <option value="user_create">Crear usuario</option>
+                                    <option value="user_update">Actualizar usuario</option>
+                                    <option value="user_delete">Eliminar usuario</option>
+                                </optgroup>
+                                <optgroup label="Sesiones">
+                                    <option value="login_success">Inicio de sesión</option>
+                                    <option value="login_failed">Inicio fallido</option>
+                                    <option value="logout">Cierre de sesión</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Desde</label>
+                            <input type="date" class="form-control" id="filterDateFrom">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Hasta</label>
+                            <input type="date" class="form-control" id="filterDateTo">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Dirección IP</label>
+                            <input type="text" class="form-control" id="filterIp" placeholder="Ej: 192.168.1.1">
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="button" class="btn btn-primary w-100" id="btnApplyFilters">
+                                <i class="bi bi-search me-1"></i>Buscar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Acciones -->
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <span class="text-muted" id="auditResultsInfo">Cargando registros...</span>
+                </div>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-outline-success" id="btnExportAudit" data-bs-toggle="tooltip" title="Exportar a CSV">
+                        <i class="bi bi-download me-1"></i>Exportar CSV
+                    </button>
+                    <button type="button" class="btn btn-outline-danger" id="btnCleanupAudit" data-bs-toggle="tooltip" title="Limpiar logs antiguos">
+                        <i class="bi bi-trash3 me-1"></i>Limpiar
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" id="btnRefreshAudit" data-bs-toggle="tooltip" title="Actualizar">
+                        <i class="bi bi-arrow-clockwise"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Tabla de Logs -->
+            <div class="card">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped mb-0" id="auditTable">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th style="width: 150px;">Fecha/Hora</th>
+                                    <th style="width: 150px;">Usuario</th>
+                                    <th style="width: 180px;">Operación</th>
+                                    <th>Detalles</th>
+                                    <th style="width: 120px;">IP</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody">
+                                <tr>
+                                    <td colspan="5" class="text-center py-4">
+                                        <div class="spinner-border text-primary" role="status">
+                                            <span class="visually-hidden">Cargando...</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <nav aria-label="Paginación de auditoría">
+                        <ul class="pagination pagination-sm justify-content-center mb-0" id="auditPagination">
+                        </ul>
+                    </nav>
+                </div>
+            </div>
+            
+            <!-- Info de Auditoría -->
+            <div class="alert alert-info mt-4">
+                <h6 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Sobre el Sistema de Auditoría</h6>
+                <ul class="mb-0 small">
+                    <li>Se registran automáticamente las operaciones sensibles: creación, edición y eliminación de rentas, mantenimientos y backups.</li>
+                    <li>Cada registro incluye: fecha/hora, usuario, dirección IP y detalles de la operación.</li>
+                    <li>Los logs se mantienen por 90 días por defecto. Use la opción "Limpiar" para eliminar registros antiguos.</li>
+                    <li>Puede exportar los logs filtrados a CSV para análisis externo.</li>
+                </ul>
+            </div>
+        </div>
         <?php endif; ?>
+    </div>
+</div>
+
+<!-- Modal de Limpieza de Auditoría -->
+<div class="modal fade" id="cleanupAuditModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-trash3 me-2"></i>Limpiar Logs de Auditoría
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Seleccione cuántos días de registros desea conservar. Los más antiguos serán eliminados permanentemente.</p>
+                <div class="mb-3">
+                    <label for="auditKeepDays" class="form-label">Mantener registros de los últimos:</label>
+                    <select class="form-select" id="auditKeepDays">
+                        <option value="30">30 días</option>
+                        <option value="60">60 días</option>
+                        <option value="90" selected>90 días</option>
+                        <option value="180">180 días</option>
+                        <option value="365">365 días</option>
+                    </select>
+                </div>
+                <div class="alert alert-warning mb-0">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    Los registros eliminados no se pueden recuperar.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmCleanupAudit">
+                    <i class="bi bi-trash3 me-2"></i>Limpiar Logs
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -938,5 +1146,396 @@ function showToast(message, type = 'info') {
     
     toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
 }
+
+// ========================================
+// SISTEMA DE AUDITORÍA
+// ========================================
+let auditCurrentPage = 1;
+const auditPerPage = 25;
+
+// Cargar auditoría al activar la pestaña
+document.getElementById('audit-tab')?.addEventListener('shown.bs.tab', function() {
+    loadAuditLogs();
+    loadAuditSummary();
+});
+
+// Mapeo de operaciones a etiquetas legibles
+const operationLabels = {
+    'rental_create': { label: 'Crear renta/viaje', badge: 'success', icon: 'plus-circle' },
+    'rental_update': { label: 'Actualizar renta', badge: 'info', icon: 'pencil' },
+    'rental_checkin': { label: 'Check-in', badge: 'primary', icon: 'box-arrow-in-right' },
+    'rental_delete': { label: 'Eliminar renta', badge: 'danger', icon: 'trash' },
+    'maintenance_create': { label: 'Crear mantenimiento', badge: 'success', icon: 'plus-circle' },
+    'maintenance_update': { label: 'Actualizar mantenimiento', badge: 'info', icon: 'pencil' },
+    'maintenance_delete': { label: 'Eliminar mantenimiento', badge: 'danger', icon: 'trash' },
+    'backup_create': { label: 'Crear backup', badge: 'success', icon: 'cloud-upload' },
+    'backup_restore': { label: 'Restaurar backup', badge: 'warning', icon: 'arrow-counterclockwise' },
+    'backup_delete': { label: 'Eliminar backup', badge: 'danger', icon: 'trash' },
+    'user_create': { label: 'Crear usuario', badge: 'success', icon: 'person-plus' },
+    'user_update': { label: 'Actualizar usuario', badge: 'info', icon: 'person-gear' },
+    'user_delete': { label: 'Eliminar usuario', badge: 'danger', icon: 'person-x' },
+    'login_success': { label: 'Inicio de sesión', badge: 'success', icon: 'box-arrow-in-right' },
+    'login_failed': { label: 'Inicio fallido', badge: 'danger', icon: 'x-circle' },
+    'logout': { label: 'Cierre de sesión', badge: 'secondary', icon: 'box-arrow-right' }
+};
+
+// Cargar logs de auditoría
+async function loadAuditLogs(page = 1) {
+    auditCurrentPage = page;
+    const tbody = document.getElementById('auditTableBody');
+    
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="5" class="text-center py-4">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Cargando...</span>
+                </div>
+            </td>
+        </tr>`;
+    
+    try {
+        const filters = {
+            action: 'list',
+            page: page,
+            per_page: auditPerPage,
+            operation: document.getElementById('filterOperation')?.value || '',
+            date_from: document.getElementById('filterDateFrom')?.value || '',
+            date_to: document.getElementById('filterDateTo')?.value || '',
+            ip_address: document.getElementById('filterIp')?.value || ''
+        };
+        
+        const formData = new FormData();
+        Object.keys(filters).forEach(key => formData.append(key, filters[key]));
+        
+        const response = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            renderAuditTable(data.logs, data.pagination);
+        } else {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="text-center py-4 text-danger">
+                        <i class="bi bi-exclamation-triangle me-2"></i>${data.message || 'Error al cargar'}
+                    </td>
+                </tr>`;
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center py-4 text-danger">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Error de conexión
+                </td>
+            </tr>`;
+    }
+}
+
+// Renderizar tabla de auditoría
+function renderAuditTable(logs, pagination) {
+    const tbody = document.getElementById('auditTableBody');
+    
+    if (!logs || logs.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center py-4 text-muted">
+                    <i class="bi bi-inbox display-6 d-block mb-2"></i>
+                    No hay registros de auditoría
+                </td>
+            </tr>`;
+        document.getElementById('auditResultsInfo').textContent = 'Sin resultados';
+        document.getElementById('auditPagination').innerHTML = '';
+        return;
+    }
+    
+    tbody.innerHTML = logs.map(log => {
+        const opInfo = operationLabels[log.operation] || { 
+            label: log.operation, 
+            badge: 'secondary', 
+            icon: 'circle' 
+        };
+        
+        const date = new Date(log.timestamp);
+        const formattedDate = date.toLocaleDateString('es-ES') + ' ' + 
+                              date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        
+        const userName = log.user_info?.name || log.user_id;
+        const userRole = log.user_info?.role || '';
+        
+        // Formatear detalles
+        let detailsHtml = '-';
+        if (log.details && Object.keys(log.details).length > 0) {
+            const detailItems = [];
+            if (log.details.vehicle_id) detailItems.push(`Vehículo: ${log.details.vehicle_id.substring(0, 8)}...`);
+            if (log.details.trip_type) detailItems.push(`Tipo: ${log.details.trip_type}`);
+            if (log.details.type) detailItems.push(`Tipo: ${log.details.type}`);
+            if (log.details.total_cost) detailItems.push(`Costo: $${log.details.total_cost}`);
+            if (log.details.km_traveled) detailItems.push(`${log.details.km_traveled} km`);
+            if (log.details.backup_file) detailItems.push(`Archivo: ${log.details.backup_file.substring(0, 20)}...`);
+            if (log.target_id) detailItems.push(`ID: ${log.target_id.substring(0, 12)}...`);
+            
+            detailsHtml = detailItems.length > 0 
+                ? `<small class="text-muted">${detailItems.join(' | ')}</small>`
+                : '<small class="text-muted">-</small>';
+        }
+        
+        return `
+            <tr>
+                <td>
+                    <small>${formattedDate}</small>
+                </td>
+                <td>
+                    <span class="fw-medium">${userName}</span>
+                    ${userRole ? `<br><small class="text-muted">${userRole}</small>` : ''}
+                </td>
+                <td>
+                    <span class="badge bg-${opInfo.badge}">
+                        <i class="bi bi-${opInfo.icon} me-1"></i>${opInfo.label}
+                    </span>
+                </td>
+                <td>${detailsHtml}</td>
+                <td><code class="small">${log.ip_address || '-'}</code></td>
+            </tr>`;
+    }).join('');
+    
+    // Actualizar info de resultados
+    const start = (pagination.current_page - 1) * pagination.per_page + 1;
+    const end = Math.min(pagination.current_page * pagination.per_page, pagination.total_items);
+    document.getElementById('auditResultsInfo').textContent = 
+        `Mostrando ${start}-${end} de ${pagination.total_items} registros`;
+    
+    // Renderizar paginación
+    renderAuditPagination(pagination);
+}
+
+// Renderizar paginación
+function renderAuditPagination(pagination) {
+    const container = document.getElementById('auditPagination');
+    
+    if (pagination.total_pages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    let html = '';
+    
+    // Botón anterior
+    html += `
+        <li class="page-item ${pagination.current_page === 1 ? 'disabled' : ''}">
+            <a class="page-link" href="#" onclick="loadAuditLogs(${pagination.current_page - 1}); return false;">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+        </li>`;
+    
+    // Páginas
+    const startPage = Math.max(1, pagination.current_page - 2);
+    const endPage = Math.min(pagination.total_pages, pagination.current_page + 2);
+    
+    if (startPage > 1) {
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="loadAuditLogs(1); return false;">1</a></li>`;
+        if (startPage > 2) {
+            html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        }
+    }
+    
+    for (let i = startPage; i <= endPage; i++) {
+        html += `
+            <li class="page-item ${i === pagination.current_page ? 'active' : ''}">
+                <a class="page-link" href="#" onclick="loadAuditLogs(${i}); return false;">${i}</a>
+            </li>`;
+    }
+    
+    if (endPage < pagination.total_pages) {
+        if (endPage < pagination.total_pages - 1) {
+            html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        }
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="loadAuditLogs(${pagination.total_pages}); return false;">${pagination.total_pages}</a></li>`;
+    }
+    
+    // Botón siguiente
+    html += `
+        <li class="page-item ${pagination.current_page >= pagination.total_pages ? 'disabled' : ''}">
+            <a class="page-link" href="#" onclick="loadAuditLogs(${pagination.current_page + 1}); return false;">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </li>`;
+    
+    container.innerHTML = html;
+}
+
+// Cargar resumen de auditoría
+async function loadAuditSummary() {
+    try {
+        const today = new Date().toISOString().split('T')[0];
+        
+        const formData = new FormData();
+        formData.append('action', 'summary');
+        
+        const response = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.summary) {
+            document.getElementById('auditTotalLogs').textContent = data.summary.total_logs || 0;
+            
+            // Usuarios activos (cantidad de usuarios únicos)
+            const uniqueUsers = Object.keys(data.summary.by_user || {}).length;
+            document.getElementById('auditActiveUsers').textContent = uniqueUsers;
+            
+            // Operaciones de hoy (hacer otra petición con filtro)
+            loadTodayOperations();
+        }
+        
+        // Cargar última entrada
+        const logsResponse = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: new URLSearchParams({ action: 'list', per_page: 1 })
+        });
+        
+        const logsData = await logsResponse.json();
+        
+        if (logsData.success && logsData.logs && logsData.logs.length > 0) {
+            const lastDate = new Date(logsData.logs[0].timestamp);
+            document.getElementById('auditLastEntry').textContent = 
+                lastDate.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' +
+                lastDate.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        }
+        
+    } catch (error) {
+        console.error('Error al cargar resumen:', error);
+    }
+}
+
+// Cargar operaciones de hoy
+async function loadTodayOperations() {
+    try {
+        const today = new Date().toISOString().split('T')[0];
+        
+        const formData = new FormData();
+        formData.append('action', 'list');
+        formData.append('date_from', today);
+        formData.append('date_to', today);
+        formData.append('per_page', 1);
+        
+        const response = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.pagination) {
+            document.getElementById('auditTodayOps').textContent = data.pagination.total_items || 0;
+        }
+    } catch (error) {
+        console.error('Error:', error);
+    }
+}
+
+// Aplicar filtros
+document.getElementById('btnApplyFilters')?.addEventListener('click', function() {
+    loadAuditLogs(1);
+});
+
+// Refrescar
+document.getElementById('btnRefreshAudit')?.addEventListener('click', function() {
+    loadAuditLogs(auditCurrentPage);
+    loadAuditSummary();
+});
+
+// Exportar CSV
+document.getElementById('btnExportAudit')?.addEventListener('click', async function() {
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Exportando...';
+    
+    try {
+        const filters = {
+            action: 'export',
+            operation: document.getElementById('filterOperation')?.value || '',
+            date_from: document.getElementById('filterDateFrom')?.value || '',
+            date_to: document.getElementById('filterDateTo')?.value || ''
+        };
+        
+        const formData = new FormData();
+        Object.keys(filters).forEach(key => formData.append(key, filters[key]));
+        
+        const response = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (response.headers.get('content-type')?.includes('text/csv')) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `audit_log_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            a.remove();
+            showToast('Archivo CSV descargado', 'success');
+        } else {
+            const data = await response.json();
+            showToast(data.message || 'No hay datos para exportar', 'warning');
+        }
+    } catch (error) {
+        showToast('Error al exportar', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-download me-1"></i>Exportar CSV';
+    }
+});
+
+// Mostrar modal de limpieza
+document.getElementById('btnCleanupAudit')?.addEventListener('click', function() {
+    new bootstrap.Modal(document.getElementById('cleanupAuditModal')).show();
+});
+
+// Confirmar limpieza
+document.getElementById('btnConfirmCleanupAudit')?.addEventListener('click', async function() {
+    const daysToKeep = document.getElementById('auditKeepDays').value;
+    const btn = this;
+    
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Limpiando...';
+    
+    try {
+        const formData = new FormData();
+        formData.append('action', 'cleanup');
+        formData.append('days_to_keep', daysToKeep);
+        
+        const response = await fetch(`${baseUrl}/api/audit.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('cleanupAuditModal')).hide();
+            showToast(`Limpieza completada: ${data.removed_count} registros eliminados`, 'success');
+            loadAuditLogs(1);
+            loadAuditSummary();
+        } else {
+            showToast(data.message || 'Error al limpiar', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-trash3 me-2"></i>Limpiar Logs';
+    }
+});
 </script>
 <?php endif; ?>
