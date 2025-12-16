@@ -5875,6 +5875,94 @@ async function removeAttachment(path) {
 - **VehicleManager:** bloqueo opcional de rentas cuando un vehículo está en `maintenance` (validar en `api/rentals.php`).
 - **Reportes:** inclusión de mantenimientos completados en reportes mensuales.
 
+---
+
+#### 11.6.0 Reglas de Bloqueo Cruzado (CRÍTICO)
+
+> **REGLA FUNDAMENTAL:** Un vehículo solo puede tener UNA operación activa a la vez (salida O mantenimiento, nunca ambas).
+
+##### Tabla de Estados y Permisos
+
+| Estado Vehículo | Puede crear Salida | Puede crear Mantenimiento | Puede iniciar Mantenimiento |
+|-----------------|-------------------|--------------------------|----------------------------|
+| `available`     | ✅ SÍ             | ✅ SÍ                    | ✅ SÍ                      |
+| `rented`        | ❌ NO             | ⚠️ Solo programar       | ❌ NO                      |
+| `maintenance`   | ❌ NO             | ❌ NO                    | ❌ NO                      |
+| `unavailable`   | ❌ NO             | ⚠️ Solo programar       | ❌ NO                      |
+
+##### Flujo de Estados del Vehículo
+
+```
+                    ┌──────────────────┐
+                    │    available     │
+                    │  (puede recibir  │
+                    │  salida o mant)  │
+                    └────────┬─────────┘
+                             │
+              ┌──────────────┼──────────────┐
+              │              │              │
+              ▼              │              ▼
+     ┌────────────────┐      │      ┌────────────────┐
+     │    rented      │      │      │  maintenance   │
+     │ (salida activa)│      │      │(mant en progr) │
+     └────────────────┘      │      └────────────────┘
+              │              │              │
+              │   al retornar│  al completar│
+              └──────────────┴──────────────┘
+                             │
+                             ▼
+                    ┌──────────────────┐
+                    │    available     │
+                    └──────────────────┘
+```
+
+##### Validaciones Backend Requeridas
+
+1. **Al crear Salida (`RentalManager::create()`):**
+   - Verificar `vehicle.status === 'available'`
+   - Verificar `!MaintenanceManager::vehicleHasActiveMaintenance()`
+   - Verificar `!RentalManager::getActiveRental()`
+
+2. **Al crear Mantenimiento (`MaintenanceManager::create()`):**
+   - Verificar `vehicle.status !== 'maintenance'` (solo si inicia inmediatamente)
+   - Verificar `!RentalManager::getActiveRental()` (si el vehículo está rentado, no se puede crear)
+
+3. **Al iniciar Mantenimiento (`MaintenanceManager::start()`):**
+   - Verificar `vehicle.status === 'available'`
+   - Verificar `!RentalManager::getActiveRental()`
+
+##### Validaciones UI Requeridas
+
+1. **Filtro de vehículos disponibles (PHP):**
+   ```php
+   if ($vehicle && $vehicle['status'] === 'available') {
+       $availableVehicles[] = [...];
+   }
+   ```
+
+2. **Botón de acción deshabilitado:**
+   ```php
+   <?php if ($canCreate && !empty($availableVehicles)): ?>
+       <button class="btn btn-primary" onclick="openCreateModal()">...</button>
+   <?php elseif ($canCreate && empty($availableVehicles)): ?>
+       <button class="btn btn-secondary" disabled 
+               title="No hay vehículos disponibles. Todos están en salida o mantenimiento.">
+           ...
+       </button>
+   <?php endif; ?>
+   ```
+
+##### Integración con Selector de Área/Vehículo del Header
+
+El dropdown del header (`views/layout/header.php`) muestra vehículos ocupados con indicadores visuales:
+- 🔵 `rented` → Vehículo en salida activa
+- 🟠 `maintenance` → Vehículo en mantenimiento
+- 🔴 `unavailable` → Vehículo no disponible
+
+Esto ayuda al usuario a entender por qué no puede crear nuevas operaciones.
+
+---
+
 #### 11.6.1 Validaciones Cruzadas entre Módulos
 
 **IMPORTANTE:** Los módulos de Rentas y Mantenimientos implementan validaciones cruzadas bidireccionales para evitar conflictos de ocupación de vehículos.

@@ -221,8 +221,9 @@ include ROOT_PATH . '/views/layout/header.php';
         <button type="button" class="btn btn-primary" onclick="openCreateModal()">
             <i class="bi bi-plus-lg me-1"></i>Nueva Salida
         </button>
-        <?php elseif (empty($availableVehicles)): ?>
-        <button type="button" class="btn btn-secondary" disabled title="No hay vehículos disponibles">
+        <?php elseif ($canCreate && empty($availableVehicles)): ?>
+        <button type="button" class="btn btn-secondary" disabled 
+                title="No hay vehículos disponibles. Todos están en salida o mantenimiento.">
             <i class="bi bi-plus-lg me-1"></i>Nueva Salida
         </button>
         <?php endif; ?>
