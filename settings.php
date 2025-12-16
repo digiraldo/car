@@ -1312,114 +1312,124 @@ function renderAuditTable(logs, pagination) {
         const roleIcon = roleIcons[userRole.toLowerCase()] || '👤';
         
         // Formatear detalles de forma más legible
-        let detailsHtml = '<span class="text-muted">-</span>';
+        let detailsHtml = '<span class="text-body-secondary">-</span>';
         
         if (log.details && Object.keys(log.details).length > 0) {
             const details = log.details;
             const chips = [];
             
+            // Helper para crear badge con tooltip
+            const badge = (color, icon, text, tooltip) => {
+                return '<span class="badge text-bg-' + color + ' me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
+            };
+            
+            // Badge con borde para modo claro/oscuro
+            const badgeOutline = (icon, text, tooltip) => {
+                return '<span class="badge border text-body bg-body-secondary me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
+            };
+            
             // Vehículo con placa si está disponible
             if (details.vehicle_id) {
                 let vehicleLabel = details.plate || details.vehicle_id.substring(0, 8);
-                chips.push('<span class="badge bg-primary me-1" title="Vehículo"><i class="bi bi-car-front me-1"></i>' + vehicleLabel + '</span>');
+                chips.push(badge('primary', 'car-front', vehicleLabel, 'Vehículo'));
             }
             
             // Tipo de operación específica (rentas/viajes)
             if (details.trip_type) {
                 const tripLabels = { 'rental': 'Renta', 'errand': 'Diligencia', 'other': 'Otro' };
                 const tripIcons = { 'rental': 'currency-dollar', 'errand': 'briefcase', 'other': 'three-dots' };
-                chips.push('<span class="badge bg-info text-dark me-1" title="Tipo de viaje"><i class="bi bi-' + (tripIcons[details.trip_type] || 'tag') + ' me-1"></i>' + (tripLabels[details.trip_type] || details.trip_type) + '</span>');
+                chips.push(badge('info', tripIcons[details.trip_type] || 'tag', tripLabels[details.trip_type] || details.trip_type, 'Tipo de viaje'));
             }
             
             // Tipo de mantenimiento
             if (details.type && !details.trip_type) {
-                const typeLabels = {
-                    'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección'
-                };
+                const typeLabels = { 'preventive': 'Preventivo', 'corrective': 'Correctivo', 'inspection': 'Inspección' };
                 const typeIcons = { 'preventive': 'shield-check', 'corrective': 'wrench', 'inspection': 'search' };
                 if (typeLabels[details.type]) {
-                    chips.push('<span class="badge bg-info text-dark me-1" title="Tipo de mantenimiento"><i class="bi bi-' + (typeIcons[details.type] || 'tag') + ' me-1"></i>' + typeLabels[details.type] + '</span>');
+                    chips.push(badge('info', typeIcons[details.type] || 'tag', typeLabels[details.type], 'Tipo de mantenimiento'));
                 }
             }
             
             // Cliente o responsable
             if (details.customer_name || details.responsible_name) {
                 const personName = details.customer_name || details.responsible_name;
-                chips.push('<span class="badge bg-light text-dark border me-1" title="Cliente/Responsable"><i class="bi bi-person me-1"></i>' + personName + '</span>');
+                chips.push(badgeOutline('person', personName, 'Cliente/Responsable'));
             }
             
             // Destino
             if (details.destination) {
-                chips.push('<span class="badge bg-light text-dark border me-1" title="Destino"><i class="bi bi-geo-alt me-1"></i>' + (details.destination.length > 20 ? details.destination.substring(0, 20) + '...' : details.destination) + '</span>');
+                const destText = details.destination.length > 20 ? details.destination.substring(0, 20) + '...' : details.destination;
+                chips.push(badgeOutline('geo-alt', destText, 'Destino: ' + details.destination));
             }
             
             // Descripción del mantenimiento
             if (details.description) {
-                chips.push('<span class="badge bg-light text-dark border me-1" title="' + details.description + '"><i class="bi bi-card-text me-1"></i>' + (details.description.length > 25 ? details.description.substring(0, 25) + '...' : details.description) + '</span>');
+                const descText = details.description.length > 25 ? details.description.substring(0, 25) + '...' : details.description;
+                chips.push(badgeOutline('card-text', descText, details.description));
             }
             
             // Kilometraje
             if (details.km_traveled) {
-                chips.push('<span class="badge bg-secondary me-1" title="Kilometraje recorrido"><i class="bi bi-speedometer2 me-1"></i>' + details.km_traveled + ' km</span>');
+                chips.push(badge('secondary', 'speedometer2', details.km_traveled + ' km', 'Kilometraje recorrido'));
             }
             
             // Kilometraje inicio/fin
             if (details.km_start && details.km_end) {
-                chips.push('<span class="badge bg-secondary me-1" title="Km inicio → fin"><i class="bi bi-arrow-left-right me-1"></i>' + details.km_start + ' → ' + details.km_end + '</span>');
+                chips.push(badge('secondary', 'arrow-left-right', details.km_start + ' → ' + details.km_end, 'Kilometraje: inicio → fin'));
             }
             
             // Costo
             if (details.total_cost) {
-                chips.push('<span class="badge bg-success me-1" title="Costo total"><i class="bi bi-cash me-1"></i>$' + parseFloat(details.total_cost).toFixed(2) + '</span>');
+                chips.push(badge('success', 'cash', '$' + parseFloat(details.total_cost).toFixed(2), 'Costo total'));
             }
             
             // Costo del mantenimiento
             if (details.cost && !details.total_cost) {
-                chips.push('<span class="badge bg-success me-1" title="Costo"><i class="bi bi-cash me-1"></i>$' + parseFloat(details.cost).toFixed(2) + '</span>');
+                chips.push(badge('success', 'cash', '$' + parseFloat(details.cost).toFixed(2), 'Costo'));
             }
             
             // Taller/Proveedor
             if (details.provider) {
-                chips.push('<span class="badge bg-light text-dark border me-1" title="Proveedor/Taller"><i class="bi bi-building me-1"></i>' + details.provider + '</span>');
+                chips.push(badgeOutline('building', details.provider, 'Proveedor/Taller'));
             }
             
             // Usuario afectado (para operaciones de usuarios)
             if (details.username) {
-                chips.push('<span class="badge bg-dark me-1" title="Usuario"><i class="bi bi-person-badge me-1"></i>' + details.username + '</span>');
+                chips.push(badge('dark', 'person-badge', details.username, 'Usuario afectado'));
             }
             
             // Rol del usuario afectado
             if (details.role && !details.username) {
                 const roleLabels = { 'owner': 'Propietario', 'admin': 'Admin', 'editor': 'Editor', 'driver': 'Conductor' };
-                chips.push('<span class="badge bg-secondary me-1" title="Rol asignado"><i class="bi bi-shield me-1"></i>' + (roleLabels[details.role] || details.role) + '</span>');
+                chips.push(badge('secondary', 'shield', roleLabels[details.role] || details.role, 'Rol asignado'));
             }
             
             // Cambios realizados
             if (details.changes && Array.isArray(details.changes) && details.changes.length > 0) {
-                const changesTitle = details.changes.join(', ');
-                chips.push('<span class="badge bg-warning text-dark me-1" title="Campos modificados: ' + changesTitle + '"><i class="bi bi-pencil-square me-1"></i>' + details.changes.length + ' cambio(s)</span>');
+                const changesTitle = 'Campos: ' + details.changes.join(', ');
+                chips.push(badge('warning', 'pencil-square', details.changes.length + ' cambio(s)', changesTitle));
             }
             
             // Backup
             if (details.backup_file) {
-                chips.push('<span class="badge bg-warning text-dark me-1" title="Archivo: ' + details.backup_file + '"><i class="bi bi-file-zip me-1"></i>Backup</span>');
+                chips.push(badge('warning', 'file-zip', 'Backup', 'Archivo: ' + details.backup_file));
             }
             
             // Área
             if (details.area_name) {
-                chips.push('<span class="badge bg-light text-dark border me-1" title="Área"><i class="bi bi-building me-1"></i>' + details.area_name + '</span>');
+                chips.push(badgeOutline('diagram-3', details.area_name, 'Área organizacional'));
             }
             
             // Estado nuevo (para cambios de estado)
             if (details.new_status) {
                 const statusLabels = { 'scheduled': 'Programado', 'in_progress': 'En progreso', 'completed': 'Completado', 'cancelled': 'Cancelado' };
                 const statusColors = { 'scheduled': 'info', 'in_progress': 'warning', 'completed': 'success', 'cancelled': 'danger' };
-                chips.push('<span class="badge bg-' + (statusColors[details.new_status] || 'secondary') + ' me-1" title="Nuevo estado"><i class="bi bi-arrow-right-circle me-1"></i>' + (statusLabels[details.new_status] || details.new_status) + '</span>');
+                chips.push(badge(statusColors[details.new_status] || 'secondary', 'arrow-right-circle', statusLabels[details.new_status] || details.new_status, 'Nuevo estado'));
             }
             
             // ID del objetivo (solo si no hay otra información más útil)
             if (log.target_id && chips.length === 0) {
-                chips.push('<span class="badge bg-light text-muted border me-1 small" title="ID del registro">ID: ' + log.target_id.substring(0, 8) + '...</span>');
+                chips.push('<span class="badge border text-body-secondary bg-body-tertiary me-1 small" data-bs-toggle="tooltip" data-bs-title="ID del registro">ID: ' + log.target_id.substring(0, 8) + '...</span>');
             }
             
             if (chips.length > 0) {
@@ -1430,23 +1440,33 @@ function renderAuditTable(logs, pagination) {
         // Construir fila HTML
         let row = '<tr class="align-middle">';
         row += '<td><div class="d-flex flex-column"><span class="fw-medium">' + formattedDate + '</span>';
-        row += '<small class="text-muted"><i class="bi bi-clock me-1"></i>' + formattedTime + '</small></div></td>';
+        row += '<small class="text-body-secondary"><i class="bi bi-clock me-1"></i>' + formattedTime + '</small></div></td>';
         row += '<td><div class="d-flex align-items-center gap-2">';
-        row += '<div class="avatar-sm bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">';
+        row += '<div class="avatar-sm bg-body-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">';
         row += '<span>' + roleIcon + '</span></div>';
         row += '<div><span class="fw-medium d-block">' + userName + '</span>';
         if (userRole) {
-            row += '<small class="text-muted text-capitalize">' + userRole.replace('_', ' ') + '</small>';
+            row += '<small class="text-body-secondary text-capitalize">' + userRole.replace('_', ' ') + '</small>';
         }
         row += '</div></div></td>';
-        row += '<td><span class="badge bg-' + opInfo.badge + ' d-inline-flex align-items-center gap-1">';
+        row += '<td><span class="badge text-bg-' + opInfo.badge + ' d-inline-flex align-items-center gap-1">';
         row += '<i class="bi bi-' + opInfo.icon + '"></i><span>' + opInfo.label + '</span></span></td>';
         row += '<td>' + detailsHtml + '</td>';
-        row += '<td><code class="small bg-light px-2 py-1 rounded">' + (log.ip_address || '-') + '</code></td>';
+        row += '<td><code class="small bg-body-secondary px-2 py-1 rounded text-body">' + (log.ip_address || '-') + '</code></td>';
         row += '</tr>';
         
         return row;
     }).join('');
+    
+    // Reinicializar tooltips de Bootstrap
+    const tooltipElements = tbody.querySelectorAll('[data-bs-toggle="tooltip"]');
+    tooltipElements.forEach(el => {
+        // Destruir tooltip existente si hay
+        const existingTooltip = bootstrap.Tooltip.getInstance(el);
+        if (existingTooltip) existingTooltip.dispose();
+        // Crear nuevo tooltip
+        new bootstrap.Tooltip(el);
+    });
     
     // Actualizar info de resultados
     const start = (pagination.current_page - 1) * pagination.per_page + 1;
