@@ -12,7 +12,6 @@
 class AuditManager
 {
     private string $auditLogFile;
-    private JsonHandler $jsonHandler;
     
     // Tipos de operaciones auditables
     public const OPERATION_RENTAL_CREATE = 'rental_create';
@@ -44,7 +43,6 @@ class AuditManager
     public function __construct()
     {
         $this->auditLogFile = ROOT_PATH . '/data/audit_log.json';
-        $this->jsonHandler = new JsonHandler();
         
         // Crear archivo de auditoría si no existe
         $this->ensureAuditLogFile();
@@ -69,6 +67,34 @@ class AuditManager
     }
     
     /**
+     * Leer datos del archivo de auditoría
+     * @return array
+     */
+    private function readData(): array
+    {
+        $content = file_get_contents($this->auditLogFile);
+        if ($content === false) {
+            return ['logs' => [], 'metadata' => []];
+        }
+        $data = json_decode($content, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return ['logs' => [], 'metadata' => []];
+        }
+        return $data;
+    }
+    
+    /**
+     * Escribir datos al archivo de auditoría
+     * @param array $data
+     * @return bool
+     */
+    private function writeData(array $data): bool
+    {
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        return file_put_contents($this->auditLogFile, $json) !== false;
+    }
+    
+    /**
      * Registrar una operación en el log de auditoría
      * 
      * @param string $operation Tipo de operación (usar constantes de clase)
@@ -80,7 +106,7 @@ class AuditManager
     public function log(string $operation, string $userId, array $details = [], ?string $targetId = null): bool
     {
         try {
-            $data = $this->jsonHandler->readJson($this->auditLogFile);
+            $data = $this->readData();
             
             if (!isset($data['logs'])) {
                 $data['logs'] = [];
@@ -109,7 +135,7 @@ class AuditManager
                 $data['logs'] = array_slice($data['logs'], 0, 10000);
             }
             
-            return $this->jsonHandler->writeJson($this->auditLogFile, $data);
+            return $this->writeData($data);
             
         } catch (Exception $e) {
             error_log('AuditManager Error: ' . $e->getMessage());
@@ -154,7 +180,7 @@ class AuditManager
     public function getLogs(array $filters = [], int $page = 1, int $perPage = 50): array
     {
         try {
-            $data = $this->jsonHandler->readJson($this->auditLogFile);
+            $data = $this->readData();
             $logs = $data['logs'] ?? [];
             
             // Aplicar filtros
@@ -242,7 +268,7 @@ class AuditManager
     public function getSummary(?string $dateFrom = null, ?string $dateTo = null): array
     {
         try {
-            $data = $this->jsonHandler->readJson($this->auditLogFile);
+            $data = $this->readData();
             $logs = $data['logs'] ?? [];
             
             // Filtrar por rango de fechas si se especifica
@@ -349,7 +375,7 @@ class AuditManager
     public function cleanOldLogs(int $daysToKeep = 90): array
     {
         try {
-            $data = $this->jsonHandler->readJson($this->auditLogFile);
+            $data = $this->readData();
             $logs = $data['logs'] ?? [];
             
             $cutoffDate = strtotime("-{$daysToKeep} days");
@@ -366,7 +392,7 @@ class AuditManager
             $data['metadata']['total_entries'] = count($logs);
             $data['metadata']['last_cleanup'] = date('c');
             
-            $this->jsonHandler->writeJson($this->auditLogFile, $data);
+            $this->writeData($data);
             
             return [
                 'success' => true,

@@ -147,7 +147,7 @@ function handleList(AuditManager $auditManager): void
     
     // Enriquecer logs con información de usuarios
     if ($result['success'] && !empty($result['logs'])) {
-        $userManager = new UserManager();
+        $authManager = new AuthManager();
         $users = [];
         
         foreach ($result['logs'] as &$log) {
@@ -155,9 +155,9 @@ function handleList(AuditManager $auditManager): void
             
             // Cachear usuarios para evitar múltiples consultas
             if (!isset($users[$userId])) {
-                $user = $userManager->findById($userId);
+                $user = $authManager->getUserById($userId);
                 $users[$userId] = $user ? [
-                    'name' => $user['name'],
+                    'name' => $user['full_name'] ?? $user['username'],
                     'username' => $user['username'],
                     'role' => $user['role']
                 ] : [
@@ -186,12 +186,12 @@ function handleSummary(AuditManager $auditManager): void
     
     // Enriquecer con nombres de usuarios si hay resumen por usuario
     if ($result['success'] && !empty($result['summary']['by_user'])) {
-        $userManager = new UserManager();
+        $authManager = new AuthManager();
         $enrichedUsers = [];
         
         foreach ($result['summary']['by_user'] as $userId => $count) {
-            $user = $userManager->findById($userId);
-            $userName = $user ? $user['name'] : 'Usuario desconocido';
+            $user = $authManager->getUserById($userId);
+            $userName = $user ? ($user['full_name'] ?? $user['username']) : 'Usuario desconocido';
             $enrichedUsers[$userName . ' (' . $userId . ')'] = $count;
         }
         
