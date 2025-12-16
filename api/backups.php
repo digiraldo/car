@@ -28,9 +28,9 @@ ob_clean();
 header('Content-Type: application/json; charset=utf-8');
 
 /**
- * Responder con JSON
+ * Responder con JSON (versión local con limpieza de buffer)
  */
-function jsonResponse(array $data, int $code = 200): void
+function sendJsonResponse(array $data, int $code = 200): void
 {
     // Limpiar cualquier salida previa
     if (ob_get_level()) {
@@ -45,12 +45,12 @@ function jsonResponse(array $data, int $code = 200): void
 
 // Verificar autenticación
 if (!isset($_SESSION['user_id'])) {
-    jsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
+    sendJsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
 }
 
 // Solo Owner puede acceder a backups
 if (!Middleware::isOwner()) {
-    jsonResponse(['success' => false, 'message' => 'Solo el propietario puede gestionar backups'], 403);
+    sendJsonResponse(['success' => false, 'message' => 'Solo el propietario puede gestionar backups'], 403);
 }
 
 // Obtener acción
@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if (empty($action)) {
-    jsonResponse(['success' => false, 'message' => 'Acción no especificada'], 400);
+    sendJsonResponse(['success' => false, 'message' => 'Acción no especificada'], 400);
 }
 
 // Instanciar manager
@@ -88,7 +88,7 @@ switch ($action) {
     // ========================================
     case 'list':
         $backups = $backupManager->list();
-        jsonResponse([
+        sendJsonResponse([
             'success' => true,
             'backups' => $backups,
             'count' => count($backups)
@@ -101,13 +101,13 @@ switch ($action) {
     case 'create':
         // Verificar CSRF
         if (!validateCsrfToken($input['csrf_token'] ?? '')) {
-            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
         }
         
         $description = trim($input['description'] ?? '');
         $result = $backupManager->create($userId, $description);
         
-        jsonResponse($result, $result['success'] ? 200 : 500);
+        sendJsonResponse($result, $result['success'] ? 200 : 500);
         break;
     
     // ========================================
@@ -117,13 +117,13 @@ switch ($action) {
         $backupFile = $input['file'] ?? '';
         
         if (empty($backupFile)) {
-            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
         }
         
         $result = $backupManager->download($backupFile);
         
         if (!$result['success']) {
-            jsonResponse($result, 404);
+            sendJsonResponse($result, 404);
         }
         
         // Enviar el archivo
@@ -148,18 +148,18 @@ switch ($action) {
     case 'restore':
         // Verificar CSRF
         if (!validateCsrfToken($input['csrf_token'] ?? '')) {
-            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
         }
         
         $backupFile = $input['file'] ?? '';
         
         if (empty($backupFile)) {
-            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
         }
         
         $result = $backupManager->restore($backupFile, $userId);
         
-        jsonResponse($result, $result['success'] ? 200 : 500);
+        sendJsonResponse($result, $result['success'] ? 200 : 500);
         break;
     
     // ========================================
@@ -168,18 +168,18 @@ switch ($action) {
     case 'delete':
         // Verificar CSRF
         if (!validateCsrfToken($input['csrf_token'] ?? '')) {
-            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
         }
         
         $backupFile = $input['file'] ?? '';
         
         if (empty($backupFile)) {
-            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
         }
         
         $result = $backupManager->delete($backupFile, $userId);
         
-        jsonResponse($result, $result['success'] ? 200 : 404);
+        sendJsonResponse($result, $result['success'] ? 200 : 404);
         break;
     
     // ========================================
@@ -187,7 +187,7 @@ switch ($action) {
     // ========================================
     case 'stats':
         $stats = $backupManager->getStats();
-        jsonResponse([
+        sendJsonResponse([
             'success' => true,
             'stats' => $stats
         ]);
@@ -199,7 +199,7 @@ switch ($action) {
     case 'cleanup':
         // Verificar CSRF
         if (!validateCsrfToken($input['csrf_token'] ?? '')) {
-            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
         }
         
         $keepCount = (int)($input['keep_count'] ?? 10);
@@ -207,7 +207,7 @@ switch ($action) {
         
         $result = $backupManager->cleanup($keepCount, $userId);
         
-        jsonResponse($result);
+        sendJsonResponse($result);
         break;
     
     // ========================================
@@ -244,7 +244,7 @@ switch ($action) {
         // Limitar resultados
         $logs = array_slice($logs, 0, $limit);
         
-        jsonResponse([
+        sendJsonResponse([
             'success' => true,
             'logs' => $logs,
             'count' => count($logs)
@@ -255,7 +255,7 @@ switch ($action) {
     // ACCIÓN NO RECONOCIDA
     // ========================================
     default:
-        jsonResponse([
+        sendJsonResponse([
             'success' => false,
             'message' => 'Acción no reconocida',
             'available_actions' => ['list', 'create', 'download', 'restore', 'delete', 'stats', 'cleanup', 'logs']
