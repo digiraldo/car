@@ -727,17 +727,26 @@ include ROOT_PATH . '/views/layout/header.php';
                     <div class="row g-3">
                         <!-- Datos de retorno -->
                         <div class="col-md-4">
-                            <label for="checkinDate" class="form-label">Fecha Retorno <span class="text-danger">*</span></label>
+                            <label for="checkinDate" class="form-label">
+                                Fecha Retorno <span class="text-danger">*</span>
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Fecha en que el vehículo fue devuelto"></i>
+                            </label>
                             <input type="date" class="form-control" id="checkinDate" name="checkin_date" value="<?= date('Y-m-d') ?>" required>
                         </div>
                         
                         <div class="col-md-4">
-                            <label for="checkinTime" class="form-label">Hora Retorno <span class="text-danger">*</span></label>
+                            <label for="checkinTime" class="form-label">
+                                Hora Retorno <span class="text-danger">*</span>
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Hora en que el vehículo fue devuelto"></i>
+                            </label>
                             <input type="time" class="form-control" id="checkinTime" name="checkin_time" value="<?= date('H:i') ?>" required>
                         </div>
                         
                         <div class="col-md-4">
-                            <label for="returnOdometer" class="form-label">Km Final <span class="text-danger">*</span></label>
+                            <label for="returnOdometer" class="form-label">
+                                Km Final <span class="text-danger">*</span>
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Kilometraje del odómetro al momento del retorno. Debe ser mayor o igual al km de salida."></i>
+                            </label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="returnOdometer" name="return_odometer" min="0" required>
                                 <span class="input-group-text">km</span>
@@ -749,19 +758,29 @@ include ROOT_PATH . '/views/layout/header.php';
                             <div class="card border">
                                 <div class="card-header bg-transparent border-bottom py-2">
                                     <i class="bi bi-calculator me-2"></i>Cálculo de Costos
+                                    <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="El costo base se calcula automáticamente según km recorridos × tarifa"></i>
                                 </div>
                                 <div class="card-body">
                                     <div class="row g-3">
                                         <div class="col-md-4 text-center">
-                                            <label class="form-label small text-muted">Km Recorridos</label>
+                                            <label class="form-label small text-muted">
+                                                Km Recorridos
+                                                <i class="bi bi-info-circle ms-1" data-bs-toggle="tooltip" title="Diferencia entre Km Final y Km Inicial"></i>
+                                            </label>
                                             <div class="fs-4 fw-bold text-primary" id="kmTraveledDisplay">0 km</div>
                                         </div>
                                         <div class="col-md-4 text-center">
-                                            <label class="form-label small text-muted">Tarifa/Km</label>
+                                            <label class="form-label small text-muted">
+                                                Tarifa/Km
+                                                <i class="bi bi-info-circle ms-1" data-bs-toggle="tooltip" title="Tarifa por kilómetro configurada para el cliente"></i>
+                                            </label>
                                             <div class="fs-4" id="rateDisplay">$0.00</div>
                                         </div>
                                         <div class="col-md-4 text-center">
-                                            <label class="form-label small text-muted">Costo Renta</label>
+                                            <label class="form-label small text-muted">
+                                                Costo Renta
+                                                <i class="bi bi-info-circle ms-1" data-bs-toggle="tooltip" title="Km Recorridos × Tarifa/Km"></i>
+                                            </label>
                                             <div class="fs-4 fw-bold text-success" id="rentalCostDisplay">$0.00</div>
                                         </div>
                                     </div>
@@ -770,7 +789,10 @@ include ROOT_PATH . '/views/layout/header.php';
                                     
                                     <div class="row g-3">
                                         <div class="col-md-6">
-                                            <label for="additionalCharges" class="form-label">Aportes Adicionales (+)</label>
+                                            <label for="additionalCharges" class="form-label">
+                                                Aportes Adicionales (+)
+                                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Cargos extra como gasolina, peajes, limpieza, etc."></i>
+                                            </label>
                                             <div class="input-group">
                                                 <span class="input-group-text">$</span>
                                                 <input type="number" class="form-control" id="additionalCharges" name="additional_charges" step="0.01" min="0" value="0">
@@ -779,7 +801,10 @@ include ROOT_PATH . '/views/layout/header.php';
                                         </div>
                                         
                                         <div class="col-md-6">
-                                            <label for="discounts" class="form-label">Gastos a Reembolsar (-)</label>
+                                            <label for="discounts" class="form-label">
+                                                Gastos a Reembolsar (-)
+                                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Descuentos o reembolsos que se deducen del total"></i>
+                                            </label>
                                             <div class="input-group">
                                                 <span class="input-group-text">$</span>
                                                 <input type="number" class="form-control" id="discounts" name="discounts" step="0.01" min="0" value="0">
@@ -803,6 +828,7 @@ include ROOT_PATH . '/views/layout/header.php';
                             <div class="card border">
                                 <div class="card-header bg-transparent border-bottom py-2">
                                     <i class="bi bi-receipt me-2"></i>Gastos del Vehículo
+                                    <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Registre los gastos incurridos durante la diligencia"></i>
                                 </div>
                                 <div class="card-body">
                                     <div class="row g-2" id="vehicleExpensesContainer">
@@ -835,6 +861,7 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-md-6">
                             <label for="fuelEnd" class="form-label">
                                 <i class="bi bi-fuel-pump me-1"></i>Combustible
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Nivel de combustible al retornar el vehículo"></i>
                             </label>
                             <select class="form-select" id="fuelEnd" name="fuel_end">
                                 <?php foreach ($fuelLevels as $value => $label): ?>
@@ -847,6 +874,7 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-md-6">
                             <label for="vehicleConditionEnd" class="form-label">
                                 <i class="bi bi-check2-square me-1"></i>Condición
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Estado general del vehículo al momento del retorno"></i>
                             </label>
                             <select class="form-select" id="vehicleConditionEnd" name="vehicle_condition_end">
                                 <?php foreach ($vehicleConditions as $value => $label): ?>
@@ -863,13 +891,17 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <input class="form-check-input" type="checkbox" id="needsMaintenance" name="needs_maintenance" value="1">
                                 <label class="form-check-label" for="needsMaintenance">
                                     <i class="bi bi-tools me-1"></i>Requiere mantenimiento
+                                    <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Marcar si el vehículo necesita revisión o reparación"></i>
                                 </label>
                             </div>
                         </div>
                         
                         <!-- Notas de retorno -->
                         <div class="col-12">
-                            <label for="returnNotes" class="form-label">Observaciones</label>
+                            <label for="returnNotes" class="form-label">
+                                Observaciones
+                                <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Comentarios sobre el estado del vehículo, daños encontrados, etc."></i>
+                            </label>
                             <textarea class="form-control" id="returnNotes" name="return_notes" rows="2" 
                                       placeholder="Observaciones sobre el estado del vehículo al retorno..."></textarea>
                         </div>
