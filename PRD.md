@@ -5737,7 +5737,128 @@ public static function canDeleteAttachment(string $areaId): bool
 }
 ```
 
-#### 11.5.9 UI: Sección de Adjuntos en Modal
+#### 11.5.9 Flujo Unificado de Adjuntos por Estado del Mantenimiento
+
+El sistema permite adjuntar archivos en diferentes momentos del ciclo de vida del mantenimiento, con una interfaz consistente:
+
+| Estado | Modo de Adjuntar | Modal/Ubicación | Descripción |
+|--------|------------------|-----------------|-------------|
+| `scheduled` | Modal Edición | "Editar Mantenimiento" | Sección de adjuntos con drag & drop al final del formulario |
+| `in_progress` | Botón dedicado | "Archivos Adjuntos" (modal independiente) | Botón de clip (📎) en acciones de la tabla |
+| `in_progress` | Modal Completar | "Completar Mantenimiento" | Sección de adjuntos + visualización de existentes |
+| `completed` | Solo lectura | "Ver Detalles" | Lista de adjuntos descargables |
+| `cancelled` | Solo lectura | "Ver Detalles" | Lista de adjuntos descargables |
+
+##### Botones de Acción por Estado
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ ESTADO: scheduled (Programado)                                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Botones: [👁 Ver] [▶ Iniciar] [✏ Editar*] [✕ Cancelar]                      │
+│          * Editar incluye sección de adjuntos                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ ESTADO: in_progress (En Progreso)                                           │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Botones: [👁 Ver] [📎 Adjuntar] [✓ Completar] [✕ Cancelar]                  │
+│          * Botón Adjuntar abre modal dedicado para subir archivos           │
+│          * Completar también permite subir adjuntos finales                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ ESTADO: completed (Completado)                                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Botones: [👁 Ver]                                                           │
+│          * Ver detalles muestra adjuntos como lista descargable             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ ESTADO: cancelled (Cancelado)                                               │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Botones: [👁 Ver]                                                           │
+│          * Ver detalles muestra adjuntos como lista descargable             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+##### Modal de Adjuntos para Estado "En Progreso"
+
+Este modal independiente permite gestionar adjuntos durante el mantenimiento activo:
+
+```html
+<!-- Modal Adjuntar Archivos (mantenimientos en progreso) -->
+<div class="modal fade" id="attachmentsModal">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-paperclip me-2"></i>Archivos Adjuntos
+                </h5>
+            </div>
+            <div class="modal-body">
+                <!-- Info del mantenimiento -->
+                <div class="alert alert-info small mb-3" id="attachmentMaintenanceInfo">
+                    <!-- Vehículo, tipo, estado, descripción -->
+                </div>
+                
+                <!-- Archivos existentes -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">
+                        <i class="bi bi-folder2-open me-1"></i>Archivos Existentes
+                    </label>
+                    <div id="modalExistingAttachments">
+                        <!-- Lista de adjuntos con opción de eliminar -->
+                    </div>
+                </div>
+                
+                <!-- Subir nuevos archivos -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">
+                        <i class="bi bi-cloud-upload me-1"></i>Subir Nuevos Archivos
+                    </label>
+                    <div class="attachment-zone" id="modalAttachmentZone">
+                        <i class="bi bi-cloud-upload fs-3 text-muted"></i>
+                        <p>Arrastra archivos aquí o haz clic para seleccionar</p>
+                        <small>Facturas, fotos del trabajo, documentos. Máx. 5 MB</small>
+                    </div>
+                    <input type="file" id="modalAttachmentInput" class="d-none" multiple>
+                </div>
+                
+                <!-- Progreso de subida -->
+                <div id="uploadProgress" class="d-none">
+                    <div class="progress mb-2">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated"></div>
+                    </div>
+                    <small id="uploadStatus">Subiendo...</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+##### Casos de Uso de Adjuntos
+
+1. **Antes del mantenimiento (scheduled)**:
+   - Cotizaciones del taller
+   - Diagnósticos previos
+   - Fotos del estado inicial
+
+2. **Durante el mantenimiento (in_progress)**:
+   - Fotos del proceso de reparación
+   - Notas del mecánico
+   - Piezas a reemplazar (fotos)
+
+3. **Al completar el mantenimiento**:
+   - Factura del taller
+   - Fotos del trabajo terminado
+   - Garantías y certificados
+
+#### 11.5.10 UI: Sección de Adjuntos en Modal
 
 ```html
 <!-- En maintenances.php - dentro del modal de edición -->

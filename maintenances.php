@@ -449,6 +449,14 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <?php endif; ?>
                                     
                                     <?php if ($maintenance['status'] === 'in_progress'): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                            onclick="openAttachmentsModal('<?= $maintenance['id'] ?>')" 
+                                            data-bs-toggle="tooltip" data-bs-placement="top" title="Adjuntar archivos">
+                                        <i class="bi bi-paperclip"></i>
+                                        <?php if (!empty($maintenance['attachments'])): ?>
+                                        <span class="badge bg-primary rounded-pill"><?= count($maintenance['attachments']) ?></span>
+                                        <?php endif; ?>
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-outline-success" 
                                             onclick="completeMaintenance('<?= $maintenance['id'] ?>')" 
                                             data-bs-toggle="tooltip" data-bs-placement="top" title="Completar mantenimiento">
@@ -698,6 +706,66 @@ include ROOT_PATH . '/views/layout/header.php';
                 <button type="button" class="btn btn-success" onclick="confirmComplete()">
                     <i class="bi bi-check-lg me-1"></i>Completar
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Adjuntar Archivos (para mantenimientos en progreso) -->
+<div class="modal fade" id="attachmentsModal" tabindex="-1" aria-labelledby="attachmentsModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title" id="attachmentsModalLabel">
+                    <i class="bi bi-paperclip me-2"></i>Archivos Adjuntos
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="attachmentMaintenanceId">
+                
+                <!-- Info del mantenimiento -->
+                <div class="alert alert-info small mb-3" id="attachmentMaintenanceInfo">
+                    Cargando información...
+                </div>
+                
+                <!-- Archivos existentes -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">
+                        <i class="bi bi-folder2-open me-1"></i>Archivos Existentes
+                    </label>
+                    <div id="modalExistingAttachments">
+                        <p class="text-muted small">Sin archivos adjuntos</p>
+                    </div>
+                </div>
+                
+                <hr>
+                
+                <!-- Subir nuevos archivos -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">
+                        <i class="bi bi-cloud-upload me-1"></i>Subir Nuevos Archivos
+                    </label>
+                    <div class="attachment-zone" id="modalAttachmentZone" onclick="document.getElementById('modalAttachmentInput').click()">
+                        <i class="bi bi-cloud-upload fs-3 text-muted"></i>
+                        <p class="mb-0 text-muted">Arrastra archivos aquí o haz clic para seleccionar</p>
+                        <small class="text-muted">Facturas, fotos del trabajo, documentos. Máx. 5 MB por archivo.</small>
+                    </div>
+                    <input type="file" id="modalAttachmentInput" class="d-none" 
+                           accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx"
+                           onchange="uploadModalAttachment(this.files)" multiple>
+                </div>
+                
+                <!-- Progreso de subida -->
+                <div id="uploadProgress" class="d-none">
+                    <div class="progress mb-2">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
+                    </div>
+                    <small class="text-muted" id="uploadStatus">Subiendo...</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -1348,6 +1416,212 @@ function formatFileSize(bytes) {
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+// ============================================
+// MODAL DE ADJUNTOS (para mantenimientos en progreso)
+// ============================================
+
+let attachmentModalMaintenanceId = null;
+
+// Abrir modal de adjuntos
+async function openAttachmentsModal(id) {
+    attachmentModalMaintenanceId = id;
+    document.getElementById('attachmentMaintenanceId').value = id;
+    document.getElementById('modalExistingAttachments').innerHTML = '<p class="text-muted small">Cargando...</p>';
+    document.getElementById('uploadProgress').classList.add('d-none');
+    
+    // Configurar drag & drop para el modal
+    setupModalDragDrop();
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php?action=get&id=${id}`);
+        const data = await response.json();
+        
+        if (data.success && data.maintenance) {
+            const m = data.maintenance;
+            
+            // Mostrar info del mantenimiento
+            document.getElementById('attachmentMaintenanceInfo').innerHTML = `
+                <strong>${m.vehicle?.display_name || 'Vehículo'}</strong><br>
+                <small>
+                    <span class="badge badge-${m.type}">${maintenanceTypes[m.type]?.label || m.type}</span>
+                    <span class="badge badge-${m.status}">${maintenanceStatuses[m.status]?.label || m.status}</span>
+                </small><br>
+                <small class="text-muted">${m.description || 'Sin descripción'}</small>
+            `;
+            
+            // Mostrar adjuntos existentes
+            renderModalAttachments(m.attachments || []);
+        }
+    } catch (error) {
+        console.error('Error cargando mantenimiento:', error);
+        document.getElementById('attachmentMaintenanceInfo').innerHTML = 
+            '<span class="text-danger">Error al cargar información</span>';
+    }
+    
+    new bootstrap.Modal(document.getElementById('attachmentsModal')).show();
+}
+
+// Renderizar adjuntos en el modal
+function renderModalAttachments(attachments) {
+    const container = document.getElementById('modalExistingAttachments');
+    
+    if (!attachments || attachments.length === 0) {
+        container.innerHTML = '<p class="text-muted small">Sin archivos adjuntos</p>';
+        return;
+    }
+    
+    container.innerHTML = '<div class="list-group list-group-flush">' + 
+        attachments.map(att => `
+            <div class="list-group-item d-flex align-items-center px-0 py-2">
+                <i class="bi ${getFileIcon(att.type)} me-2 text-primary"></i>
+                <div class="flex-grow-1 overflow-hidden">
+                    <a href="${baseUrl}/${att.path}" target="_blank" class="text-decoration-none text-truncate d-block">
+                        ${att.original_name}
+                    </a>
+                    <small class="text-muted">${formatFileSize(att.size)}</small>
+                </div>
+                ${canDeleteAttachment ? `
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-2" 
+                            onclick="removeModalAttachment('${att.path}')" title="Eliminar">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                ` : ''}
+            </div>
+        `).join('') + '</div>';
+}
+
+// Configurar drag & drop para el modal de adjuntos
+function setupModalDragDrop() {
+    const zone = document.getElementById('modalAttachmentZone');
+    if (!zone) return;
+    
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        zone.addEventListener(eventName, preventDefaults, false);
+    });
+    
+    ['dragenter', 'dragover'].forEach(eventName => {
+        zone.addEventListener(eventName, () => zone.classList.add('drag-over'), false);
+    });
+    
+    ['dragleave', 'drop'].forEach(eventName => {
+        zone.addEventListener(eventName, () => zone.classList.remove('drag-over'), false);
+    });
+    
+    zone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            uploadModalAttachment(files);
+        }
+    });
+}
+
+// Subir adjuntos desde el modal
+async function uploadModalAttachment(files) {
+    if (!attachmentModalMaintenanceId || !files || files.length === 0) return;
+    
+    const progressDiv = document.getElementById('uploadProgress');
+    const progressBar = progressDiv.querySelector('.progress-bar');
+    const statusText = document.getElementById('uploadStatus');
+    
+    progressDiv.classList.remove('d-none');
+    progressBar.style.width = '0%';
+    
+    let uploaded = 0;
+    const total = files.length;
+    
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        
+        // Validar tamaño (5 MB)
+        if (file.size > 5 * 1024 * 1024) {
+            showToast(`${file.name} excede el tamaño máximo (5 MB)`, 'warning');
+            continue;
+        }
+        
+        statusText.textContent = `Subiendo ${file.name}...`;
+        
+        const formData = new FormData();
+        formData.append('action', 'upload_attachment');
+        formData.append('maintenance_id', attachmentModalMaintenanceId);
+        formData.append('attachment', file);
+        formData.append('csrf_token', csrfToken);
+        
+        try {
+            const response = await fetch(`${baseUrl}/api/maintenances.php`, {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                uploaded++;
+            } else {
+                showToast(`Error al subir ${file.name}: ${data.message}`, 'danger');
+            }
+        } catch (error) {
+            console.error('Error subiendo archivo:', error);
+            showToast(`Error al subir ${file.name}`, 'danger');
+        }
+        
+        progressBar.style.width = `${((i + 1) / total) * 100}%`;
+    }
+    
+    // Limpiar input
+    document.getElementById('modalAttachmentInput').value = '';
+    
+    // Recargar adjuntos
+    if (uploaded > 0) {
+        showToast(`${uploaded} archivo(s) subido(s) correctamente`, 'success');
+        
+        const response = await fetch(`${baseUrl}/api/maintenances.php?action=get&id=${attachmentModalMaintenanceId}`);
+        const data = await response.json();
+        if (data.success) {
+            renderModalAttachments(data.maintenance.attachments || []);
+        }
+    }
+    
+    setTimeout(() => {
+        progressDiv.classList.add('d-none');
+    }, 1000);
+}
+
+// Eliminar adjunto desde el modal
+async function removeModalAttachment(path) {
+    if (!confirm('¿Eliminar este archivo?')) return;
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/maintenances.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'remove_attachment',
+                maintenance_id: attachmentModalMaintenanceId,
+                attachment_path: path,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast('Archivo eliminado', 'success');
+            
+            // Recargar adjuntos
+            const getResponse = await fetch(`${baseUrl}/api/maintenances.php?action=get&id=${attachmentModalMaintenanceId}`);
+            const getData = await getResponse.json();
+            if (getData.success) {
+                renderModalAttachments(getData.maintenance.attachments || []);
+            }
+        } else {
+            showToast(data.message || 'Error al eliminar archivo', 'danger');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('Error al eliminar archivo', 'danger');
+    }
 }
 
 // Mostrar toast

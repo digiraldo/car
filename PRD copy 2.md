@@ -627,12 +627,24 @@ ok
 
 
 
-
+ok
 - En el modal de mantenimentos (maintenances.php), al dar click en el boton de ver detalles, me muestra en el modal estos datos que no son o son errror:
     - Tipo: [object Object]
     - Estado: [object Object]
     - Prioridad: [object Object]
 - Cuando el mantenimiento esta en progreso, no veo donde adjuntar algun archivo o imagen cuando abre el modal de Completar Mantenimiento, solo aparece cuando esta en estado Programado y doy clic en el boton de editar.
+
+
+
+
+- Analiza y adapta la forma de adjuntar los archivos cuando el vehiculo se ingresa a mentenimiento o reparacion, veo que hay vaarios estados con diferentes botones de acciones, pero ya que veo que hay dos formas diferentes de hacerlo en el sistema actual.
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
+
+- Ahora requiero una forma mas intuitiva de ver los archivos adjuntos en los mantenimientos, ya que al parecer hay dos formas diferentes de adjuntar los archivos, una es al crear el mantenimiento y otra es al editar el mantenimiento, pero no veo una forma clara de ver todos los archivos adjuntos en un solo lugar.
+- Tambien quiro que cuando el mantebnimiento este en estado Completado, permita adjuntar mas archivos, ya que en ocaciones llega la factura, recibo o imagenes de las piezas reemplazadas despues de la reparacion.
+**Analiza lo anterior y adaptalo de acuerdo a las buenas practicas del sistema RBAC Middleware por Áreas, modifica el archivo PRD.md para que al volver a implementar este no genere estas confusione**
+
 
 📌 RECOMENDACIÓN DE PRIORIDADES
 🔴 Alta Prioridad:
