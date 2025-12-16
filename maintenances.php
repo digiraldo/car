@@ -251,43 +251,58 @@ include ROOT_PATH . '/views/layout/header.php';
     
     <!-- Tarjetas de estadísticas -->
     <div class="row g-3 mb-4">
-        <div class="col-6 col-md">
-            <div class="card h-100 border-0 shadow-sm stat-card">
-                <div class="card-body text-center">
-                    <div class="h2 mb-0 text-primary"><?= $stats['total'] ?? 0 ?></div>
-                    <small class="text-muted">Total</small>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">Total</p>
+                        <h2 class="stat-value mb-0"><?= $stats['total'] ?? 0 ?></h2>
+                    </div>
+                    <i class="bi bi-tools stat-icon"></i>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md">
-            <div class="card h-100 border-0 shadow-sm stat-card">
-                <div class="card-body text-center">
-                    <div class="h2 mb-0 text-secondary"><?= $stats['by_status']['scheduled'] ?? 0 ?></div>
-                    <small class="text-muted">Programados</small>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #6c757d, #495057);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">Programados</p>
+                        <h2 class="stat-value mb-0"><?= $stats['by_status']['scheduled'] ?? 0 ?></h2>
+                    </div>
+                    <i class="bi bi-calendar-event stat-icon"></i>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md">
-            <div class="card h-100 border-0 shadow-sm stat-card">
-                <div class="card-body text-center">
-                    <div class="h2 mb-0 text-info"><?= $stats['by_status']['in_progress'] ?? 0 ?></div>
-                    <small class="text-muted">En Progreso</small>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #17a2b8, #138496);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">En Progreso</p>
+                        <h2 class="stat-value mb-0"><?= $stats['by_status']['in_progress'] ?? 0 ?></h2>
+                    </div>
+                    <i class="bi bi-gear-wide-connected stat-icon"></i>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md">
-            <div class="card h-100 border-0 shadow-sm stat-card">
-                <div class="card-body text-center">
-                    <div class="h2 mb-0 text-success"><?= $stats['by_status']['completed'] ?? 0 ?></div>
-                    <small class="text-muted">Completados</small>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #28a745, #20c997);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">Completados</p>
+                        <h2 class="stat-value mb-0"><?= $stats['by_status']['completed'] ?? 0 ?></h2>
+                    </div>
+                    <i class="bi bi-check-circle-fill stat-icon"></i>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md">
-            <div class="card h-100 border-0 shadow-sm stat-card">
-                <div class="card-body text-center">
-                    <div class="h2 mb-0 text-warning"><?= $stats['pending'] ?? 0 ?></div>
-                    <small class="text-muted">Pendientes</small>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="stat-card h-100" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label mb-1">Pendientes</p>
+                        <h2 class="stat-value mb-0"><?= $stats['pending'] ?? 0 ?></h2>
+                    </div>
+                    <i class="bi bi-exclamation-triangle stat-icon"></i>
                 </div>
             </div>
         </div>
