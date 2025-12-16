@@ -14,6 +14,7 @@ class BackupManager
     private string $backupDir;
     private string $dataDir;
     private JsonHandler $jsonHandler;
+    private ?AuditManager $auditManager = null;
     private array $filesToBackup = [
         'areas.json',
         'users.json',
@@ -32,6 +33,7 @@ class BackupManager
         $this->backupDir = ROOT_PATH . '/backups';
         $this->dataDir = ROOT_PATH . '/data';
         $this->jsonHandler = new JsonHandler();
+        $this->auditManager = new AuditManager();
         
         // Crear directorio de backups si no existe
         $this->ensureBackupDirectory();
@@ -119,6 +121,19 @@ class BackupManager
             
             // Registrar en log de backups
             $this->logBackup('create', $backupId, $userId, $description);
+            
+            // Registrar en auditoría
+            $this->auditManager->log(
+                AuditManager::OPERATION_BACKUP_CREATE,
+                $userId,
+                [
+                    'backup_name' => $backupName,
+                    'description' => $description,
+                    'files_count' => count($copiedFiles),
+                    'files' => $copiedFiles
+                ],
+                $backupId
+            );
             
             return [
                 'success' => true,
@@ -351,6 +366,18 @@ class BackupManager
             // Registrar restauración
             $this->logRestore($backupFile, $userId, $restoredFiles);
             
+            // Registrar en auditoría (operación crítica)
+            $this->auditManager->log(
+                AuditManager::OPERATION_BACKUP_RESTORE,
+                $userId,
+                [
+                    'backup_file' => $backupFile,
+                    'restored_files' => $restoredFiles,
+                    'files_count' => count($restoredFiles)
+                ],
+                $backupFile
+            );
+            
             return [
                 'success' => true,
                 'message' => 'Backup restaurado exitosamente',
@@ -384,12 +411,26 @@ class BackupManager
             return ['success' => false, 'message' => 'Archivo no válido'];
         }
         
+        // Obtener tamaño antes de eliminar para el log
+        $fileSize = filesize($filePath);
+        
         if (!unlink($filePath)) {
             return ['success' => false, 'message' => 'No se pudo eliminar el archivo'];
         }
         
         // Registrar eliminación
         $this->logBackup('delete', $backupFile, $userId, 'Backup eliminado');
+        
+        // Registrar en auditoría
+        $this->auditManager->log(
+            AuditManager::OPERATION_BACKUP_DELETE,
+            $userId,
+            [
+                'backup_file' => $backupFile,
+                'file_size' => $fileSize
+            ],
+            $backupFile
+        );
         
         return [
             'success' => true,

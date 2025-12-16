@@ -16,6 +16,7 @@ class RentalManager
 {
     private JsonHandler $jsonHandler;
     private string $dataFile = 'rentals';
+    private ?AuditManager $auditManager = null;
     
     /**
      * Constructor
@@ -24,6 +25,7 @@ class RentalManager
     {
         $this->jsonHandler = new JsonHandler();
         $this->jsonHandler->createIfNotExists($this->dataFile);
+        $this->auditManager = new AuditManager();
     }
     
     /**
@@ -378,6 +380,23 @@ class RentalManager
             // Cambiar estado del vehículo a 'rented'
             $vehicleManager->changeStatus($data['vehicle_id'], 'rented');
             
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_RENTAL_CREATE,
+                $userId,
+                [
+                    'trip_type' => $tripType,
+                    'vehicle_id' => $data['vehicle_id'],
+                    'area_id' => $data['area_id'] ?? null,
+                    'departure_datetime' => $rental['departure']['datetime'],
+                    'departure_odometer' => $rental['departure']['odometer'],
+                    'destination' => $rental['internal']['destination'] ?? '',
+                    'responsible' => $rental['internal']['responsible'] ?? ($rental['client']['name'] ?? '')
+                ],
+                $rental['id']
+            );
+            
             return [
                 'success' => true,
                 'message' => 'Salida registrada exitosamente',
@@ -479,6 +498,19 @@ class RentalManager
         $updates['updated_at'] = date('c');
         
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_RENTAL_UPDATE,
+                $userId,
+                [
+                    'trip_type' => $rental['trip_type'] ?? 'unknown',
+                    'vehicle_id' => $rental['vehicle_id'] ?? '',
+                    'changes' => array_keys($updates)
+                ],
+                $id
+            );
+            
             return [
                 'success' => true,
                 'message' => 'Renta actualizada exitosamente',
@@ -595,6 +627,25 @@ class RentalManager
             $vehicleManager = new VehicleManager();
             $vehicleManager->changeStatus($rental['vehicle_id'], $vehicleStatus);
             $vehicleManager->updateMileage($rental['vehicle_id'], $returnOdometer);
+            
+            // Registrar en auditoría (operación crítica)
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_RENTAL_CHECKIN,
+                $userId,
+                [
+                    'trip_type' => $rental['trip_type'] ?? 'unknown',
+                    'vehicle_id' => $rental['vehicle_id'],
+                    'return_datetime' => $returnDatetime,
+                    'return_odometer' => $returnOdometer,
+                    'km_traveled' => $kmTraveled,
+                    'total_cost' => $updates['financials']['total_cost'] ?? 0,
+                    'total_expenses' => $totalExpenses ?? 0,
+                    'needs_maintenance' => $needsMaintenance,
+                    'vehicle_status' => $vehicleStatus
+                ],
+                $id
+            );
             
             return [
                 'success' => true,
@@ -789,6 +840,19 @@ class RentalManager
         ];
         
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_RENTAL_DELETE,
+                $userId,
+                [
+                    'trip_type' => $rental['trip_type'] ?? 'unknown',
+                    'vehicle_id' => $rental['vehicle_id'] ?? '',
+                    'status_before_delete' => $rental['status'] ?? ''
+                ],
+                $id
+            );
+            
             return ['success' => true, 'message' => 'Renta eliminada exitosamente'];
         }
         

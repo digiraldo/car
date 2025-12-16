@@ -21,6 +21,7 @@ class MaintenanceManager
 {
     private JsonHandler $jsonHandler;
     private string $dataFile = 'maintenances';
+    private ?AuditManager $auditManager = null;
     
     /**
      * Constructor
@@ -29,6 +30,7 @@ class MaintenanceManager
     {
         $this->jsonHandler = new JsonHandler();
         $this->jsonHandler->createIfNotExists($this->dataFile);
+        $this->auditManager = new AuditManager();
     }
     
     /**
@@ -392,6 +394,23 @@ class MaintenanceManager
         }
         
         if ($this->jsonHandler->append($this->dataFile, $newMaintenance)) {
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_MAINTENANCE_CREATE,
+                $userId,
+                [
+                    'type' => $newMaintenance['type'],
+                    'vehicle_id' => $data['vehicle_id'],
+                    'area_id' => $data['area_id'] ?? null,
+                    'scheduled_date' => $newMaintenance['scheduled_date'],
+                    'status' => $newMaintenance['status'],
+                    'estimated_cost' => $newMaintenance['estimated_cost'],
+                    'title' => $newMaintenance['title']
+                ],
+                $newMaintenance['id']
+            );
+            
             return [
                 'success' => true, 
                 'message' => 'Mantenimiento creado exitosamente', 
@@ -474,6 +493,19 @@ class MaintenanceManager
         $updates['updated_at'] = date('c');
         
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_MAINTENANCE_UPDATE,
+                $userId,
+                [
+                    'type' => $maintenance['type'] ?? 'unknown',
+                    'vehicle_id' => $maintenance['vehicle_id'] ?? '',
+                    'changes' => array_keys($updates)
+                ],
+                $id
+            );
+            
             return [
                 'success' => true, 
                 'message' => 'Mantenimiento actualizado exitosamente',
@@ -666,6 +698,20 @@ class MaintenanceManager
             'deleted' => true,
             'updated_at' => date('c')
         ])) {
+            // Registrar en auditoría
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_MAINTENANCE_DELETE,
+                $userId,
+                [
+                    'type' => $maintenance['type'] ?? 'unknown',
+                    'vehicle_id' => $maintenance['vehicle_id'] ?? '',
+                    'status_before_delete' => $maintenance['status'] ?? '',
+                    'title' => $maintenance['title'] ?? ''
+                ],
+                $id
+            );
+            
             return ['success' => true, 'message' => 'Mantenimiento eliminado exitosamente'];
         }
         
