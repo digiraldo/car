@@ -22,6 +22,11 @@ if (!$isOwner && $contextualRole !== 'primary_admin') {
 
 // Instanciar managers
 $tripConfigManager = new TripConfigManager();
+$backupManager = new BackupManager();
+
+// Obtener estadísticas de backups (solo para Owner)
+$backupStats = $isOwner ? $backupManager->getStats() : null;
+$backups = $isOwner ? $backupManager->list() : [];
 
 // Obtener configuración actual
 $config = $tripConfigManager->getConfig();
@@ -137,6 +142,16 @@ include ROOT_PATH . '/views/layout/header.php';
                 <i class="bi bi-signpost-2 me-1"></i>Configuración de Salidas
             </button>
         </li>
+        <?php if ($isOwner): ?>
+        <li class="nav-item">
+            <button class="nav-link" id="backups-tab" data-bs-toggle="tab" data-bs-target="#backups" type="button">
+                <i class="bi bi-cloud-arrow-down me-1"></i>Backups
+                <?php if ($backupStats && $backupStats['total_backups'] > 0): ?>
+                <span class="badge bg-primary ms-1"><?= $backupStats['total_backups'] ?></span>
+                <?php endif; ?>
+            </button>
+        </li>
+        <?php endif; ?>
     </ul>
     
     <div class="tab-content" id="settingsTabContent">
@@ -321,7 +336,607 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
             </div>
         </div>
+        
+        <?php if ($isOwner): ?>
+        <!-- Tab de Backups -->
+        <div class="tab-pane fade" id="backups" role="tabpanel">
+            <!-- Estadísticas de Backups -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-6">
+                    <div class="card stat-card h-100">
+                        <div class="card-body text-center">
+                            <i class="bi bi-archive fs-2 text-primary"></i>
+                            <h3 class="mb-0" id="statTotalBackups"><?= $backupStats['total_backups'] ?? 0 ?></h3>
+                            <small class="text-muted">Total Backups</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card stat-card h-100">
+                        <div class="card-body text-center">
+                            <i class="bi bi-hdd fs-2 text-info"></i>
+                            <h3 class="mb-0" id="statTotalSize"><?= $backupStats['total_size_formatted'] ?? '0 B' ?></h3>
+                            <small class="text-muted">Espacio Usado</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card stat-card h-100">
+                        <div class="card-body text-center">
+                            <i class="bi bi-calendar-check fs-2 text-success"></i>
+                            <h3 class="mb-0 small" id="statLatestBackup">
+                                <?php if ($backupStats['latest_backup']): ?>
+                                <?= date('d/m/Y H:i', strtotime($backupStats['latest_backup']['created_at'])) ?>
+                                <?php else: ?>
+                                Ninguno
+                                <?php endif; ?>
+                            </h3>
+                            <small class="text-muted">Último Backup</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card stat-card h-100">
+                        <div class="card-body text-center">
+                            <i class="bi bi-file-earmark-zip fs-2 text-warning"></i>
+                            <h3 class="mb-0" id="statAvgSize">
+                                <?php 
+                                if ($backupStats['total_backups'] > 0) {
+                                    $avgSize = $backupStats['total_size'] / $backupStats['total_backups'];
+                                    $units = ['B', 'KB', 'MB', 'GB'];
+                                    $pow = floor(($avgSize ? log($avgSize) : 0) / log(1024));
+                                    $pow = min($pow, count($units) - 1);
+                                    echo round($avgSize / pow(1024, $pow), 1) . ' ' . $units[$pow];
+                                } else {
+                                    echo '-';
+                                }
+                                ?>
+                            </h3>
+                            <small class="text-muted">Tamaño Promedio</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Acciones de Backup -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-cloud-arrow-up text-primary me-2"></i>Crear Nuevo Backup</span>
+                </div>
+                <div class="card-body">
+                    <div class="row align-items-end">
+                        <div class="col-md-8 mb-3 mb-md-0">
+                            <label for="backupDescription" class="form-label">Descripción del Backup (opcional)</label>
+                            <input type="text" class="form-control" id="backupDescription" 
+                                   placeholder="Ej: Backup antes de actualización, Backup mensual..." maxlength="200">
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" class="btn btn-success w-100" id="btnCreateBackup">
+                                <i class="bi bi-plus-circle me-2"></i>Crear Backup
+                            </button>
+                        </div>
+                    </div>
+                    <div class="alert alert-info mt-3 mb-0">
+                        <i class="bi bi-info-circle me-2"></i>
+                        <strong>Archivos incluidos:</strong> areas.json, users.json, vehicles.json, rentals.json, maintenances.json, settings.json, trip_config.json
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Lista de Backups -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-ul text-secondary me-2"></i>Backups Disponibles</span>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary" id="btnRefreshBackups" data-bs-toggle="tooltip" title="Actualizar lista">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" id="btnCleanupBackups" data-bs-toggle="tooltip" title="Limpiar backups antiguos">
+                            <i class="bi bi-trash3"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0" id="backupsTable">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Descripción</th>
+                                    <th>Archivos</th>
+                                    <th>Tamaño</th>
+                                    <th class="text-end">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="backupsTableBody">
+                                <?php if (empty($backups)): ?>
+                                <tr id="noBackupsRow">
+                                    <td colspan="5" class="text-center text-muted py-4">
+                                        <i class="bi bi-archive display-6 d-block mb-2"></i>
+                                        No hay backups disponibles
+                                    </td>
+                                </tr>
+                                <?php else: ?>
+                                <?php foreach ($backups as $backup): ?>
+                                <tr data-backup-file="<?= htmlspecialchars($backup['file']) ?>">
+                                    <td>
+                                        <i class="bi bi-file-earmark-zip text-warning me-2"></i>
+                                        <?= date('d/m/Y H:i', strtotime($backup['created_at'])) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars($backup['description'] ?: '-') ?>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary"><?= $backup['file_count'] ?> archivos</span>
+                                    </td>
+                                    <td><?= htmlspecialchars($backup['size_formatted']) ?></td>
+                                    <td class="text-end">
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn btn-outline-primary btn-download-backup" 
+                                                    data-file="<?= htmlspecialchars($backup['file']) ?>"
+                                                    data-bs-toggle="tooltip" title="Descargar">
+                                                <i class="bi bi-download"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-warning btn-restore-backup" 
+                                                    data-file="<?= htmlspecialchars($backup['file']) ?>"
+                                                    data-date="<?= date('d/m/Y H:i', strtotime($backup['created_at'])) ?>"
+                                                    data-bs-toggle="tooltip" title="Restaurar">
+                                                <i class="bi bi-arrow-counterclockwise"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-delete-backup" 
+                                                    data-file="<?= htmlspecialchars($backup['file']) ?>"
+                                                    data-bs-toggle="tooltip" title="Eliminar">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Advertencias de Seguridad -->
+            <div class="alert alert-warning">
+                <h6 class="alert-heading"><i class="bi bi-exclamation-triangle me-2"></i>Importante</h6>
+                <ul class="mb-0 small">
+                    <li>Los backups se guardan en el servidor. Descárgalos regularmente para tener copias locales seguras.</li>
+                    <li>Al restaurar un backup, se creará automáticamente un backup de seguridad de los datos actuales.</li>
+                    <li>La restauración sobrescribe los datos actuales. Esta acción no se puede deshacer.</li>
+                    <li>Recomendamos mantener un máximo de 10 backups para no saturar el almacenamiento.</li>
+                </ul>
+            </div>
+        </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Restauración -->
+<div class="modal fade" id="restoreModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Confirmar Restauración
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon me-2"></i>
+                    <strong>¡Atención!</strong> Esta acción sobrescribirá todos los datos actuales.
+                </div>
+                <p>¿Está seguro que desea restaurar el backup del <strong id="restoreBackupDate"></strong>?</p>
+                <p class="text-muted small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Se creará un backup de seguridad automático antes de la restauración.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" id="btnConfirmRestore">
+                    <i class="bi bi-arrow-counterclockwise me-2"></i>Restaurar Backup
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Limpieza de Backups -->
+<div class="modal fade" id="cleanupModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-trash3 me-2"></i>Limpiar Backups Antiguos
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Seleccione cuántos backups desea conservar. Los más antiguos serán eliminados.</p>
+                <div class="mb-3">
+                    <label for="keepCount" class="form-label">Mantener los últimos:</label>
+                    <select class="form-select" id="keepCount">
+                        <option value="5">5 backups</option>
+                        <option value="10" selected>10 backups</option>
+                        <option value="15">15 backups</option>
+                        <option value="20">20 backups</option>
+                    </select>
+                </div>
+                <div class="alert alert-warning mb-0">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    Los backups eliminados no se pueden recuperar.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmCleanup">
+                    <i class="bi bi-trash3 me-2"></i>Limpiar Backups
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
 <?php include ROOT_PATH . '/views/layout/footer.php'; ?>
+
+<?php if ($isOwner): ?>
+<script>
+// Variables globales
+const baseUrl = '<?= BASE_URL ?>';
+const csrfToken = '<?= generateCsrfToken() ?>';
+let currentRestoreFile = '';
+
+// ========================================
+// CREAR BACKUP
+// ========================================
+document.getElementById('btnCreateBackup')?.addEventListener('click', async function() {
+    const description = document.getElementById('backupDescription').value.trim();
+    const btn = this;
+    
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creando...';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'create',
+                description: description,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast('Backup creado exitosamente', 'success');
+            document.getElementById('backupDescription').value = '';
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al crear backup', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Crear Backup';
+    }
+});
+
+// ========================================
+// REFRESCAR LISTA DE BACKUPS
+// ========================================
+document.getElementById('btnRefreshBackups')?.addEventListener('click', refreshBackupsList);
+
+async function refreshBackupsList() {
+    const tbody = document.getElementById('backupsTableBody');
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4"><span class="spinner-border spinner-border-sm me-2"></span>Cargando...</td></tr>';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'list' })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            renderBackupsList(data.backups);
+        } else {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Error al cargar backups</td></tr>';
+        }
+    } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Error de conexión</td></tr>';
+        console.error(error);
+    }
+}
+
+function renderBackupsList(backups) {
+    const tbody = document.getElementById('backupsTableBody');
+    
+    if (!backups || backups.length === 0) {
+        tbody.innerHTML = `
+            <tr id="noBackupsRow">
+                <td colspan="5" class="text-center text-muted py-4">
+                    <i class="bi bi-archive display-6 d-block mb-2"></i>
+                    No hay backups disponibles
+                </td>
+            </tr>`;
+        return;
+    }
+    
+    tbody.innerHTML = backups.map(backup => {
+        const date = new Date(backup.created_at);
+        const formattedDate = date.toLocaleDateString('es-ES') + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        
+        return `
+            <tr data-backup-file="${escapeHtml(backup.file)}">
+                <td>
+                    <i class="bi bi-file-earmark-zip text-warning me-2"></i>
+                    ${formattedDate}
+                </td>
+                <td>${escapeHtml(backup.description || '-')}</td>
+                <td>
+                    <span class="badge bg-secondary">${backup.file_count} archivos</span>
+                </td>
+                <td>${escapeHtml(backup.size_formatted)}</td>
+                <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary btn-download-backup" 
+                                data-file="${escapeHtml(backup.file)}"
+                                data-bs-toggle="tooltip" title="Descargar">
+                            <i class="bi bi-download"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-warning btn-restore-backup" 
+                                data-file="${escapeHtml(backup.file)}"
+                                data-date="${formattedDate}"
+                                data-bs-toggle="tooltip" title="Restaurar">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-delete-backup" 
+                                data-file="${escapeHtml(backup.file)}"
+                                data-bs-toggle="tooltip" title="Eliminar">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>`;
+    }).join('');
+    
+    // Reinicializar tooltips
+    const tooltips = tbody.querySelectorAll('[data-bs-toggle="tooltip"]');
+    tooltips.forEach(el => new bootstrap.Tooltip(el));
+    
+    // Reasignar eventos
+    attachBackupButtonEvents();
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ========================================
+// DESCARGAR BACKUP
+// ========================================
+function attachBackupButtonEvents() {
+    // Descargar
+    document.querySelectorAll('.btn-download-backup').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const file = this.dataset.file;
+            window.location.href = `${baseUrl}/api/backups.php?action=download&file=${encodeURIComponent(file)}`;
+        });
+    });
+    
+    // Restaurar
+    document.querySelectorAll('.btn-restore-backup').forEach(btn => {
+        btn.addEventListener('click', function() {
+            currentRestoreFile = this.dataset.file;
+            document.getElementById('restoreBackupDate').textContent = this.dataset.date;
+            new bootstrap.Modal(document.getElementById('restoreModal')).show();
+        });
+    });
+    
+    // Eliminar
+    document.querySelectorAll('.btn-delete-backup').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            if (!confirm('¿Está seguro de eliminar este backup? Esta acción no se puede deshacer.')) {
+                return;
+            }
+            
+            const file = this.dataset.file;
+            const btn = this;
+            btn.disabled = true;
+            
+            try {
+                const response = await fetch(`${baseUrl}/api/backups.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'delete',
+                        file: file,
+                        csrf_token: csrfToken
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showToast('Backup eliminado', 'success');
+                    refreshBackupsList();
+                    updateStats();
+                } else {
+                    showToast(data.message || 'Error al eliminar', 'danger');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
+}
+
+// Asignar eventos iniciales
+attachBackupButtonEvents();
+
+// ========================================
+// RESTAURAR BACKUP
+// ========================================
+document.getElementById('btnConfirmRestore')?.addEventListener('click', async function() {
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Restaurando...';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'restore',
+                file: currentRestoreFile,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('restoreModal')).hide();
+            showToast(`Backup restaurado exitosamente. ${data.files_count} archivos restaurados.`, 'success');
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al restaurar', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-2"></i>Restaurar Backup';
+    }
+});
+
+// ========================================
+// LIMPIAR BACKUPS
+// ========================================
+document.getElementById('btnCleanupBackups')?.addEventListener('click', function() {
+    new bootstrap.Modal(document.getElementById('cleanupModal')).show();
+});
+
+document.getElementById('btnConfirmCleanup')?.addEventListener('click', async function() {
+    const keepCount = document.getElementById('keepCount').value;
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Limpiando...';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'cleanup',
+                keep_count: keepCount,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('cleanupModal')).hide();
+            if (data.deleted_count > 0) {
+                showToast(`Se eliminaron ${data.deleted_count} backups antiguos`, 'success');
+            } else {
+                showToast('No hay backups para eliminar', 'info');
+            }
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al limpiar', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-trash3 me-2"></i>Limpiar Backups';
+    }
+});
+
+// ========================================
+// ACTUALIZAR ESTADÍSTICAS
+// ========================================
+async function updateStats() {
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'stats' })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.stats) {
+            document.getElementById('statTotalBackups').textContent = data.stats.total_backups;
+            document.getElementById('statTotalSize').textContent = data.stats.total_size_formatted;
+            
+            if (data.stats.latest_backup) {
+                const date = new Date(data.stats.latest_backup.created_at);
+                document.getElementById('statLatestBackup').textContent = 
+                    date.toLocaleDateString('es-ES') + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            } else {
+                document.getElementById('statLatestBackup').textContent = 'Ninguno';
+            }
+        }
+    } catch (error) {
+        console.error('Error al actualizar estadísticas:', error);
+    }
+}
+
+// ========================================
+// TOAST NOTIFICATIONS
+// ========================================
+function showToast(message, type = 'info') {
+    // Verificar si existe el contenedor de toasts
+    let container = document.querySelector('.toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'toast-container position-fixed top-0 end-0 p-3';
+        container.style.zIndex = '1100';
+        document.body.appendChild(container);
+    }
+    
+    const toastId = 'toast_' + Date.now();
+    const bgClass = type === 'success' ? 'bg-success' : type === 'danger' ? 'bg-danger' : type === 'warning' ? 'bg-warning' : 'bg-info';
+    const textClass = type === 'warning' ? 'text-dark' : 'text-white';
+    
+    const toastHtml = `
+        <div id="${toastId}" class="toast ${bgClass} ${textClass}" role="alert">
+            <div class="toast-body d-flex align-items-center">
+                <i class="bi ${type === 'success' ? 'bi-check-circle' : type === 'danger' ? 'bi-x-circle' : 'bi-info-circle'} me-2"></i>
+                ${message}
+                <button type="button" class="btn-close ${textClass === 'text-white' ? 'btn-close-white' : ''} ms-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>`;
+    
+    container.insertAdjacentHTML('beforeend', toastHtml);
+    
+    const toastEl = document.getElementById(toastId);
+    const toast = new bootstrap.Toast(toastEl, { delay: 5000 });
+    toast.show();
+    
+    toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+}
+</script>
+<?php endif; ?>

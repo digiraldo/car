@@ -1,0 +1,250 @@
+<?php
+/**
+ * api/backups.php - API para gestión de Backups
+ * 
+ * Endpoints disponibles:
+ * - POST action=list      → Listar todos los backups
+ * - POST action=create    → Crear nuevo backup
+ * - POST action=download  → Descargar backup (retorna ruta)
+ * - POST action=restore   → Restaurar backup
+ * - POST action=delete    → Eliminar backup
+ * - POST action=stats     → Obtener estadísticas
+ * - POST action=cleanup   → Limpiar backups antiguos
+ * - GET  action=logs      → Obtener historial de operaciones
+ * 
+ * Solo accesible para usuarios Owner.
+ */
+
+require_once __DIR__ . '/../config.php';
+
+// Headers para API
+header('Content-Type: application/json; charset=utf-8');
+
+/**
+ * Responder con JSON
+ */
+function jsonResponse(array $data, int $code = 200): void
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// Verificar autenticación
+if (!isset($_SESSION['user_id'])) {
+    jsonResponse(['success' => false, 'message' => 'No autenticado'], 401);
+}
+
+// Solo Owner puede acceder a backups
+if (!Middleware::isOwner()) {
+    jsonResponse(['success' => false, 'message' => 'Solo el propietario puede gestionar backups'], 403);
+}
+
+// Obtener acción
+$action = '';
+$input = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    
+    if (strpos($contentType, 'application/json') !== false) {
+        $input = json_decode(file_get_contents('php://input'), true) ?? [];
+    } else {
+        $input = $_POST;
+    }
+    
+    $action = $input['action'] ?? '';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $action = $_GET['action'] ?? '';
+    $input = $_GET;
+}
+
+if (empty($action)) {
+    jsonResponse(['success' => false, 'message' => 'Acción no especificada'], 400);
+}
+
+// Instanciar manager
+$backupManager = new BackupManager();
+$userId = $_SESSION['user_id'];
+
+// Procesar acción
+switch ($action) {
+    
+    // ========================================
+    // LISTAR BACKUPS
+    // ========================================
+    case 'list':
+        $backups = $backupManager->list();
+        jsonResponse([
+            'success' => true,
+            'backups' => $backups,
+            'count' => count($backups)
+        ]);
+        break;
+    
+    // ========================================
+    // CREAR BACKUP
+    // ========================================
+    case 'create':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        $description = trim($input['description'] ?? '');
+        $result = $backupManager->create($userId, $description);
+        
+        jsonResponse($result, $result['success'] ? 200 : 500);
+        break;
+    
+    // ========================================
+    // DESCARGAR BACKUP
+    // ========================================
+    case 'download':
+        $backupFile = $input['file'] ?? '';
+        
+        if (empty($backupFile)) {
+            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+        }
+        
+        $result = $backupManager->download($backupFile);
+        
+        if (!$result['success']) {
+            jsonResponse($result, 404);
+        }
+        
+        // Enviar el archivo
+        $filePath = $result['path'];
+        $filename = $result['filename'];
+        
+        // Limpiar cualquier salida previa
+        ob_clean();
+        
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . filesize($filePath));
+        header('Cache-Control: no-cache, must-revalidate');
+        header('Pragma: no-cache');
+        
+        readfile($filePath);
+        exit;
+    
+    // ========================================
+    // RESTAURAR BACKUP
+    // ========================================
+    case 'restore':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        $backupFile = $input['file'] ?? '';
+        
+        if (empty($backupFile)) {
+            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+        }
+        
+        $result = $backupManager->restore($backupFile, $userId);
+        
+        jsonResponse($result, $result['success'] ? 200 : 500);
+        break;
+    
+    // ========================================
+    // ELIMINAR BACKUP
+    // ========================================
+    case 'delete':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        $backupFile = $input['file'] ?? '';
+        
+        if (empty($backupFile)) {
+            jsonResponse(['success' => false, 'message' => 'Archivo no especificado'], 400);
+        }
+        
+        $result = $backupManager->delete($backupFile, $userId);
+        
+        jsonResponse($result, $result['success'] ? 200 : 404);
+        break;
+    
+    // ========================================
+    // ESTADÍSTICAS
+    // ========================================
+    case 'stats':
+        $stats = $backupManager->getStats();
+        jsonResponse([
+            'success' => true,
+            'stats' => $stats
+        ]);
+        break;
+    
+    // ========================================
+    // LIMPIAR BACKUPS ANTIGUOS
+    // ========================================
+    case 'cleanup':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            jsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        $keepCount = (int)($input['keep_count'] ?? 10);
+        $keepCount = max(1, min(50, $keepCount)); // Limitar entre 1 y 50
+        
+        $result = $backupManager->cleanup($keepCount, $userId);
+        
+        jsonResponse($result);
+        break;
+    
+    // ========================================
+    // HISTORIAL DE OPERACIONES
+    // ========================================
+    case 'logs':
+        $type = $input['type'] ?? 'all';
+        $limit = (int)($input['limit'] ?? 50);
+        $limit = max(1, min(100, $limit));
+        
+        $logs = [];
+        
+        if ($type === 'backup' || $type === 'all') {
+            $backupLogs = $backupManager->getBackupLog($limit);
+            foreach ($backupLogs as &$log) {
+                $log['log_type'] = 'backup';
+            }
+            $logs = array_merge($logs, $backupLogs);
+        }
+        
+        if ($type === 'restore' || $type === 'all') {
+            $restoreLogs = $backupManager->getRestoreLog($limit);
+            foreach ($restoreLogs as &$log) {
+                $log['log_type'] = 'restore';
+            }
+            $logs = array_merge($logs, $restoreLogs);
+        }
+        
+        // Ordenar por timestamp
+        usort($logs, function($a, $b) {
+            return strtotime($b['timestamp']) - strtotime($a['timestamp']);
+        });
+        
+        // Limitar resultados
+        $logs = array_slice($logs, 0, $limit);
+        
+        jsonResponse([
+            'success' => true,
+            'logs' => $logs,
+            'count' => count($logs)
+        ]);
+        break;
+    
+    // ========================================
+    // ACCIÓN NO RECONOCIDA
+    // ========================================
+    default:
+        jsonResponse([
+            'success' => false,
+            'message' => 'Acción no reconocida',
+            'available_actions' => ['list', 'create', 'download', 'restore', 'delete', 'stats', 'cleanup', 'logs']
+        ], 400);
+}
