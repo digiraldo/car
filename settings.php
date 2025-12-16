@@ -343,43 +343,43 @@ include ROOT_PATH . '/views/layout/header.php';
             <!-- Estadísticas de Backups -->
             <div class="row g-3 mb-4">
                 <div class="col-md-3 col-6">
-                    <div class="card stat-card h-100">
-                        <div class="card-body text-center">
-                            <i class="bi bi-archive fs-2 text-primary"></i>
-                            <h3 class="mb-0" id="statTotalBackups"><?= $backupStats['total_backups'] ?? 0 ?></h3>
-                            <small class="text-muted">Total Backups</small>
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-archive stat-icon"></i>
+                            <div class="stat-value" id="statTotalBackups"><?= $backupStats['total_backups'] ?? 0 ?></div>
+                            <div class="stat-label">Total Backups</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
-                    <div class="card stat-card h-100">
-                        <div class="card-body text-center">
-                            <i class="bi bi-hdd fs-2 text-info"></i>
-                            <h3 class="mb-0" id="statTotalSize"><?= $backupStats['total_size_formatted'] ?? '0 B' ?></h3>
-                            <small class="text-muted">Espacio Usado</small>
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #17a2b8, #138496);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-hdd stat-icon"></i>
+                            <div class="stat-value" id="statTotalSize"><?= $backupStats['total_size_formatted'] ?? '0 B' ?></div>
+                            <div class="stat-label">Espacio Usado</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
-                    <div class="card stat-card h-100">
-                        <div class="card-body text-center">
-                            <i class="bi bi-calendar-check fs-2 text-success"></i>
-                            <h3 class="mb-0 small" id="statLatestBackup">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #28a745, #20c997);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-calendar-check stat-icon"></i>
+                            <div class="stat-value small" id="statLatestBackup">
                                 <?php if ($backupStats['latest_backup']): ?>
                                 <?= date('d/m/Y H:i', strtotime($backupStats['latest_backup']['created_at'])) ?>
                                 <?php else: ?>
                                 Ninguno
                                 <?php endif; ?>
-                            </h3>
-                            <small class="text-muted">Último Backup</small>
+                            </div>
+                            <div class="stat-label">Último Backup</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
-                    <div class="card stat-card h-100">
-                        <div class="card-body text-center">
-                            <i class="bi bi-file-earmark-zip fs-2 text-warning"></i>
-                            <h3 class="mb-0" id="statAvgSize">
+                    <div class="stat-card h-100" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
+                        <div class="d-flex flex-column align-items-center">
+                            <i class="bi bi-file-earmark-zip stat-icon"></i>
+                            <div class="stat-value" id="statAvgSize">
                                 <?php 
                                 if ($backupStats['total_backups'] > 0) {
                                     $avgSize = $backupStats['total_size'] / $backupStats['total_backups'];
@@ -391,8 +391,8 @@ include ROOT_PATH . '/views/layout/header.php';
                                     echo '-';
                                 }
                                 ?>
-                            </h3>
-                            <small class="text-muted">Tamaño Promedio</small>
+                            </div>
+                            <div class="stat-label">Tamaño Promedio</div>
                         </div>
                     </div>
                 </div>
