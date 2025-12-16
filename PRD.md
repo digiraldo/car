@@ -5871,15 +5871,63 @@ async function removeAttachment(path) {
 
 ### 11.6 Integraciones
 
-- **Dashboard:** gráfico de mantenimientos por estado y tarjeta de “Tareas pendientes”.
+- **Dashboard:** gráfico de mantenimientos por estado y tarjeta de "Tareas pendientes".
 - **VehicleManager:** bloqueo opcional de rentas cuando un vehículo está en `maintenance` (validar en `api/rentals.php`).
 - **Reportes:** inclusión de mantenimientos completados en reportes mensuales.
 
 #### 11.6.1 Validaciones Cruzadas entre Módulos
 
-**IMPORTANTE:** Los módulos de Rentas y Mantenimientos implementan validaciones cruzadas para evitar conflictos:
+**IMPORTANTE:** Los módulos de Rentas y Mantenimientos implementan validaciones cruzadas bidireccionales para evitar conflictos de ocupación de vehículos.
 
-##### Validación en MaintenanceManager.php
+##### Lógica de Disponibilidad de Vehículos
+
+Un vehículo está **disponible** (`status = 'available'`) únicamente cuando:
+- NO tiene una salida/renta activa (status = 'in_progress')
+- NO tiene un mantenimiento activo (status = 'in_progress')
+
+Cuando un vehículo inicia una salida → `vehicle.status = 'rented'`
+Cuando un vehículo inicia mantenimiento → `vehicle.status = 'maintenance'`
+Al completar/cancelar → `vehicle.status = 'available'`
+
+##### Filtro de Vehículos en UI (rentals.php y maintenances.php)
+
+**CRÍTICO:** Ambas páginas deben filtrar vehículos de la misma manera:
+
+```php
+// En rentals.php Y maintenances.php - sección de vehículos disponibles:
+$availableVehicles = [];
+foreach ($accessibleVehicleIds as $vehicleId) {
+    $vehicle = $vehicleManager->getById($vehicleId);
+    // SOLO vehículos con status='available' pueden crear nuevas salidas/mantenimientos
+    if ($vehicle && $vehicle['status'] === 'available') {
+        $area = $areaManager->getById($vehicle['area_id']);
+        $availableVehicles[] = [
+            'id' => $vehicle['id'],
+            'plate' => $vehicle['plate'],
+            // ... otros campos
+        ];
+    }
+}
+```
+
+##### Botón de Acción Deshabilitado
+
+El botón "Nueva Salida" o "Nuevo Mantenimiento" debe deshabilitarse cuando no hay vehículos disponibles:
+
+```php
+<?php if ($canCreate && !empty($availableVehicles)): ?>
+<button type="button" class="btn btn-primary" onclick="openCreateModal()">
+    <i class="bi bi-plus-circle me-2"></i>Nueva Salida
+</button>
+<?php elseif ($canCreate && empty($availableVehicles)): ?>
+<button type="button" class="btn btn-secondary" disabled 
+        title="No hay vehículos disponibles. Todos están en salida o mantenimiento.">
+    <i class="bi bi-plus-circle me-2"></i>Nueva Salida
+</button>
+<?php endif; ?>
+```
+
+##### Validación en Backend (MaintenanceManager.php)
 ```php
 // En create() y start():
 // Verificar que el vehículo no tenga una renta activa

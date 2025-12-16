@@ -83,13 +83,25 @@ foreach ($maintenances as $key => $maintenance) {
     }
 }
 
-// Obtener vehículos disponibles para el formulario
-$allVehicles = $vehicleManager->getAll();
-if ($isOwner && !$selectedAreaId) {
-    $availableVehicles = $allVehicles;
-} else {
-    $availableVehicles = array_filter($allVehicles, fn($v) => in_array($v['id'], $accessibleVehicleIds));
-    $availableVehicles = array_values($availableVehicles);
+// Obtener vehículos disponibles para el formulario (solo status='available')
+// Un vehículo NO está disponible si tiene una salida activa o un mantenimiento en progreso
+$availableVehicles = [];
+foreach ($accessibleVehicleIds as $vehicleId) {
+    $vehicle = $vehicleManager->getById($vehicleId);
+    if ($vehicle && $vehicle['status'] === 'available') {
+        $area = $areaManager->getById($vehicle['area_id']);
+        $availableVehicles[] = [
+            'id' => $vehicle['id'],
+            'plate' => $vehicle['plate'],
+            'brand' => $vehicle['brand'],
+            'model' => $vehicle['model'],
+            'mileage' => $vehicle['mileage'] ?? 0,
+            'area_id' => $vehicle['area_id'],
+            'area_name' => $area['name'] ?? 'N/A',
+            'area_color' => $area['color'] ?? '#6c757d',
+            'info' => "{$vehicle['brand']} {$vehicle['model']} ({$vehicle['plate']})"
+        ];
+    }
 }
 
 // Tipos, estados y prioridades
@@ -224,8 +236,13 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
         
         <div class="d-flex gap-2">
-            <?php if ($canCreate): ?>
+            <?php if ($canCreate && !empty($availableVehicles)): ?>
             <button type="button" class="btn btn-primary" onclick="openCreateModal()">
+                <i class="bi bi-plus-circle me-2"></i>Nuevo Mantenimiento
+            </button>
+            <?php elseif ($canCreate && empty($availableVehicles)): ?>
+            <button type="button" class="btn btn-secondary" disabled 
+                    title="No hay vehículos disponibles. Todos están en salida o mantenimiento.">
                 <i class="bi bi-plus-circle me-2"></i>Nuevo Mantenimiento
             </button>
             <?php endif; ?>
