@@ -402,11 +402,11 @@ class MaintenanceManager
                 [
                     'type' => $newMaintenance['type'],
                     'vehicle_id' => $data['vehicle_id'],
-                    'area_id' => $data['area_id'] ?? null,
+                    'area_id' => $newMaintenance['area_id'] ?? null,
                     'scheduled_date' => $newMaintenance['scheduled_date'],
                     'status' => $newMaintenance['status'],
                     'estimated_cost' => $newMaintenance['estimated_cost'],
-                    'title' => $newMaintenance['title']
+                    'description' => $newMaintenance['description']
                 ],
                 $newMaintenance['id']
             );
@@ -707,7 +707,7 @@ class MaintenanceManager
                     'type' => $maintenance['type'] ?? 'unknown',
                     'vehicle_id' => $maintenance['vehicle_id'] ?? '',
                     'status_before_delete' => $maintenance['status'] ?? '',
-                    'title' => $maintenance['title'] ?? ''
+                    'description' => $maintenance['description'] ?? ''
                 ],
                 $id
             );
