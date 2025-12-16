@@ -46,7 +46,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 // Verificar que sea Owner (solo Owner puede ver logs de auditoría)
-if ($_SESSION['role'] !== 'Owner') {
+// Usar Middleware::isOwner() para verificación correcta del rol base
+if (!Middleware::isOwner()) {
     sendJsonResponse(['success' => false, 'message' => 'Acceso denegado. Solo el propietario puede acceder a los logs de auditoría.'], 403);
 }
 
