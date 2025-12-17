@@ -380,7 +380,7 @@ class RentalManager
             // Cambiar estado del vehículo a 'rented'
             $vehicleManager->changeStatus($data['vehicle_id'], 'rented');
             
-            // Registrar en auditoría
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_RENTAL_CREATE,
@@ -388,6 +388,9 @@ class RentalManager
                 [
                     'trip_type' => $tripType,
                     'vehicle_id' => $data['vehicle_id'],
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'area_id' => $data['area_id'] ?? null,
                     'departure_datetime' => $rental['departure']['datetime'],
                     'departure_odometer' => $rental['departure']['odometer'],
@@ -497,8 +500,12 @@ class RentalManager
         
         $updates['updated_at'] = date('c');
         
+        // Obtener información del vehículo para la auditoría
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($rental['vehicle_id']);
+        
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
-            // Registrar en auditoría
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_RENTAL_UPDATE,
@@ -506,6 +513,9 @@ class RentalManager
                 [
                     'trip_type' => $rental['trip_type'] ?? 'unknown',
                     'vehicle_id' => $rental['vehicle_id'] ?? '',
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'changes' => array_keys($updates)
                 ],
                 $id
@@ -628,6 +638,9 @@ class RentalManager
             $vehicleManager->changeStatus($rental['vehicle_id'], $vehicleStatus);
             $vehicleManager->updateMileage($rental['vehicle_id'], $returnOdometer);
             
+            // Obtener información del vehículo para la auditoría
+            $vehicle = $vehicleManager->getById($rental['vehicle_id']);
+            
             // Registrar en auditoría (operación crítica)
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
@@ -636,12 +649,15 @@ class RentalManager
                 [
                     'trip_type' => $rental['trip_type'] ?? 'unknown',
                     'vehicle_id' => $rental['vehicle_id'],
-                    'return_datetime' => $returnDatetime,
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
+                    'return_datetime' => $data['return_datetime'],
                     'return_odometer' => $returnOdometer,
                     'km_traveled' => $kmTraveled,
                     'total_cost' => $updates['financials']['total_cost'] ?? 0,
                     'total_expenses' => $totalExpenses ?? 0,
-                    'needs_maintenance' => $needsMaintenance,
+                    'needs_maintenance' => ($data['needs_maintenance'] ?? false),
                     'vehicle_status' => $vehicleStatus
                 ],
                 $id
@@ -840,7 +856,11 @@ class RentalManager
         ];
         
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
-            // Registrar en auditoría
+            // Obtener información del vehículo para la auditoría
+            $vehicleManager = new VehicleManager();
+            $vehicle = $vehicleManager->getById($rental['vehicle_id']);
+            
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_RENTAL_DELETE,
@@ -848,6 +868,9 @@ class RentalManager
                 [
                     'trip_type' => $rental['trip_type'] ?? 'unknown',
                     'vehicle_id' => $rental['vehicle_id'] ?? '',
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'status_before_delete' => $rental['status'] ?? ''
                 ],
                 $id

@@ -394,7 +394,7 @@ class MaintenanceManager
         }
         
         if ($this->jsonHandler->append($this->dataFile, $newMaintenance)) {
-            // Registrar en auditoría
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_MAINTENANCE_CREATE,
@@ -402,6 +402,9 @@ class MaintenanceManager
                 [
                     'type' => $newMaintenance['type'],
                     'vehicle_id' => $data['vehicle_id'],
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'area_id' => $newMaintenance['area_id'] ?? null,
                     'scheduled_date' => $newMaintenance['scheduled_date'],
                     'status' => $newMaintenance['status'],
@@ -492,8 +495,12 @@ class MaintenanceManager
         
         $updates['updated_at'] = date('c');
         
+        // Obtener información del vehículo para la auditoría
+        $vehicleManager = new VehicleManager();
+        $vehicle = $vehicleManager->getById($maintenance['vehicle_id']);
+        
         if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
-            // Registrar en auditoría
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_MAINTENANCE_UPDATE,
@@ -501,6 +508,9 @@ class MaintenanceManager
                 [
                     'type' => $maintenance['type'] ?? 'unknown',
                     'vehicle_id' => $maintenance['vehicle_id'] ?? '',
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'changes' => array_keys($updates)
                 ],
                 $id
@@ -698,7 +708,11 @@ class MaintenanceManager
             'deleted' => true,
             'updated_at' => date('c')
         ])) {
-            // Registrar en auditoría
+            // Obtener información del vehículo para la auditoría
+            $vehicleManager = new VehicleManager();
+            $vehicle = $vehicleManager->getById($maintenance['vehicle_id']);
+            
+            // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
             $this->auditManager->log(
                 AuditManager::OPERATION_MAINTENANCE_DELETE,
@@ -706,6 +720,9 @@ class MaintenanceManager
                 [
                     'type' => $maintenance['type'] ?? 'unknown',
                     'vehicle_id' => $maintenance['vehicle_id'] ?? '',
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
                     'status_before_delete' => $maintenance['status'] ?? '',
                     'description' => $maintenance['description'] ?? ''
                 ],

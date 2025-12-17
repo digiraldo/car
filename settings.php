@@ -1320,18 +1320,69 @@ function renderAuditTable(logs, pagination) {
             
             // Helper para crear badge con tooltip
             const badge = (color, icon, text, tooltip) => {
-                return '<span class="badge text-bg-' + color + ' me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
+                return '<span class="badge text-bg-' + color + ' me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip.replace(/"/g, '&quot;') + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
             };
             
             // Badge con borde para modo claro/oscuro
             const badgeOutline = (icon, text, tooltip) => {
-                return '<span class="badge border text-body bg-body-secondary me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
+                return '<span class="badge border text-body bg-body-secondary me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip.replace(/"/g, '&quot;') + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
             };
             
-            // Vehículo con placa si está disponible
+            // Diccionario de traducción de campos
+            const fieldLabels = {
+                'status': 'Estado',
+                'completed_at': 'Fecha completado',
+                'actual_cost': 'Costo real',
+                'odometer_end': 'Kilometraje final',
+                'odometer_start': 'Kilometraje inicial',
+                'completion_notes': 'Notas de completado',
+                'updated_at': 'Fecha actualización',
+                'created_at': 'Fecha creación',
+                'scheduled_date': 'Fecha programada',
+                'description': 'Descripción',
+                'type': 'Tipo',
+                'provider': 'Proveedor',
+                'estimated_cost': 'Costo estimado',
+                'notes': 'Notas',
+                'attachments': 'Adjuntos',
+                'vehicle_id': 'Vehículo',
+                'customer_name': 'Cliente',
+                'responsible_name': 'Responsable',
+                'destination': 'Destino',
+                'departure_date': 'Fecha salida',
+                'return_date': 'Fecha retorno',
+                'km_start': 'Km inicial',
+                'km_end': 'Km final',
+                'fuel_start': 'Combustible inicial',
+                'fuel_end': 'Combustible final',
+                'total_cost': 'Costo total',
+                'rental_price': 'Precio renta',
+                'trip_type': 'Tipo de viaje',
+                'active': 'Estado activo',
+                'full_name': 'Nombre completo',
+                'email': 'Correo electrónico',
+                'phone': 'Teléfono',
+                'role': 'Rol',
+                'username': 'Usuario',
+                'password': 'Contraseña',
+                'profile_image': 'Imagen de perfil'
+            };
+            
+            // Función para traducir nombre de campo
+            const translateField = (field) => fieldLabels[field] || field.replace(/_/g, ' ');
+            
+            // Vehículo - mostrar placa o nombre del vehículo
             if (details.vehicle_id) {
-                let vehicleLabel = details.plate || details.vehicle_id.substring(0, 8);
-                chips.push(badge('primary', 'car-front', vehicleLabel, 'Vehículo'));
+                // Prioridad: plate > vehicle_name > brand+model > ID corto
+                let vehicleLabel = details.plate || details.vehicle_name || details.vehicle_plate;
+                if (!vehicleLabel && details.brand && details.model) {
+                    vehicleLabel = details.brand + ' ' + details.model;
+                }
+                if (!vehicleLabel) {
+                    // Si solo tenemos el ID, mostrar versión corta más legible
+                    vehicleLabel = 'ID: ' + details.vehicle_id.substring(0, 8);
+                }
+                chips.push(badge('primary', 'car-front', vehicleLabel, 'Vehículo: ' + (details.plate || details.vehicle_id)));
             }
             
             // Tipo de operación específica (rentas/viajes)
@@ -1383,8 +1434,10 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badge('success', 'cash', '$' + parseFloat(details.total_cost).toFixed(2), 'Costo total'));
             }
             
-            // Costo del mantenimiento
-            if (details.cost && !details.total_cost) {
+            // Costo del mantenimiento (actual_cost o cost)
+            if (details.actual_cost && !details.total_cost) {
+                chips.push(badge('success', 'cash', '$' + parseFloat(details.actual_cost).toFixed(2), 'Costo real'));
+            } else if (details.cost && !details.total_cost && !details.actual_cost) {
                 chips.push(badge('success', 'cash', '$' + parseFloat(details.cost).toFixed(2), 'Costo'));
             }
             
@@ -1404,9 +1457,10 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badge('secondary', 'shield', roleLabels[details.role] || details.role, 'Rol asignado'));
             }
             
-            // Cambios realizados
+            // Cambios realizados - con traducción de campos
             if (details.changes && Array.isArray(details.changes) && details.changes.length > 0) {
-                const changesTitle = 'Campos: ' + details.changes.join(', ');
+                const translatedChanges = details.changes.map(field => translateField(field));
+                const changesTitle = 'Campos modificados: ' + translatedChanges.join(', ');
                 chips.push(badge('warning', 'pencil-square', details.changes.length + ' cambio(s)', changesTitle));
             }
             
