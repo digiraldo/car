@@ -284,17 +284,34 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                 ];
                                 
                                 if ($user['role'] === 'owner'):
-                                    // Usuario Owner: mostrar badge Owner
+                                    // Usuario Owner: mostrar badge Owner con popover
                                     $badge = $roleBadges['owner'];
+                                    $ownerPopoverContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-shield-fill-check text-warning"></i></span><span>Máximo nivel de acceso</span></div>';
+                                    $ownerPopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-globe"></i></span><span>Control total del sistema</span></div>';
+                                    $ownerPopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-building"></i></span><span>Acceso a todas las áreas</span></div>';
                                 ?>
-                                    <span class="badge text-bg-<?= $badge['bg'] ?>" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="<?= $badge['desc'] ?>">
+                                    <span class="badge text-bg-<?= $badge['bg'] ?>" 
+                                          data-bs-toggle="popover" 
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top" 
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-<?= $badge['icon'] ?> me-1'></i><?= $badge['desc'] ?>"
+                                          data-bs-content="<?= htmlspecialchars($ownerPopoverContent) ?>">
                                         <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                     </span>
                                 <?php elseif ($isOwner):
                                     // Vista de Owner: mostrar TODOS los roles contextuales del usuario
                                     if (empty($userAreasList)):
                                 ?>
-                                    <span class="text-body-secondary small" data-bs-toggle="tooltip" data-bs-title="Este usuario no tiene roles asignados en ningún área">
+                                    <span class="text-body-secondary small" 
+                                          data-bs-toggle="popover" 
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-exclamation-triangle me-1'></i>Sin asignaciones"
+                                          data-bs-content="<div class='info-row'><span class='info-icon'><i class='bi bi-info-circle text-info'></i></span><span>Este usuario no tiene roles asignados en ningún área del sistema.</span></div>">
                                         <i class="bi bi-exclamation-circle me-1"></i>Sin roles
                                     </span>
                                 <?php else:
@@ -314,14 +331,22 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     <div class="d-flex flex-wrap gap-1">
                                         <?php foreach ($uniqueRoles as $role => $areaNames): 
                                             $badge = $roleBadges[$role] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($role), 'desc' => 'Rol de usuario'];
-                                            $areasTooltip = implode(', ', $areaNames);
                                             $count = count($areaNames);
+                                            // Construir contenido del popover con lista de áreas
+                                            $rolePopoverContent = '';
+                                            foreach ($areaNames as $areaName) {
+                                                $rolePopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-building"></i></span><span>' . htmlspecialchars($areaName) . '</span></div>';
+                                            }
                                         ?>
                                             <span class="badge text-bg-<?= $badge['bg'] ?>" 
                                                   <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>
-                                                  data-bs-toggle="tooltip" 
+                                                  data-bs-toggle="popover" 
+                                                  data-bs-trigger="hover focus"
                                                   data-bs-placement="top" 
-                                                  data-bs-title="<?= $badge['desc'] ?> en: <?= htmlspecialchars($areasTooltip) ?>">
+                                                  data-bs-html="true"
+                                                  data-bs-custom-class="user-popover"
+                                                  data-bs-title="<i class='bi bi-<?= $badge['icon'] ?> me-1'></i><?= $badge['desc'] ?>"
+                                                  data-bs-content="<?= htmlspecialchars($rolePopoverContent) ?>">
                                                 <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                                 <?php if ($count > 1): ?><small class="opacity-75">(<?= $count ?>)</small><?php endif; ?>
                                             </span>
@@ -338,12 +363,19 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                         }
                                     }
                                     $badge = $roleBadges[$displayRole] ?? ['bg' => 'secondary', 'icon' => 'person', 'text' => ucfirst($displayRole), 'desc' => 'Rol de usuario'];
+                                    // Contenido del popover para rol contextual
+                                    $contextRoleContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-building"></i></span><span>Área actual seleccionada</span></div>';
+                                    $contextRoleContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-person-check"></i></span><span>Permisos de ' . strtolower($badge['text']) . '</span></div>';
                                 ?>
                                     <span class="badge text-bg-<?= $badge['bg'] ?>" 
                                           <?= $badge['bg'] === 'purple' ? 'style="background-color: #6f42c1 !important;"' : '' ?>
-                                          data-bs-toggle="tooltip" 
+                                          data-bs-toggle="popover" 
+                                          data-bs-trigger="hover focus"
                                           data-bs-placement="top" 
-                                          data-bs-title="<?= $badge['desc'] ?> en esta área">
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-<?= $badge['icon'] ?> me-1'></i><?= $badge['desc'] ?>"
+                                          data-bs-content="<?= htmlspecialchars($contextRoleContent) ?>">
                                         <i class="bi bi-<?= $badge['icon'] ?> me-1"></i><?= $badge['text'] ?>
                                     </span>
                                 <?php endif; ?>
@@ -357,37 +389,72 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                 if ($isOwner): 
                                     // Comportamiento para Owner: todas las áreas con roles contextuales
                                     if (empty($userAreasList) && $user['role'] !== 'owner'): 
+                                        $noAreasContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-info-circle text-info"></i></span><span>Este usuario no tiene acceso a ninguna área organizacional.</span></div>';
+                                        $noAreasContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-plus-circle"></i></span><span>Asigna un área desde "Editar usuario".</span></div>';
                                 ?>
-                                    <span class="text-body-secondary small" data-bs-toggle="tooltip" data-bs-title="Usuario sin acceso a ningún área">
+                                    <span class="text-body-secondary small" 
+                                          data-bs-toggle="popover" 
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-exclamation-triangle me-1'></i>Sin áreas asignadas"
+                                          data-bs-content="<?= htmlspecialchars($noAreasContent) ?>">
                                         <i class="bi bi-exclamation-triangle me-1"></i>Sin áreas
                                     </span>
-                                <?php elseif ($user['role'] === 'owner'): ?>
-                                    <span class="badge text-bg-dark" data-bs-toggle="tooltip" data-bs-title="El propietario tiene acceso total a todas las áreas del sistema">
+                                <?php elseif ($user['role'] === 'owner'): 
+                                    $globalAccessContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-building text-primary"></i></span><span>Acceso a todas las áreas</span></div>';
+                                    $globalAccessContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-car-front"></i></span><span>Todos los vehículos</span></div>';
+                                    $globalAccessContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-people"></i></span><span>Gestión de todos los usuarios</span></div>';
+                                ?>
+                                    <span class="badge text-bg-dark" 
+                                          data-bs-toggle="popover" 
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-globe me-1'></i>Acceso Global"
+                                          data-bs-content="<?= htmlspecialchars($globalAccessContent) ?>">
                                         <i class="bi bi-globe me-1"></i>Acceso global
                                     </span>
                                 <?php else: 
-                                    // Generar lista completa para tooltip
-                                    $allAreasTooltip = array_map(function($a) use ($roleAbrev) {
-                                        return $a['name'] . ' (' . ($roleAbrev[$a['role']] ?? $a['role']) . ')';
-                                    }, $userAreasList);
+                                    // Generar lista completa para popover
                                     $totalAreas = count($userAreasList);
                                 ?>
                                     <div class="d-flex flex-wrap gap-1">
                                         <?php foreach (array_slice($userAreasList, 0, 2) as $area): 
                                             $roleFullName = $roleAbrev[$area['role']] ?? $area['role'];
+                                            $areaPopoverContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-person-badge"></i></span><span>Rol: <strong>' . $roleFullName . '</strong></span></div>';
                                         ?>
                                             <span class="badge" 
-                                                  style="background-color: <?= htmlspecialchars($area['color']) ?>;"
-                                                  data-bs-toggle="tooltip"
-                                                  data-bs-title="<?= htmlspecialchars($area['name']) ?>: <?= $roleFullName ?>">
+                                                  style="background-color: <?= htmlspecialchars($area['color']) ?>;cursor:pointer;"
+                                                  data-bs-toggle="popover"
+                                                  data-bs-trigger="hover focus"
+                                                  data-bs-placement="top"
+                                                  data-bs-html="true"
+                                                  data-bs-custom-class="user-popover"
+                                                  data-bs-title="<i class='bi bi-building me-1'></i><?= htmlspecialchars($area['name']) ?>"
+                                                  data-bs-content="<?= htmlspecialchars($areaPopoverContent) ?>">
                                                 <i class="bi bi-building me-1"></i><?= htmlspecialchars($area['name']) ?>
                                             </span>
                                         <?php endforeach; ?>
-                                        <?php if ($totalAreas > 2): ?>
+                                        <?php if ($totalAreas > 2): 
+                                            // Construir contenido del popover para áreas adicionales
+                                            $moreAreasContent = '';
+                                            foreach (array_slice($userAreasList, 2) as $extraArea) {
+                                                $extraRoleName = $roleAbrev[$extraArea['role']] ?? $extraArea['role'];
+                                                $moreAreasContent .= '<div class="info-row"><span class="info-icon" style="color:' . htmlspecialchars($extraArea['color']) . ';"><i class="bi bi-circle-fill"></i></span><span>' . htmlspecialchars($extraArea['name']) . ' <small class="text-body-secondary">(' . $extraRoleName . ')</small></span></div>';
+                                            }
+                                        ?>
                                             <span class="badge bg-body-secondary text-body border" 
-                                                  data-bs-toggle="tooltip"
+                                                  style="cursor:pointer;"
+                                                  data-bs-toggle="popover"
+                                                  data-bs-trigger="hover focus"
+                                                  data-bs-placement="top"
                                                   data-bs-html="true"
-                                                  data-bs-title="<?= htmlspecialchars(implode('<br>', array_slice($allAreasTooltip, 2))) ?>">
+                                                  data-bs-custom-class="user-popover"
+                                                  data-bs-title="<i class='bi bi-list me-1'></i>Áreas adicionales"
+                                                  data-bs-content="<?= htmlspecialchars($moreAreasContent) ?>">
                                                 <i class="bi bi-plus-lg me-1"></i><?= $totalAreas - 2 ?> más
                                             </span>
                                         <?php endif; ?>
@@ -406,11 +473,18 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                             break;
                                         }
                                     }
+                                    $currentAreaPopoverContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-car-front"></i></span><span>' . $vehicleCount . ' vehículo(s) asignados</span></div>';
+                                    $currentAreaPopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-check2-circle text-success"></i></span><span>Área actualmente seleccionada</span></div>';
                                 ?>
                                     <span class="badge" 
-                                          style="background-color: <?= htmlspecialchars($currentAreaColor) ?>;"
-                                          data-bs-toggle="tooltip"
-                                          data-bs-title="Área actual con <?= $vehicleCount ?> vehículo(s)">
+                                          style="background-color: <?= htmlspecialchars($currentAreaColor) ?>;cursor:pointer;"
+                                          data-bs-toggle="popover"
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-building me-1'></i><?= htmlspecialchars($currentAreaName) ?>"
+                                          data-bs-content="<?= htmlspecialchars($currentAreaPopoverContent) ?>">
                                         <i class="bi bi-building me-1"></i><?= htmlspecialchars($currentAreaName) ?>
                                     </span>
                                 <?php endif; ?>
@@ -422,16 +496,35 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                 $lastLogin = !empty($user['last_login']) ? date('d/m/Y H:i', strtotime($user['last_login'])) : 'Nunca';
                                 
                                 if ($isActive): 
+                                    $activePopoverContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-calendar-check text-success"></i></span><span>Creado: <strong>' . $createdAt . '</strong></span></div>';
+                                    $activePopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-door-open"></i></span><span>Puede acceder al sistema</span></div>';
+                                    $activePopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-shield-check"></i></span><span>Permisos habilitados</span></div>';
                                 ?>
                                     <span class="badge bg-success-subtle text-success" 
-                                          data-bs-toggle="tooltip"
-                                          data-bs-title="Cuenta activa desde <?= $createdAt ?>. Puede acceder al sistema.">
+                                          style="cursor:pointer;"
+                                          data-bs-toggle="popover"
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-check-circle-fill me-1'></i>Cuenta Activa"
+                                          data-bs-content="<?= htmlspecialchars($activePopoverContent) ?>">
                                         <i class="bi bi-check-circle me-1"></i>Activo
                                     </span>
-                                <?php else: ?>
+                                <?php else: 
+                                    $inactivePopoverContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-calendar-x text-danger"></i></span><span>Creado: <strong>' . $createdAt . '</strong></span></div>';
+                                    $inactivePopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-door-closed"></i></span><span>Acceso bloqueado</span></div>';
+                                    $inactivePopoverContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-arrow-counterclockwise"></i></span><span>Puede ser reactivado</span></div>';
+                                ?>
                                     <span class="badge bg-danger-subtle text-danger"
-                                          data-bs-toggle="tooltip"
-                                          data-bs-title="Cuenta desactivada. No puede acceder al sistema.">
+                                          style="cursor:pointer;"
+                                          data-bs-toggle="popover"
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-x-circle-fill me-1'></i>Cuenta Inactiva"
+                                          data-bs-content="<?= htmlspecialchars($inactivePopoverContent) ?>">
                                         <i class="bi bi-x-circle me-1"></i>Inactivo
                                     </span>
                                 <?php endif; ?>
@@ -446,31 +539,60 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     if ($diff->days == 0) {
                                         $relativeTime = 'Hoy';
                                         $badgeClass = 'text-bg-success';
+                                        $activityLevel = 'Muy activo';
+                                        $activityIcon = 'bi-lightning-charge-fill text-success';
                                     } elseif ($diff->days == 1) {
                                         $relativeTime = 'Ayer';
                                         $badgeClass = 'text-bg-success';
+                                        $activityLevel = 'Muy activo';
+                                        $activityIcon = 'bi-lightning-charge text-success';
                                     } elseif ($diff->days < 7) {
                                         $relativeTime = 'Hace ' . $diff->days . ' días';
                                         $badgeClass = 'text-bg-info';
+                                        $activityLevel = 'Activo recientemente';
+                                        $activityIcon = 'bi-activity text-info';
                                     } elseif ($diff->days < 30) {
                                         $weeks = floor($diff->days / 7);
                                         $relativeTime = 'Hace ' . $weeks . ' sem.';
                                         $badgeClass = 'text-bg-warning';
+                                        $activityLevel = 'Actividad moderada';
+                                        $activityIcon = 'bi-clock text-warning';
                                     } else {
                                         $months = floor($diff->days / 30);
                                         $relativeTime = 'Hace ' . $months . ' mes' . ($months > 1 ? 'es' : '');
                                         $badgeClass = 'text-bg-secondary';
+                                        $activityLevel = 'Poco activo';
+                                        $activityIcon = 'bi-clock-history text-secondary';
                                     }
+                                    
+                                    $lastAccessContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-calendar-event"></i></span><span>' . date('d/m/Y', strtotime($user['last_login'])) . '</span></div>';
+                                    $lastAccessContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-clock"></i></span><span>' . date('H:i', strtotime($user['last_login'])) . ' hrs</span></div>';
+                                    $lastAccessContent .= '<div class="info-row"><span class="info-icon"><i class="' . $activityIcon . '"></i></span><span>' . $activityLevel . '</span></div>';
                                 ?>
                                     <span class="badge <?= $badgeClass ?>"
-                                          data-bs-toggle="tooltip"
-                                          data-bs-title="<?= date('d/m/Y H:i', strtotime($user['last_login'])) ?>">
+                                          style="cursor:pointer;"
+                                          data-bs-toggle="popover"
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-box-arrow-in-right me-1'></i>Último acceso"
+                                          data-bs-content="<?= htmlspecialchars($lastAccessContent) ?>">
                                         <i class="bi bi-clock-history me-1"></i><?= $relativeTime ?>
                                     </span>
-                                <?php else: ?>
+                                <?php else: 
+                                    $neverAccessContent = '<div class="info-row"><span class="info-icon"><i class="bi bi-info-circle text-info"></i></span><span>Este usuario aún no ha iniciado sesión en el sistema.</span></div>';
+                                    $neverAccessContent .= '<div class="info-row"><span class="info-icon"><i class="bi bi-envelope"></i></span><span>Verifica que tenga sus credenciales.</span></div>';
+                                ?>
                                     <span class="badge bg-body-secondary text-body-secondary border"
-                                          data-bs-toggle="tooltip"
-                                          data-bs-title="Este usuario nunca ha iniciado sesión">
+                                          style="cursor:pointer;"
+                                          data-bs-toggle="popover"
+                                          data-bs-trigger="hover focus"
+                                          data-bs-placement="top"
+                                          data-bs-html="true"
+                                          data-bs-custom-class="user-popover"
+                                          data-bs-title="<i class='bi bi-dash-circle me-1'></i>Sin actividad"
+                                          data-bs-content="<?= htmlspecialchars($neverAccessContent) ?>">
                                         <i class="bi bi-dash-circle me-1"></i>Nunca
                                     </span>
                                 <?php endif; ?>
@@ -998,6 +1120,55 @@ require_once ROOT_PATH . '/views/layout/header.php';
 </div>
 
 <style>
+/* Popovers modernos para usuarios */
+.user-popover {
+    --bs-popover-max-width: 300px;
+    --bs-popover-border-color: var(--bs-border-color);
+    --bs-popover-header-bg: var(--bs-tertiary-bg);
+    --bs-popover-body-padding-x: 0.875rem;
+    --bs-popover-body-padding-y: 0.625rem;
+}
+
+.user-popover .popover-header {
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--bs-border-color);
+    padding: 0.5rem 0.75rem;
+}
+
+.user-popover .popover-body {
+    font-size: 0.8125rem;
+}
+
+.user-popover .popover-body .info-row {
+    display: flex;
+    align-items: center;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.user-popover .popover-body .info-row:last-child {
+    border-bottom: none;
+}
+
+.user-popover .popover-body .info-icon {
+    width: 20px;
+    text-align: center;
+    margin-right: 0.5rem;
+    opacity: 0.7;
+}
+
+/* Badge interactivo para popovers */
+[data-bs-toggle="popover"] {
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-bs-toggle="popover"]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+}
+
 /* Estilos para imagen de perfil */
 .profile-preview {
     width: 120px;
@@ -1159,12 +1330,30 @@ document.addEventListener('DOMContentLoaded', function() {
     assignUserModal = new bootstrap.Modal(document.getElementById('assignUserModal'));
     assignRoleModal = new bootstrap.Modal(document.getElementById('assignRoleModal'));
     
+    // Inicializar popovers de Bootstrap
+    initPopovers();
+    
     // Eventos de filtrado
     initFilterEvents();
     
     // Eventos del formulario
     initFormEvents();
 });
+
+// Inicializar todos los popovers
+function initPopovers() {
+    const popoverElements = document.querySelectorAll('[data-bs-toggle="popover"]');
+    popoverElements.forEach(el => {
+        // Destruir popover existente si hay
+        const existingPopover = bootstrap.Popover.getInstance(el);
+        if (existingPopover) existingPopover.dispose();
+        // Crear nuevo popover
+        new bootstrap.Popover(el, {
+            container: 'body',
+            trigger: 'hover focus'
+        });
+    });
+}
 
 function initFilterEvents() {
     const searchInput = document.getElementById('searchInput');
