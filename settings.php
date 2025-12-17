@@ -1672,6 +1672,15 @@ async function loadAuditLogs(page = 1) {
     }
 }
 
+// Helper para formatear bytes
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
 // Renderizar tabla de auditoría
 function renderAuditTable(logs, pagination) {
     const tbody = document.getElementById('auditTableBody');
@@ -1847,7 +1856,134 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badgeOutline('card-text', descText, details.description));
             }
             
-            // Kilometraje
+            // ========================================
+            // OPERACIONES DE BACKUP
+            // ========================================
+            
+            // Backup creado/subido
+            if (details.backup_name || details.saved_as) {
+                const backupName = details.backup_name || details.saved_as || '';
+                const shortName = backupName.length > 20 ? backupName.substring(0, 20) + '...' : backupName;
+                let tooltipText = 'Archivo: ' + backupName;
+                if (details.backup_type) {
+                    tooltipText += ' • Tipo: ' + (details.backup_type === 'full' ? 'Completo' : 'Datos');
+                }
+                if (details.total_size) {
+                    tooltipText += ' • Tamaño: ' + formatBytes(details.total_size);
+                }
+                chips.push(badge('warning', 'file-earmark-zip', shortName, tooltipText));
+            }
+            
+            // Tipo de backup
+            if (details.backup_type && !details.backup_name && !details.saved_as) {
+                const typeLabel = details.backup_type === 'full' ? 'Completo' : 'Datos';
+                const typeIcon = details.backup_type === 'full' ? 'archive' : 'database';
+                chips.push(badge('info', typeIcon, typeLabel, 'Tipo de backup'));
+            }
+            
+            // Conteo de archivos en backup
+            if (details.total_files_count || details.data_files_count) {
+                const dataCount = details.data_files_count || 0;
+                const uploadsCount = details.uploads_files_count || 0;
+                const totalCount = details.total_files_count || (dataCount + uploadsCount);
+                let tooltipParts = [];
+                if (dataCount > 0) tooltipParts.push(dataCount + ' archivos de datos');
+                if (uploadsCount > 0) tooltipParts.push(uploadsCount + ' archivos adjuntos');
+                chips.push(badge('secondary', 'files', totalCount + ' archivos', tooltipParts.join(' • ') || 'Total de archivos'));
+            }
+            
+            // Archivos restaurados
+            if (details.files_count !== undefined && details.uploads_count !== undefined) {
+                let tooltipText = details.files_count + ' datos, ' + details.uploads_count + ' adjuntos restaurados';
+                chips.push(badge('success', 'arrow-repeat', (details.files_count + details.uploads_count) + ' restaurados', tooltipText));
+            }
+            
+            // Backup file (restauración/descarga)
+            if (details.backup_file && !details.backup_name) {
+                const shortName = details.backup_file.length > 20 ? details.backup_file.substring(0, 20) + '...' : details.backup_file;
+                chips.push(badge('warning', 'file-zip', shortName, 'Archivo: ' + details.backup_file));
+            }
+            
+            // ========================================
+            // OPERACIONES DE USUARIO
+            // ========================================
+            
+            // Usuario afectado (para operaciones de usuarios)
+            if (details.username) {
+                let tooltipText = 'Usuario: ' + details.username;
+                if (details.full_name) tooltipText += ' • Nombre: ' + details.full_name;
+                if (details.email) tooltipText += ' • Email: ' + details.email;
+                chips.push(badge('dark', 'person-badge', details.username, tooltipText));
+            }
+            
+            // Nombre completo (si no hay username)
+            if (details.full_name && !details.username) {
+                chips.push(badgeOutline('person', details.full_name, 'Nombre del usuario'));
+            }
+            
+            // Rol del usuario afectado
+            if (details.role && !details.username) {
+                const roleLabels = { 'owner': 'Propietario', 'primary_admin': 'Admin Principal', 'admin': 'Admin', 'editor': 'Editor', 'driver': 'Conductor', 'none': 'Sin rol' };
+                chips.push(badge('secondary', 'shield', roleLabels[details.role] || details.role, 'Rol asignado'));
+            }
+            
+            // ========================================
+            // OPERACIONES DE SESIÓN
+            // ========================================
+            
+            // Login/Logout
+            if (details.login_time) {
+                chips.push(badge('success', 'box-arrow-in-right', 'Ingreso', 'Fecha: ' + details.login_time));
+            }
+            if (details.logout_time) {
+                chips.push(badge('secondary', 'box-arrow-right', 'Salida', 'Fecha: ' + details.logout_time));
+            }
+            
+            // Método de autenticación
+            if (details.auth_method) {
+                const methodLabels = { 'password': 'Contraseña', 'remember': 'Recordar sesión', 'qr': 'Código QR' };
+                chips.push(badgeOutline('key', methodLabels[details.auth_method] || details.auth_method, 'Método de autenticación'));
+            }
+            
+            // ========================================
+            // OPERACIONES DE RESET/SISTEMA
+            // ========================================
+            
+            // Reset de aplicación
+            if (details.deleted_files_count !== undefined) {
+                let tooltipText = details.deleted_files_count + ' archivos eliminados';
+                if (details.deleted_dirs_count) tooltipText += ', ' + details.deleted_dirs_count + ' carpetas';
+                if (details.errors_count) tooltipText += ', ' + details.errors_count + ' errores';
+                chips.push(badge('danger', 'trash', details.deleted_files_count + ' eliminados', tooltipText));
+            }
+            
+            // Elementos preservados en reset
+            if (details.preserved && Array.isArray(details.preserved)) {
+                let popoverContent = '<ul class=&quot;list-unstyled mb-0 small&quot;>';
+                details.preserved.forEach(item => {
+                    popoverContent += '<li><i class=&quot;bi bi-check-circle text-success me-1&quot;></i>' + item + '</li>';
+                });
+                popoverContent += '</ul>';
+                chips.push(badgePopover('success', 'shield-check', details.preserved.length + ' preservados', '<i class=&quot;bi bi-folder-check me-1&quot;></i>Archivos preservados', popoverContent));
+            }
+            
+            // ========================================
+            // OPERACIONES DE ÁREA
+            // ========================================
+            
+            // Área
+            if (details.area_name) {
+                chips.push(badge('info', 'diagram-3', details.area_name, 'Área organizacional'));
+            }
+            
+            // Transferencia de vehículo entre áreas
+            if (details.from_area && details.to_area) {
+                chips.push(badge('warning', 'arrow-left-right', details.from_area + ' → ' + details.to_area, 'Transferencia entre áreas'));
+            }
+            
+            // ========================================
+            // KILOMETRAJE Y COSTOS
+            // ========================================
             if (details.km_traveled) {
                 chips.push(badge('secondary', 'speedometer2', details.km_traveled + ' km', 'Kilometraje recorrido'));
             }
@@ -1874,17 +2010,6 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badgeOutline('building', details.provider, 'Proveedor/Taller'));
             }
             
-            // Usuario afectado (para operaciones de usuarios)
-            if (details.username) {
-                chips.push(badge('dark', 'person-badge', details.username, 'Usuario afectado'));
-            }
-            
-            // Rol del usuario afectado
-            if (details.role && !details.username) {
-                const roleLabels = { 'owner': 'Propietario', 'admin': 'Admin', 'editor': 'Editor', 'driver': 'Conductor' };
-                chips.push(badge('secondary', 'shield', roleLabels[details.role] || details.role, 'Rol asignado'));
-            }
-            
             // Cambios realizados - con popover mostrando lista detallada
             if (details.changes && Array.isArray(details.changes) && details.changes.length > 0) {
                 const translatedChanges = details.changes.map(field => translateField(field));
@@ -1897,21 +2022,32 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badgePopover('warning', 'pencil-square', details.changes.length + ' cambio(s)', '<i class=&quot;bi bi-list-check me-1&quot;></i>Campos modificados', popoverContent));
             }
             
-            // Backup
-            if (details.backup_file) {
-                chips.push(badge('warning', 'file-zip', 'Backup', 'Archivo: ' + details.backup_file));
-            }
-            
-            // Área
-            if (details.area_name) {
-                chips.push(badgeOutline('diagram-3', details.area_name, 'Área organizacional'));
-            }
-            
             // Estado nuevo (para cambios de estado)
             if (details.new_status) {
                 const statusLabels = { 'scheduled': 'Programado', 'in_progress': 'En progreso', 'completed': 'Completado', 'cancelled': 'Cancelado' };
                 const statusColors = { 'scheduled': 'info', 'in_progress': 'warning', 'completed': 'success', 'cancelled': 'danger' };
                 chips.push(badge(statusColors[details.new_status] || 'secondary', 'arrow-right-circle', statusLabels[details.new_status] || details.new_status, 'Nuevo estado'));
+            }
+            
+            // Prioridad
+            if (details.priority) {
+                const priorityLabels = { 'high': 'Alta', 'medium': 'Media', 'low': 'Baja' };
+                const priorityColors = { 'high': 'danger', 'medium': 'warning', 'low': 'info' };
+                chips.push(badge(priorityColors[details.priority] || 'secondary', 'flag', priorityLabels[details.priority] || details.priority, 'Prioridad'));
+            }
+            
+            // Acción específica (para logs genéricos)
+            if (details.action && !details.trip_type && !details.type) {
+                const actionLabels = { 
+                    'upload': 'Subido', 
+                    'download': 'Descargado',
+                    'create': 'Creado',
+                    'update': 'Actualizado',
+                    'delete': 'Eliminado'
+                };
+                if (actionLabels[details.action]) {
+                    chips.push(badgeOutline('gear', actionLabels[details.action], 'Acción realizada'));
+                }
             }
             
             // ID del objetivo (solo si no hay otra información más útil)
