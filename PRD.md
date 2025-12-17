@@ -6507,6 +6507,69 @@ Generar reportes ejecutivos descargables con la información consolidada de rent
     - Restaurar backup con confirmación doble y registro en bitácora (`data/restore_log.json`).
 - **Seguridad:** proteger carpeta con `.htaccess` (`deny from all`) y advertir al usuario sobre descarga local segura.
 
+#### 14.2.1 Tipos de Backup
+
+| Tipo | Descripción | Contenido |
+|------|-------------|-----------|
+| **Backup de Datos** | Solo archivos JSON de configuración | `data/*.json` (areas, users, vehicles, rentals, maintenances, settings, trip_config) |
+| **Backup Completo** | Datos + archivos adjuntos | `data/*.json` + `uploads/` (fotos de perfil, adjuntos de mantenimientos, imágenes de áreas) |
+
+#### 14.2.2 Acciones de Gestión de Backups
+
+| Acción | Icono | Descripción |
+|--------|-------|-------------|
+| **Actualizar lista** | `bi-arrow-clockwise` | Refrescar la lista de backups disponibles |
+| **Subir backup** | `bi-upload` | Subir un archivo ZIP de backup previamente descargado para agregarlo a la lista |
+| **Limpiar backups** | `bi-trash3` | Eliminar backups antiguos manteniendo los N más recientes |
+| **Resetear aplicación** | `bi-exclamation-triangle` | Eliminar TODOS los datos excepto usuarios, áreas y sus imágenes |
+
+#### 14.2.3 Funcionalidad: Subir Backup
+
+Permite cargar un archivo ZIP de backup previamente descargado:
+
+- **Validaciones:**
+  - Solo archivos `.zip`
+  - Debe contener `metadata.json` o archivos JSON válidos
+  - Se renombra con sufijo `_uploaded_YYYYMMDD_HHMMSS.zip` para evitar conflictos
+
+- **Flujo:**
+  1. Usuario hace clic en botón "Subir backup"
+  2. Modal solicita selección de archivo ZIP
+  3. Sistema valida el archivo
+  4. Se guarda en `backups/` y aparece en la lista
+  5. Usuario puede usar "Restaurar" para aplicar los datos
+
+#### 14.2.4 Funcionalidad: Resetear Aplicación
+
+Elimina todos los datos operativos manteniendo la configuración base:
+
+**Archivos/Directorios PRESERVADOS:**
+| Elemento | Ruta | Razón |
+|----------|------|-------|
+| Usuarios | `data/users.json` | Mantener credenciales de acceso |
+| Áreas | `data/areas.json` | Mantener estructura organizacional |
+| Perfiles | `uploads/profiles/` | Mantener avatares de usuarios |
+| Imágenes de áreas | `uploads/areas/` | Mantener logos/imágenes de áreas |
+| Archivos ocultos | `.*` (cualquier archivo que inicie con punto) | `.htaccess`, `.gitkeep`, `.gitignore` |
+
+**Archivos/Directorios ELIMINADOS:**
+- `data/vehicles.json`
+- `data/rentals.json`
+- `data/maintenances.json`
+- `data/settings.json`
+- `data/trip_config.json`
+- `data/audit_log.json`
+- `data/backup_log.json`
+- `data/restore_log.json`
+- `uploads/maintenances/*` (adjuntos de mantenimientos)
+- `uploads/vehicles/*` (fotos de vehículos)
+- `backups/*.zip` (todos los backups)
+
+**Seguridad:**
+- Requiere confirmación escribiendo "RESETEAR"
+- Solo accesible para Owner
+- Se registra en auditoría antes de eliminar el log
+
 ### 14.3 Consideraciones de Auditoría
 
 - Registrar en `data/audit_log.json` las operaciones sensibles: creación/edición de rentas, mantenimientos, backups y restauraciones, con timestamp, usuario, IP y detalles relevantes.
