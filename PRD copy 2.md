@@ -661,3 +661,8 @@ Verificar estado "No Disponible" de vehículos
 
 Pulir tooltips restantes
 Verificar modal de asignación de usuarios
+
+
+- Al crear el backuup completo me sale un error de alerta con: Acción no reconocida y muestra esto en la consola:
+settings.php:2204  POST http://localhost/car/api/backups.php 400 (Bad Request)
+(anonymous) @ settings.php:2204

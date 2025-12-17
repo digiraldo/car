@@ -953,7 +953,7 @@ document.getElementById('btnCreateFullBackup')?.addEventListener('click', async 
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                action: 'createFull',
+                action: 'create_full',
                 description: description,
                 csrf_token: csrfToken
             })
