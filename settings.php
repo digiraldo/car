@@ -963,6 +963,9 @@ include ROOT_PATH . '/views/layout/header.php';
                 <div class="alert alert-warning">
                     <i class="bi bi-trash me-2"></i>Se eliminarán: vehículos, rentas, mantenimientos, reportes, backups y archivos adjuntos.
                 </div>
+                <div class="alert alert-info">
+                    <i class="bi bi-download me-2"></i><strong>Backup automático:</strong> Antes de resetear, se creará y descargará automáticamente un backup completo de seguridad.
+                </div>
                 <div class="mb-3">
                     <label for="resetConfirmText" class="form-label">Para confirmar, escriba <strong>RESETEAR</strong>:</label>
                     <input type="text" class="form-control" id="resetConfirmText" placeholder="Escriba RESETEAR" autocomplete="off">
@@ -1407,9 +1410,47 @@ document.getElementById('btnConfirmReset')?.addEventListener('click', async func
     
     const btn = this;
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Reseteando...';
     
     try {
+        // Paso 1: Crear backup completo antes de resetear
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creando backup de seguridad...';
+        
+        const backupResponse = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'create_full',
+                description: 'Backup automático antes de resetear aplicación',
+                csrf_token: csrfToken
+            })
+        });
+        
+        const backupData = await backupResponse.json();
+        
+        if (!backupData.success) {
+            showToast('Error al crear backup de seguridad: ' + (backupData.message || 'Error desconocido'), 'danger');
+            return;
+        }
+        
+        // Paso 2: Descargar el backup automáticamente
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Descargando backup...';
+        showToast('Descargando backup de seguridad...', 'info');
+        
+        // Crear link de descarga y activarlo
+        const downloadUrl = `${baseUrl}/api/backups.php?action=download&file=${encodeURIComponent(backupData.filename)}`;
+        const downloadLink = document.createElement('a');
+        downloadLink.href = downloadUrl;
+        downloadLink.download = backupData.filename;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+        
+        // Esperar un momento para que inicie la descarga
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        // Paso 3: Proceder con el reset
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Reseteando aplicación...';
+        
         const response = await fetch(`${baseUrl}/api/backups.php`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1424,7 +1465,7 @@ document.getElementById('btnConfirmReset')?.addEventListener('click', async func
         
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('resetAppModal')).hide();
-            showToast('Aplicación reseteada exitosamente', 'success');
+            showToast('Aplicación reseteada exitosamente. Se descargó un backup de seguridad.', 'success');
             refreshBackupsList();
             updateStats();
         } else {
