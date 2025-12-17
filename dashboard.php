@@ -130,94 +130,112 @@ foreach ($vehicles as $vehicle) {
     }
 }
 
-// ========== DATOS PARA GRÁFICOS AVANZADOS ==========
+// =====================================================
+// DATOS PARA GRÁFICOS ADICIONALES (Fase 12 PRD)
+// =====================================================
 
-// 1. Kilometraje por vehículo (de rentas completadas)
-$vehicleKilometers = [];
+// 1. Kilometraje por vehículo (basado en rentas completadas)
+$kmByVehicle = [];
+$vehicleLabels = [];
 foreach ($vehicles as $vehicle) {
     $vehicleId = $vehicle['id'];
-    $vehiclePlate = $vehicle['plate'] ?? 'Sin placa';
+    $plate = $vehicle['plate'] ?? 'Sin placa';
     $totalKm = 0;
     
-    // Sumar km de todas las rentas completadas del vehículo
     foreach ($rentals as $rental) {
         if ($rental['vehicle_id'] === $vehicleId && !empty($rental['return_date'])) {
-            $departureKm = $rental['departure_odometer'] ?? $rental['departure']['odometer'] ?? 0;
-            $returnKm = $rental['return_odometer'] ?? 0;
-            if ($returnKm > $departureKm) {
-                $totalKm += ($returnKm - $departureKm);
-            }
+            $departureKm = $rental['departure']['odometer'] ?? $rental['departure_odometer'] ?? 0;
+            $returnKm = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? 0;
+            $tripKm = max(0, $returnKm - $departureKm);
+            $totalKm += $tripKm;
         }
     }
     
-    $vehicleKilometers[] = [
-        'plate' => $vehiclePlate,
-        'brand' => $vehicle['brand'] ?? '',
-        'model' => $vehicle['model'] ?? '',
-        'km' => $totalKm
+    $kmByVehicle[] = $totalKm;
+    $vehicleLabels[] = $plate;
+}
+
+// 2. Uso por área (salidas por período) - Últimos 6 meses
+$usageByArea = [];
+$areaLabelsUsage = [];
+$months = [];
+
+// Generar últimos 6 meses
+for ($i = 5; $i >= 0; $i--) {
+    $date = new DateTime();
+    $date->modify("-$i months");
+    $months[] = [
+        'key' => $date->format('Y-m'),
+        'label' => $date->format('M Y')
     ];
 }
-// Ordenar por km descendente
-usort($vehicleKilometers, fn($a, $b) => $b['km'] - $a['km']);
 
-// 2. Uso por área (rentas por período)
+// Obtener todas las áreas accesibles
 $allAreas = $areaManager->getAll();
-$areaUsageData = [];
+$accessibleAreas = $isOwner ? $allAreas : $userAreas;
 
-// Calcular rentas por área para diferentes períodos
+// Inicializar datos de uso por área
+foreach ($accessibleAreas as $area) {
+    $areaId = $area['id'];
+    $areaName = $area['name'];
+    $areaLabelsUsage[] = $areaName;
+    
+    // Obtener vehículos del área
+    $areaVehicleIds = $area['vehicles'] ?? [];
+    
+    // Contar salidas por mes
+    $monthlyUsage = [];
+    foreach ($months as $month) {
+        $count = 0;
+        foreach ($allRentals as $rental) {
+            if (in_array($rental['vehicle_id'], $areaVehicleIds)) {
+                $rentalDate = $rental['created_at'] ?? $rental['departure']['datetime'] ?? '';
+                if (substr($rentalDate, 0, 7) === $month['key']) {
+                    $count++;
+                }
+            }
+        }
+        $monthlyUsage[] = $count;
+    }
+    $usageByArea[$areaName] = $monthlyUsage;
+}
+
+// Preparar labels de meses para el gráfico
+$monthLabels = array_map(fn($m) => $m['label'], $months);
+
+// 3. Estadísticas de período para selector
+$periodStats = [
+    'week' => ['rentals' => 0, 'km' => 0],
+    'month' => ['rentals' => 0, 'km' => 0],
+    'year' => ['rentals' => 0, 'km' => 0]
+];
+
 $now = new DateTime();
 $weekAgo = (clone $now)->modify('-7 days');
 $monthAgo = (clone $now)->modify('-30 days');
 $yearAgo = (clone $now)->modify('-365 days');
 
-foreach ($allAreas as $area) {
-    $areaId = $area['id'];
-    $areaVehicleIds = $area['vehicles'] ?? [];
+foreach ($rentals as $rental) {
+    $rentalDate = new DateTime($rental['created_at'] ?? $rental['departure']['datetime'] ?? 'now');
+    $departureKm = $rental['departure']['odometer'] ?? $rental['departure_odometer'] ?? 0;
+    $returnKm = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? 0;
+    $tripKm = max(0, $returnKm - $departureKm);
     
-    // Si no es owner, filtrar solo áreas accesibles
-    if (!$isOwner && !in_array($areaId, array_column($userAreas, 'id'))) {
-        continue;
-    }
-    
-    $weekCount = 0;
-    $monthCount = 0;
-    $yearCount = 0;
-    $totalKmArea = 0;
-    
-    foreach ($rentals as $rental) {
-        if (!in_array($rental['vehicle_id'], $areaVehicleIds)) {
-            continue;
-        }
+    if ($rentalDate >= $yearAgo) {
+        $periodStats['year']['rentals']++;
+        $periodStats['year']['km'] += $tripKm;
         
-        $rentalDate = new DateTime($rental['departure_datetime'] ?? $rental['created_at'] ?? 'now');
-        
-        if ($rentalDate >= $weekAgo) $weekCount++;
-        if ($rentalDate >= $monthAgo) $monthCount++;
-        if ($rentalDate >= $yearAgo) $yearCount++;
-        
-        // Sumar km si la renta está completada
-        if (!empty($rental['return_date'])) {
-            $departureKm = $rental['departure_odometer'] ?? $rental['departure']['odometer'] ?? 0;
-            $returnKm = $rental['return_odometer'] ?? 0;
-            if ($returnKm > $departureKm) {
-                $totalKmArea += ($returnKm - $departureKm);
+        if ($rentalDate >= $monthAgo) {
+            $periodStats['month']['rentals']++;
+            $periodStats['month']['km'] += $tripKm;
+            
+            if ($rentalDate >= $weekAgo) {
+                $periodStats['week']['rentals']++;
+                $periodStats['week']['km'] += $tripKm;
             }
         }
     }
-    
-    $areaUsageData[] = [
-        'id' => $areaId,
-        'name' => $area['name'],
-        'color' => $area['color'] ?? '#667eea',
-        'week' => $weekCount,
-        'month' => $monthCount,
-        'year' => $yearCount,
-        'total_km' => $totalKmArea,
-        'vehicles_count' => count($areaVehicleIds)
-    ];
 }
-// Ordenar por uso mensual descendente
-usort($areaUsageData, fn($a, $b) => $b['month'] - $a['month']);
 
 $pageTitle = 'Dashboard';
 
@@ -589,72 +607,6 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
     
-    <!-- ========== GRÁFICOS AVANZADOS: Kilometraje y Uso por Área ========== -->
-    <div class="row g-4 mb-4">
-        <!-- Gráfico de Kilometraje por Vehículo -->
-        <div class="col-lg-6">
-            <div class="card h-100">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0">
-                        <i class="bi bi-speedometer2 me-2 text-success"></i>Kilometraje por Vehículo
-                    </h5>
-                    <span class="badge bg-success" data-bs-toggle="tooltip" title="Km totales recorridos en viajes completados">
-                        <i class="bi bi-info-circle"></i>
-                    </span>
-                </div>
-                <div class="card-body">
-                    <?php if (!empty($vehicleKilometers) && array_sum(array_column($vehicleKilometers, 'km')) > 0): ?>
-                    <canvas id="vehicleKmChart" height="200"></canvas>
-                    <?php else: ?>
-                    <div class="text-center text-muted py-5">
-                        <i class="bi bi-speedometer2 fs-1 d-block mb-3 opacity-50"></i>
-                        <p>No hay datos de kilometraje disponibles</p>
-                        <small class="text-muted">Los datos aparecerán cuando se completen viajes</small>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Gráfico de Uso por Área con Selector de Período -->
-        <div class="col-lg-6">
-            <div class="card h-100">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <h5 class="mb-0">
-                        <i class="bi bi-building me-2 text-primary"></i>Uso por Área
-                    </h5>
-                    <div class="btn-group btn-group-sm" role="group" id="periodSelector">
-                        <button type="button" class="btn btn-outline-primary active" data-period="week">
-                            <i class="bi bi-calendar-week me-1"></i>Semana
-                        </button>
-                        <button type="button" class="btn btn-outline-primary" data-period="month">
-                            <i class="bi bi-calendar-month me-1"></i>Mes
-                        </button>
-                        <button type="button" class="btn btn-outline-primary" data-period="year">
-                            <i class="bi bi-calendar me-1"></i>Año
-                        </button>
-                    </div>
-                </div>
-                <div class="card-body">
-                    <?php if (!empty($areaUsageData)): ?>
-                    <canvas id="areaUsageChart" height="200"></canvas>
-                    <div class="mt-3 text-center">
-                        <small class="text-muted" id="periodDescription">
-                            <i class="bi bi-info-circle me-1"></i>Mostrando salidas de los últimos 7 días
-                        </small>
-                    </div>
-                    <?php else: ?>
-                    <div class="text-center text-muted py-5">
-                        <i class="bi bi-building fs-1 d-block mb-3 opacity-50"></i>
-                        <p>No hay datos de uso por área</p>
-                        <small class="text-muted">Los datos aparecerán cuando se registren salidas</small>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
-    
     <!-- Accesos rápidos -->
     <div class="row g-4 mb-4">
         <div class="col-12">
@@ -727,6 +679,82 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
     <?php endif; ?>
+    
+    <!-- Cuarta fila: Gráficos de Kilometraje y Uso (Fase 12 PRD) -->
+    <div class="row g-4 mb-4">
+        <!-- Gráfico de Kilometraje por Vehículo -->
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="bi bi-speedometer2 me-2 text-success"></i>Kilometraje por Vehículo
+                    </h5>
+                    <span class="badge bg-success" data-bs-toggle="tooltip" title="Total km recorridos en salidas completadas">
+                        <?= number_format(array_sum($kmByVehicle)) ?> km total
+                    </span>
+                </div>
+                <div class="card-body">
+                    <?php if (array_sum($kmByVehicle) > 0): ?>
+                    <canvas id="kmByVehicleChart" height="220"></canvas>
+                    <?php else: ?>
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-speedometer fs-1 d-block mb-3"></i>
+                        <p class="mb-0">No hay datos de kilometraje registrados</p>
+                        <small>Complete salidas con retorno para ver estadísticas</small>
+                    </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Gráfico de Uso por Área -->
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0">
+                        <i class="bi bi-bar-chart-line me-2 text-info"></i>Uso por Área
+                    </h5>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Selector de período">
+                        <button type="button" class="btn btn-outline-info period-btn active" data-period="6months">
+                            6 Meses
+                        </button>
+                        <button type="button" class="btn btn-outline-info period-btn" data-period="week">
+                            Semana
+                        </button>
+                        <button type="button" class="btn btn-outline-info period-btn" data-period="month">
+                            Mes
+                        </button>
+                        <button type="button" class="btn btn-outline-info period-btn" data-period="year">
+                            Año
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <?php if (count($accessibleAreas) > 0): ?>
+                    <canvas id="usageByAreaChart" height="220"></canvas>
+                    <!-- Resumen de período seleccionado -->
+                    <div id="periodSummary" class="mt-3 pt-3 border-top">
+                        <div class="row text-center">
+                            <div class="col-6">
+                                <small class="text-muted d-block">Total Salidas</small>
+                                <strong class="fs-5 text-primary" id="periodRentals"><?= $periodStats['month']['rentals'] ?></strong>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted d-block">Km Recorridos</small>
+                                <strong class="fs-5 text-success" id="periodKm"><?= number_format($periodStats['month']['km']) ?></strong>
+                            </div>
+                        </div>
+                    </div>
+                    <?php else: ?>
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-building fs-1 d-block mb-3"></i>
+                        <p class="mb-0">No hay áreas disponibles</p>
+                    </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <?php if ($totalVehicles > 0): ?>
@@ -822,33 +850,30 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     <?php endif; ?>
     
-    // ========== GRÁFICO DE KILOMETRAJE POR VEHÍCULO ==========
-    <?php if (!empty($vehicleKilometers) && array_sum(array_column($vehicleKilometers, 'km')) > 0): ?>
-    const vehicleKmCtx = document.getElementById('vehicleKmChart');
-    if (vehicleKmCtx) {
-        // Tomar top 6 vehículos con más km (reducido para mejor visualización)
-        const vehicleKmData = <?= json_encode(array_slice($vehicleKilometers, 0, 6)) ?>;
-        
-        new Chart(vehicleKmCtx.getContext('2d'), {
+    // =====================================================
+    // GRÁFICO DE KILOMETRAJE POR VEHÍCULO (Fase 12 PRD)
+    // =====================================================
+    <?php if (array_sum($kmByVehicle) > 0): ?>
+    const kmCtx = document.getElementById('kmByVehicleChart');
+    if (kmCtx) {
+        new Chart(kmCtx.getContext('2d'), {
             type: 'bar',
             data: {
-                labels: vehicleKmData.map(v => v.plate),
+                labels: <?= json_encode($vehicleLabels) ?>,
                 datasets: [{
                     label: 'Km Recorridos',
-                    data: vehicleKmData.map(v => v.km),
-                    backgroundColor: vehicleKmData.map((v, i) => {
-                        const colors = ['#28a745', '#20c997', '#17a2b8', '#0d6efd', '#6610f2', '#6f42c1'];
-                        return colors[i % colors.length];
-                    }),
+                    data: <?= json_encode($kmByVehicle) ?>,
+                    backgroundColor: 'rgba(40, 167, 69, 0.7)',
+                    borderColor: '#28a745',
+                    borderWidth: 1,
                     borderRadius: 6,
                     borderSkipped: false
                 }]
             },
             options: {
-                indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: false,
+                indexAxis: <?= count($vehicles) > 5 ? "'y'" : "'x'" ?>,
                 plugins: {
                     legend: {
                         display: false
@@ -856,11 +881,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     tooltip: {
                         callbacks: {
                             label: function(context) {
-                                const vehicle = vehicleKmData[context.dataIndex];
-                                return [
-                                    `${vehicle.brand} ${vehicle.model}`,
-                                    `${context.raw.toLocaleString()} km`
-                                ];
+                                return context.raw.toLocaleString() + ' km';
                             }
                         }
                     }
@@ -868,10 +889,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 scales: {
                     x: {
                         beginAtZero: true,
-                        grid: {
-                            display: true,
-                            color: 'rgba(0, 0, 0, 0.05)'
-                        },
                         ticks: {
                             callback: function(value) {
                                 return value.toLocaleString() + ' km';
@@ -879,8 +896,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
                     },
                     y: {
-                        grid: {
-                            display: false
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString() + ' km';
+                            }
                         }
                     }
                 }
@@ -889,107 +909,105 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     <?php endif; ?>
     
-    // ========== GRÁFICO DE USO POR ÁREA CON SELECTOR ==========
-    <?php if (!empty($areaUsageData)): ?>
-    const areaUsageCtx = document.getElementById('areaUsageChart');
-    if (areaUsageCtx) {
-        const areaData = <?= json_encode($areaUsageData) ?>;
+    // =====================================================
+    // GRÁFICO DE USO POR ÁREA (Fase 12 PRD)
+    // =====================================================
+    <?php if (count($accessibleAreas) > 0): ?>
+    const usageCtx = document.getElementById('usageByAreaChart');
+    let usageChart = null;
+    
+    // Datos de uso por área (6 meses)
+    const usageByAreaData = <?= json_encode($usageByArea) ?>;
+    const monthLabels = <?= json_encode($monthLabels) ?>;
+    const areaColors = [
+        'rgba(54, 162, 235, 0.7)',
+        'rgba(255, 99, 132, 0.7)',
+        'rgba(255, 206, 86, 0.7)',
+        'rgba(75, 192, 192, 0.7)',
+        'rgba(153, 102, 255, 0.7)',
+        'rgba(255, 159, 64, 0.7)',
+        'rgba(199, 199, 199, 0.7)',
+        'rgba(83, 102, 255, 0.7)'
+    ];
+    
+    // Datos de períodos para el selector
+    const periodStats = {
+        'week': { rentals: <?= $periodStats['week']['rentals'] ?>, km: <?= $periodStats['week']['km'] ?> },
+        'month': { rentals: <?= $periodStats['month']['rentals'] ?>, km: <?= $periodStats['month']['km'] ?> },
+        'year': { rentals: <?= $periodStats['year']['rentals'] ?>, km: <?= $periodStats['year']['km'] ?> },
+        '6months': { rentals: <?= array_sum(array_map(fn($a) => array_sum($a), $usageByArea)) ?>, km: <?= $periodStats['year']['km'] ?> }
+    };
+    
+    if (usageCtx) {
+        // Crear datasets para cada área
+        const datasets = [];
+        let colorIndex = 0;
+        for (const [areaName, data] of Object.entries(usageByAreaData)) {
+            datasets.push({
+                label: areaName,
+                data: data,
+                backgroundColor: areaColors[colorIndex % areaColors.length],
+                borderColor: areaColors[colorIndex % areaColors.length].replace('0.7', '1'),
+                borderWidth: 1,
+                borderRadius: 4,
+                borderSkipped: false
+            });
+            colorIndex++;
+        }
         
-        // Crear el gráfico con datos iniciales (semana)
-        let areaUsageChart = new Chart(areaUsageCtx.getContext('2d'), {
+        usageChart = new Chart(usageCtx.getContext('2d'), {
             type: 'bar',
             data: {
-                labels: areaData.map(a => a.name),
-                datasets: [{
-                    label: 'Salidas',
-                    data: areaData.map(a => a.week),
-                    backgroundColor: areaData.map(a => a.color || '#667eea'),
-                    borderRadius: 8,
-                    borderSkipped: false
-                }]
+                labels: monthLabels,
+                datasets: datasets
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: false,
                 plugins: {
                     legend: {
-                        display: false
+                        position: 'bottom',
+                        labels: {
+                            boxWidth: 12,
+                            padding: 15
+                        }
                     },
                     tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                const area = areaData[context.dataIndex];
-                                return [
-                                    `${context.raw} salidas`,
-                                    `${area.vehicles_count} vehículos`,
-                                    `${area.total_km.toLocaleString()} km total`
-                                ];
-                            }
-                        }
+                        mode: 'index',
+                        intersect: false
                     }
                 },
                 scales: {
+                    x: {
+                        stacked: true
+                    },
                     y: {
+                        stacked: true,
                         beginAtZero: true,
-                        grid: {
-                            color: 'rgba(0, 0, 0, 0.05)'
-                        },
                         ticks: {
                             stepSize: 1
-                        }
-                    },
-                    x: {
-                        grid: {
-                            display: false
                         }
                     }
                 }
             }
         });
-        
-        // Selector de período
-        const periodSelector = document.getElementById('periodSelector');
-        const periodDescription = document.getElementById('periodDescription');
-        
-        if (periodSelector) {
-            periodSelector.querySelectorAll('button').forEach(btn => {
-                btn.addEventListener('click', function() {
-                    // Actualizar botones activos
-                    periodSelector.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-                    this.classList.add('active');
-                    
-                    const period = this.dataset.period;
-                    let newData = [];
-                    let description = '';
-                    
-                    switch(period) {
-                        case 'week':
-                            newData = areaData.map(a => a.week);
-                            description = '<i class="bi bi-info-circle me-1"></i>Mostrando salidas de los últimos 7 días';
-                            break;
-                        case 'month':
-                            newData = areaData.map(a => a.month);
-                            description = '<i class="bi bi-info-circle me-1"></i>Mostrando salidas de los últimos 30 días';
-                            break;
-                        case 'year':
-                            newData = areaData.map(a => a.year);
-                            description = '<i class="bi bi-info-circle me-1"></i>Mostrando salidas del último año';
-                            break;
-                    }
-                    
-                    // Actualizar gráfico (sin animación)
-                    areaUsageChart.data.datasets[0].data = newData;
-                    areaUsageChart.update('none');
-                    
-                    // Actualizar descripción
-                    if (periodDescription) {
-                        periodDescription.innerHTML = description;
-                    }
-                });
-            });
-        }
     }
+    
+    // Selector de período
+    document.querySelectorAll('.period-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            // Actualizar botón activo
+            document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            
+            const period = this.dataset.period;
+            
+            // Actualizar resumen
+            const stats = periodStats[period];
+            document.getElementById('periodRentals').textContent = stats.rentals.toLocaleString();
+            document.getElementById('periodKm').textContent = stats.km.toLocaleString();
+        });
+    });
     <?php endif; ?>
 });
 </script>
