@@ -111,6 +111,47 @@ $pageTitle = 'Configuración';
 include ROOT_PATH . '/views/layout/header.php';
 ?>
 
+<!-- Estilos personalizados para la página de configuración -->
+<style>
+/* Popover de auditoría - estilos modernos */
+.audit-popover {
+    --bs-popover-max-width: 280px;
+    --bs-popover-border-color: var(--bs-border-color);
+    --bs-popover-header-bg: var(--bs-tertiary-bg);
+    --bs-popover-body-padding-x: 0.75rem;
+    --bs-popover-body-padding-y: 0.5rem;
+}
+
+.audit-popover .popover-header {
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.audit-popover .popover-body ul {
+    padding-left: 0;
+}
+
+.audit-popover .popover-body li {
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.audit-popover .popover-body li:last-child {
+    border-bottom: none;
+}
+
+/* Badge interactivo para popovers */
+[data-bs-toggle="popover"] {
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-bs-toggle="popover"]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+</style>
+
 <div class="container-fluid py-4">
     <!-- Encabezado -->
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -1328,6 +1369,13 @@ function renderAuditTable(logs, pagination) {
                 return '<span class="badge border text-body bg-body-secondary me-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="' + tooltip.replace(/"/g, '&quot;') + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
             };
             
+            // Badge con popover para mostrar listas
+            const badgePopover = (color, icon, text, title, content) => {
+                const safeTitle = title.replace(/"/g, '&quot;');
+                const safeContent = content.replace(/"/g, '&quot;');
+                return '<span class="badge text-bg-' + color + ' me-1" style="cursor: pointer;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" data-bs-html="true" data-bs-title="' + safeTitle + '" data-bs-content="' + safeContent + '"><i class="bi bi-' + icon + ' me-1"></i>' + text + '</span>';
+            };
+            
             // Diccionario de traducción de campos
             const fieldLabels = {
                 'status': 'Estado',
@@ -1365,24 +1413,49 @@ function renderAuditTable(logs, pagination) {
                 'role': 'Rol',
                 'username': 'Usuario',
                 'password': 'Contraseña',
-                'profile_image': 'Imagen de perfil'
+                'profile_image': 'Imagen de perfil',
+                'priority': 'Prioridad',
+                'contact': 'Contacto',
+                'area_id': 'Área',
+                'estimated_duration': 'Duración estimada',
+                'started_at': 'Fecha inicio',
+                'return_datetime': 'Fecha retorno',
+                'departure_datetime': 'Fecha salida',
+                'return_odometer': 'Km retorno',
+                'departure_odometer': 'Km salida'
             };
             
             // Función para traducir nombre de campo
             const translateField = (field) => fieldLabels[field] || field.replace(/_/g, ' ');
             
-            // Vehículo - mostrar placa o nombre del vehículo
+            // Vehículo - mostrar modelo y tooltip con marca + modelo
             if (details.vehicle_id) {
-                // Prioridad: plate > vehicle_name > brand+model > ID corto
-                let vehicleLabel = details.plate || details.vehicle_name || details.vehicle_plate;
-                if (!vehicleLabel && details.brand && details.model) {
-                    vehicleLabel = details.brand + ' ' + details.model;
+                let vehicleLabel = '';
+                let vehicleTooltip = '';
+                
+                // Prioridad para label: model > plate > short ID
+                if (details.vehicle_model) {
+                    vehicleLabel = details.vehicle_model;
+                    vehicleTooltip = (details.vehicle_brand ? details.vehicle_brand + ' ' : '') + details.vehicle_model;
+                } else if (details.model) {
+                    vehicleLabel = details.model;
+                    vehicleTooltip = (details.brand ? details.brand + ' ' : '') + details.model;
+                } else if (details.plate) {
+                    vehicleLabel = details.plate;
+                    vehicleTooltip = 'Placa: ' + details.plate;
+                } else {
+                    // No mostrar badge de vehículo si solo tenemos ID
+                    vehicleLabel = '';
                 }
-                if (!vehicleLabel) {
-                    // Si solo tenemos el ID, mostrar versión corta más legible
-                    vehicleLabel = 'ID: ' + details.vehicle_id.substring(0, 8);
+                
+                // Agregar placa al tooltip si existe y no es el label principal
+                if (vehicleLabel && details.plate && vehicleLabel !== details.plate) {
+                    vehicleTooltip += ' • Placa: ' + details.plate;
                 }
-                chips.push(badge('primary', 'car-front', vehicleLabel, 'Vehículo: ' + (details.plate || details.vehicle_id)));
+                
+                if (vehicleLabel) {
+                    chips.push(badge('primary', 'car-front', vehicleLabel, vehicleTooltip));
+                }
             }
             
             // Tipo de operación específica (rentas/viajes)
@@ -1457,11 +1530,16 @@ function renderAuditTable(logs, pagination) {
                 chips.push(badge('secondary', 'shield', roleLabels[details.role] || details.role, 'Rol asignado'));
             }
             
-            // Cambios realizados - con traducción de campos
+            // Cambios realizados - con popover mostrando lista detallada
             if (details.changes && Array.isArray(details.changes) && details.changes.length > 0) {
                 const translatedChanges = details.changes.map(field => translateField(field));
-                const changesTitle = 'Campos modificados: ' + translatedChanges.join(', ');
-                chips.push(badge('warning', 'pencil-square', details.changes.length + ' cambio(s)', changesTitle));
+                // Crear lista HTML para el popover
+                let popoverContent = '<ul class=&quot;list-unstyled mb-0 small&quot;>';
+                translatedChanges.forEach(field => {
+                    popoverContent += '<li><i class=&quot;bi bi-check2 text-success me-1&quot;></i>' + field + '</li>';
+                });
+                popoverContent += '</ul>';
+                chips.push(badgePopover('warning', 'pencil-square', details.changes.length + ' cambio(s)', '<i class=&quot;bi bi-list-check me-1&quot;></i>Campos modificados', popoverContent));
             }
             
             // Backup
@@ -1520,6 +1598,19 @@ function renderAuditTable(logs, pagination) {
         if (existingTooltip) existingTooltip.dispose();
         // Crear nuevo tooltip
         new bootstrap.Tooltip(el);
+    });
+    
+    // Reinicializar popovers de Bootstrap
+    const popoverElements = tbody.querySelectorAll('[data-bs-toggle="popover"]');
+    popoverElements.forEach(el => {
+        // Destruir popover existente si hay
+        const existingPopover = bootstrap.Popover.getInstance(el);
+        if (existingPopover) existingPopover.dispose();
+        // Crear nuevo popover con opciones personalizadas
+        new bootstrap.Popover(el, {
+            container: 'body',
+            customClass: 'audit-popover'
+        });
     });
     
     // Actualizar info de resultados
