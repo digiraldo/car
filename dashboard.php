@@ -695,7 +695,9 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
                 <div class="card-body">
                     <?php if (array_sum($kmByVehicle) > 0): ?>
-                    <canvas id="kmByVehicleChart" height="220"></canvas>
+                    <div style="position: relative; height: 220px;">
+                        <canvas id="kmByVehicleChart"></canvas>
+                    </div>
                     <?php else: ?>
                     <div class="text-center text-muted py-5">
                         <i class="bi bi-speedometer fs-1 d-block mb-3"></i>
@@ -731,7 +733,9 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
                 <div class="card-body">
                     <?php if (count($accessibleAreas) > 0): ?>
-                    <canvas id="usageByAreaChart" height="220"></canvas>
+                    <div style="position: relative; height: 220px;">
+                        <canvas id="usageByAreaChart"></canvas>
+                    </div>
                     <!-- Resumen de período seleccionado -->
                     <div id="periodSummary" class="mt-3 pt-3 border-top">
                         <div class="row text-center">
@@ -874,6 +878,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: false,
+                resizeDelay: 0,
                 indexAxis: <?= count($vehicles) > 5 ? "'y'" : "'x'" ?>,
                 plugins: {
                     legend: {
@@ -966,6 +971,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: false,
+                resizeDelay: 0,
                 plugins: {
                     legend: {
                         position: 'bottom',
