@@ -145,10 +145,12 @@ function handleList(AuditManager $auditManager): void
     // Obtener logs
     $result = $auditManager->getLogs($filters, $page, $perPage);
     
-    // Enriquecer logs con información de usuarios
+    // Enriquecer logs con información de usuarios y vehículos
     if ($result['success'] && !empty($result['logs'])) {
         $authManager = new AuthManager();
+        $vehicleManager = new VehicleManager();
         $users = [];
+        $vehicles = [];
         
         foreach ($result['logs'] as &$log) {
             $userId = $log['user_id'];
@@ -168,6 +170,34 @@ function handleList(AuditManager $auditManager): void
             }
             
             $log['user_info'] = $users[$userId];
+            
+            // Enriquecer con información del vehículo si existe vehicle_id en details
+            if (!empty($log['details']['vehicle_id'])) {
+                $vehicleId = $log['details']['vehicle_id'];
+                
+                // Cachear vehículos para evitar múltiples consultas
+                if (!isset($vehicles[$vehicleId])) {
+                    $vehicle = $vehicleManager->getById($vehicleId);
+                    $vehicles[$vehicleId] = $vehicle ? [
+                        'plate' => $vehicle['plate'] ?? null,
+                        'brand' => $vehicle['brand'] ?? null,
+                        'model' => $vehicle['model'] ?? null
+                    ] : null;
+                }
+                
+                // Agregar info del vehículo a los details si no existe
+                if ($vehicles[$vehicleId]) {
+                    if (empty($log['details']['plate'])) {
+                        $log['details']['plate'] = $vehicles[$vehicleId]['plate'];
+                    }
+                    if (empty($log['details']['vehicle_brand'])) {
+                        $log['details']['vehicle_brand'] = $vehicles[$vehicleId]['brand'];
+                    }
+                    if (empty($log['details']['vehicle_model'])) {
+                        $log['details']['vehicle_model'] = $vehicles[$vehicleId]['model'];
+                    }
+                }
+            }
         }
     }
     
