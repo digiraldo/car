@@ -1024,7 +1024,7 @@ function renderBackupsList(backups) {
     tbody.innerHTML = backups.map(backup => {
         const date = new Date(backup.created_at);
         const formattedDate = date.toLocaleDateString('es-ES') + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-        const backupType = backup.backup_type || 'data';
+        const backupType = backup.type || 'data';
         const typeBadge = backupType === 'full' 
             ? '<span class="badge bg-success"><i class="bi bi-archive me-1"></i>Completo</span>'
             : '<span class="badge bg-info"><i class="bi bi-database me-1"></i>Datos</span>';
