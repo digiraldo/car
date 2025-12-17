@@ -153,6 +153,187 @@ class BackupManager
     }
     
     /**
+     * Crear un backup completo del sistema (datos + uploads)
+     * 
+     * @param string $userId ID del usuario que crea el backup
+     * @param string $description Descripción opcional del backup
+     * @return array Resultado de la operación
+     */
+    public function createFull(string $userId, string $description = ''): array
+    {
+        try {
+            // Generar nombre único para el backup
+            $timestamp = date('Y-m-d_His');
+            $backupId = 'fullbackup_' . uniqid();
+            $backupName = "{$timestamp}_{$backupId}";
+            $backupPath = $this->backupDir . '/' . $backupName;
+            
+            // Crear directorio temporal para el backup
+            if (!mkdir($backupPath, 0755, true)) {
+                return ['success' => false, 'message' => 'No se pudo crear el directorio de backup'];
+            }
+            
+            // Crear subdirectorios
+            mkdir($backupPath . '/data', 0755, true);
+            mkdir($backupPath . '/uploads', 0755, true);
+            
+            $copiedFiles = [];
+            $totalSize = 0;
+            
+            // 1. Copiar archivos JSON de data/
+            foreach ($this->filesToBackup as $file) {
+                $sourcePath = $this->dataDir . '/' . $file;
+                $destPath = $backupPath . '/data/' . $file;
+                
+                if (file_exists($sourcePath)) {
+                    if (copy($sourcePath, $destPath)) {
+                        $copiedFiles['data'][] = $file;
+                        $totalSize += filesize($sourcePath);
+                    }
+                }
+            }
+            
+            // 2. Copiar todo el directorio uploads/
+            $uploadsDir = ROOT_PATH . '/uploads';
+            $uploadsCopied = $this->copyDirectoryRecursive($uploadsDir, $backupPath . '/uploads');
+            $copiedFiles['uploads'] = $uploadsCopied['files'];
+            $totalSize += $uploadsCopied['size'];
+            
+            // Calcular totales
+            $totalFiles = count($copiedFiles['data'] ?? []) + count($copiedFiles['uploads'] ?? []);
+            
+            // Crear archivo de metadatos
+            $metadata = [
+                'id' => $backupId,
+                'name' => $backupName,
+                'type' => 'full',
+                'description' => $description,
+                'created_at' => date('c'),
+                'created_by' => $userId,
+                'files' => $copiedFiles,
+                'file_count' => $totalFiles,
+                'data_files_count' => count($copiedFiles['data'] ?? []),
+                'uploads_files_count' => count($copiedFiles['uploads'] ?? []),
+                'total_size' => $totalSize,
+                'php_version' => PHP_VERSION,
+                'system_version' => defined('SYSTEM_VERSION') ? SYSTEM_VERSION : '1.0.0'
+            ];
+            
+            file_put_contents($backupPath . '/metadata.json', json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+            
+            // Crear archivo ZIP
+            $zipPath = $this->backupDir . '/' . $backupName . '.zip';
+            $zipCreated = $this->createZip($backupPath, $zipPath);
+            
+            // Eliminar directorio temporal si el ZIP se creó correctamente
+            if ($zipCreated) {
+                $this->deleteDirectory($backupPath);
+            }
+            
+            // Registrar en log de backups
+            $this->logBackup('create_full', $backupId, $userId, $description);
+            
+            // Registrar en auditoría
+            $this->auditManager->log(
+                AuditManager::OPERATION_BACKUP_CREATE,
+                $userId,
+                [
+                    'backup_name' => $backupName,
+                    'backup_type' => 'full',
+                    'description' => $description,
+                    'data_files_count' => count($copiedFiles['data'] ?? []),
+                    'uploads_files_count' => count($copiedFiles['uploads'] ?? []),
+                    'total_files_count' => $totalFiles,
+                    'total_size' => $totalSize
+                ],
+                $backupId
+            );
+            
+            // Formatear tamaño
+            $sizeFormatted = $this->formatSize($totalSize);
+            
+            return [
+                'success' => true,
+                'message' => 'Backup completo creado exitosamente',
+                'backup' => [
+                    'id' => $backupId,
+                    'name' => $backupName,
+                    'type' => 'full',
+                    'file' => $backupName . '.zip',
+                    'files_count' => $totalFiles,
+                    'data_files_count' => count($copiedFiles['data'] ?? []),
+                    'uploads_files_count' => count($copiedFiles['uploads'] ?? []),
+                    'size_formatted' => $sizeFormatted,
+                    'created_at' => $metadata['created_at']
+                ]
+            ];
+            
+        } catch (Exception $e) {
+            return ['success' => false, 'message' => 'Error al crear backup completo: ' . $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Copiar directorio recursivamente
+     * 
+     * @param string $source Directorio fuente
+     * @param string $dest Directorio destino
+     * @return array Lista de archivos copiados y tamaño total
+     */
+    private function copyDirectoryRecursive(string $source, string $dest): array
+    {
+        $files = [];
+        $totalSize = 0;
+        
+        if (!is_dir($source)) {
+            return ['files' => $files, 'size' => $totalSize];
+        }
+        
+        if (!is_dir($dest)) {
+            mkdir($dest, 0755, true);
+        }
+        
+        $dir = opendir($source);
+        while (($file = readdir($dir)) !== false) {
+            if ($file === '.' || $file === '..') {
+                continue;
+            }
+            
+            $sourcePath = $source . '/' . $file;
+            $destPath = $dest . '/' . $file;
+            
+            if (is_dir($sourcePath)) {
+                $subResult = $this->copyDirectoryRecursive($sourcePath, $destPath);
+                $files = array_merge($files, $subResult['files']);
+                $totalSize += $subResult['size'];
+            } else {
+                if (copy($sourcePath, $destPath)) {
+                    $relativePath = str_replace(ROOT_PATH . '/uploads/', '', $sourcePath);
+                    $files[] = $relativePath;
+                    $totalSize += filesize($sourcePath);
+                }
+            }
+        }
+        closedir($dir);
+        
+        return ['files' => $files, 'size' => $totalSize];
+    }
+    
+    /**
+     * Formatear tamaño en bytes a formato legible
+     * 
+     * @param int $bytes Tamaño en bytes
+     * @return string Tamaño formateado
+     */
+    private function formatSize(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min($pow, count($units) - 1);
+        return round($bytes / pow(1024, $pow), 2) . ' ' . $units[$pow];
+    }
+    
+    /**
      * Crear archivo ZIP del backup
      * 
      * @param string $sourceDir Directorio fuente
@@ -222,16 +403,25 @@ class BackupManager
             $backupName = basename($zipFile, '.zip');
             $metadata = $this->getBackupMetadata($zipFile);
             
+            // Determinar tipo de backup
+            $backupType = $metadata['type'] ?? 'data';
+            if (strpos($backupName, 'fullbackup_') !== false) {
+                $backupType = 'full';
+            }
+            
             $backups[] = [
                 'id' => $metadata['id'] ?? $backupName,
                 'name' => $backupName,
+                'type' => $backupType,
                 'file' => basename($zipFile),
                 'size' => filesize($zipFile),
                 'size_formatted' => $this->formatBytes(filesize($zipFile)),
                 'created_at' => $metadata['created_at'] ?? date('c', filemtime($zipFile)),
                 'created_by' => $metadata['created_by'] ?? null,
                 'description' => $metadata['description'] ?? '',
-                'file_count' => $metadata['file_count'] ?? 0
+                'file_count' => $metadata['file_count'] ?? 0,
+                'data_files_count' => $metadata['data_files_count'] ?? ($backupType === 'data' ? ($metadata['file_count'] ?? 0) : 0),
+                'uploads_files_count' => $metadata['uploads_files_count'] ?? 0
             ];
         }
         
@@ -336,26 +526,68 @@ class BackupManager
                 return ['success' => false, 'message' => 'La extensión ZipArchive no está disponible'];
             }
             
+            // Obtener metadatos para saber si es backup completo
+            $metadata = $this->getBackupMetadata($zipPath);
+            $isFullBackup = ($metadata['type'] ?? '') === 'full' || strpos($backupFile, 'fullbackup_') !== false;
+            
             // Crear backup de seguridad antes de restaurar
-            $this->create($userId, 'Backup automático antes de restauración');
+            if ($isFullBackup) {
+                $this->createFull($userId, 'Backup completo automático antes de restauración');
+            } else {
+                $this->create($userId, 'Backup automático antes de restauración');
+            }
             
             $zip = new ZipArchive();
             if ($zip->open($zipPath) !== true) {
                 return ['success' => false, 'message' => 'No se pudo abrir el archivo de backup'];
             }
             
-            // Extraer archivos
             $restoredFiles = [];
+            $restoredUploads = [];
+            
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $filename = $zip->getNameIndex($i);
                 
-                // Solo restaurar archivos JSON (no metadata.json)
-                if (pathinfo($filename, PATHINFO_EXTENSION) === 'json' && $filename !== 'metadata.json') {
-                    $content = $zip->getFromIndex($i);
-                    if ($content !== false) {
-                        $destPath = $this->dataDir . '/' . $filename;
-                        if (file_put_contents($destPath, $content) !== false) {
-                            $restoredFiles[] = $filename;
+                // Backup completo: estructura data/ y uploads/
+                if ($isFullBackup) {
+                    if (strpos($filename, 'data/') === 0) {
+                        // Archivos JSON de data/
+                        $relativeName = substr($filename, 5); // Remover 'data/'
+                        if (pathinfo($relativeName, PATHINFO_EXTENSION) === 'json' && $relativeName !== 'metadata.json') {
+                            $content = $zip->getFromIndex($i);
+                            if ($content !== false) {
+                                $destPath = $this->dataDir . '/' . $relativeName;
+                                if (file_put_contents($destPath, $content) !== false) {
+                                    $restoredFiles[] = $relativeName;
+                                }
+                            }
+                        }
+                    } elseif (strpos($filename, 'uploads/') === 0) {
+                        // Archivos de uploads/
+                        $relativeName = substr($filename, 8); // Remover 'uploads/'
+                        if (!empty($relativeName) && substr($filename, -1) !== '/') {
+                            $content = $zip->getFromIndex($i);
+                            if ($content !== false) {
+                                $destPath = ROOT_PATH . '/uploads/' . $relativeName;
+                                $destDir = dirname($destPath);
+                                if (!is_dir($destDir)) {
+                                    mkdir($destDir, 0755, true);
+                                }
+                                if (file_put_contents($destPath, $content) !== false) {
+                                    $restoredUploads[] = $relativeName;
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Backup tradicional: solo archivos JSON en raíz
+                    if (pathinfo($filename, PATHINFO_EXTENSION) === 'json' && $filename !== 'metadata.json') {
+                        $content = $zip->getFromIndex($i);
+                        if ($content !== false) {
+                            $destPath = $this->dataDir . '/' . $filename;
+                            if (file_put_contents($destPath, $content) !== false) {
+                                $restoredFiles[] = $filename;
+                            }
                         }
                     }
                 }
@@ -364,7 +596,7 @@ class BackupManager
             $zip->close();
             
             // Registrar restauración
-            $this->logRestore($backupFile, $userId, $restoredFiles);
+            $this->logRestore($backupFile, $userId, array_merge($restoredFiles, $restoredUploads));
             
             // Registrar en auditoría (operación crítica)
             $this->auditManager->log(
@@ -372,17 +604,27 @@ class BackupManager
                 $userId,
                 [
                     'backup_file' => $backupFile,
-                    'restored_files' => $restoredFiles,
-                    'files_count' => count($restoredFiles)
+                    'backup_type' => $isFullBackup ? 'full' : 'data',
+                    'restored_data_files' => $restoredFiles,
+                    'restored_uploads_files' => $restoredUploads,
+                    'data_files_count' => count($restoredFiles),
+                    'uploads_files_count' => count($restoredUploads)
                 ],
                 $backupFile
             );
             
+            $message = $isFullBackup 
+                ? 'Backup completo restaurado exitosamente (' . count($restoredFiles) . ' datos, ' . count($restoredUploads) . ' archivos)'
+                : 'Backup restaurado exitosamente';
+            
             return [
                 'success' => true,
-                'message' => 'Backup restaurado exitosamente',
+                'message' => $message,
+                'backup_type' => $isFullBackup ? 'full' : 'data',
                 'restored_files' => $restoredFiles,
-                'files_count' => count($restoredFiles)
+                'restored_uploads' => $restoredUploads,
+                'files_count' => count($restoredFiles),
+                'uploads_count' => count($restoredUploads)
             ];
             
         } catch (Exception $e) {

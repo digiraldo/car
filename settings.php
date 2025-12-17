@@ -450,21 +450,48 @@ include ROOT_PATH . '/views/layout/header.php';
                     <span><i class="bi bi-cloud-arrow-up text-primary me-2"></i>Crear Nuevo Backup</span>
                 </div>
                 <div class="card-body">
-                    <div class="row align-items-end">
-                        <div class="col-md-8 mb-3 mb-md-0">
+                    <div class="row g-3">
+                        <div class="col-12">
                             <label for="backupDescription" class="form-label">Descripción del Backup (opcional)</label>
                             <input type="text" class="form-control" id="backupDescription" 
                                    placeholder="Ej: Backup antes de actualización, Backup mensual..." maxlength="200">
                         </div>
-                        <div class="col-md-4">
-                            <button type="button" class="btn btn-success w-100" id="btnCreateBackup">
-                                <i class="bi bi-plus-circle me-2"></i>Crear Backup
-                            </button>
+                        <div class="col-md-6">
+                            <div class="card h-100 border-primary">
+                                <div class="card-body text-center">
+                                    <i class="bi bi-database display-4 text-primary mb-2"></i>
+                                    <h6 class="card-title">Backup de Datos</h6>
+                                    <p class="card-text small text-body-secondary mb-3">
+                                        Solo archivos JSON de configuración y datos del sistema.
+                                    </p>
+                                    <button type="button" class="btn btn-primary w-100" id="btnCreateBackup">
+                                        <i class="bi bi-database-add me-2"></i>Crear Backup de Datos
+                                    </button>
+                                </div>
+                                <div class="card-footer bg-transparent small text-body-secondary">
+                                    <i class="bi bi-file-earmark-code me-1"></i>
+                                    areas, users, vehicles, rentals, maintenances, settings, trip_config
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="alert alert-info mt-3 mb-0">
-                        <i class="bi bi-info-circle me-2"></i>
-                        <strong>Archivos incluidos:</strong> areas.json, users.json, vehicles.json, rentals.json, maintenances.json, settings.json, trip_config.json
+                        <div class="col-md-6">
+                            <div class="card h-100 border-success">
+                                <div class="card-body text-center">
+                                    <i class="bi bi-archive display-4 text-success mb-2"></i>
+                                    <h6 class="card-title">Backup Completo</h6>
+                                    <p class="card-text small text-body-secondary mb-3">
+                                        Datos del sistema + imágenes y archivos adjuntos.
+                                    </p>
+                                    <button type="button" class="btn btn-success w-100" id="btnCreateFullBackup">
+                                        <i class="bi bi-archive me-2"></i>Crear Backup Completo
+                                    </button>
+                                </div>
+                                <div class="card-footer bg-transparent small text-body-secondary">
+                                    <i class="bi bi-folder me-1"></i>
+                                    data/ + uploads/ (fotos de perfil, adjuntos de mantenimientos)
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -488,6 +515,7 @@ include ROOT_PATH . '/views/layout/header.php';
                             <thead>
                                 <tr>
                                     <th>Fecha</th>
+                                    <th>Tipo</th>
                                     <th>Descripción</th>
                                     <th>Archivos</th>
                                     <th>Tamaño</th>
@@ -497,23 +525,43 @@ include ROOT_PATH . '/views/layout/header.php';
                             <tbody id="backupsTableBody">
                                 <?php if (empty($backups)): ?>
                                 <tr id="noBackupsRow">
-                                    <td colspan="5" class="text-center text-muted py-4">
+                                    <td colspan="6" class="text-center text-muted py-4">
                                         <i class="bi bi-archive display-6 d-block mb-2"></i>
                                         No hay backups disponibles
                                     </td>
                                 </tr>
                                 <?php else: ?>
-                                <?php foreach ($backups as $backup): ?>
-                                <tr data-backup-file="<?= htmlspecialchars($backup['file']) ?>">
+                                <?php foreach ($backups as $backup): 
+                                    $isFullBackup = ($backup['type'] ?? 'data') === 'full';
+                                ?>
+                                <tr data-backup-file="<?= htmlspecialchars($backup['file']) ?>" data-backup-type="<?= $isFullBackup ? 'full' : 'data' ?>">
                                     <td>
                                         <i class="bi bi-file-earmark-zip text-warning me-2"></i>
                                         <?= date('d/m/Y H:i', strtotime($backup['created_at'])) ?>
                                     </td>
                                     <td>
+                                        <?php if ($isFullBackup): ?>
+                                            <span class="badge text-bg-success" data-bs-toggle="tooltip" title="Incluye datos y archivos adjuntos">
+                                                <i class="bi bi-archive me-1"></i>Completo
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge text-bg-primary" data-bs-toggle="tooltip" title="Solo archivos de datos JSON">
+                                                <i class="bi bi-database me-1"></i>Datos
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
                                         <?= htmlspecialchars($backup['description'] ?: '-') ?>
                                     </td>
                                     <td>
-                                        <span class="badge bg-secondary"><?= $backup['file_count'] ?> archivos</span>
+                                        <?php if ($isFullBackup): ?>
+                                            <span class="badge bg-body-secondary text-body border" data-bs-toggle="tooltip" 
+                                                  title="<?= $backup['data_files_count'] ?? 0 ?> archivos de datos + <?= $backup['uploads_files_count'] ?? 0 ?> adjuntos">
+                                                <?= $backup['file_count'] ?> archivos
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge bg-secondary"><?= $backup['file_count'] ?> archivos</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td><?= htmlspecialchars($backup['size_formatted']) ?></td>
                                     <td class="text-end">
@@ -525,6 +573,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                             </button>
                                             <button type="button" class="btn btn-outline-warning btn-restore-backup" 
                                                     data-file="<?= htmlspecialchars($backup['file']) ?>"
+                                                    data-type="<?= $isFullBackup ? 'full' : 'data' ?>"
                                                     data-date="<?= date('d/m/Y H:i', strtotime($backup['created_at'])) ?>"
                                                     data-bs-toggle="tooltip" title="Restaurar">
                                                 <i class="bi bi-arrow-counterclockwise"></i>
@@ -850,7 +899,7 @@ const csrfToken = '<?= generateCsrfToken() ?>';
 let currentRestoreFile = '';
 
 // ========================================
-// CREAR BACKUP
+// CREAR BACKUP (Solo Datos)
 // ========================================
 document.getElementById('btnCreateBackup')?.addEventListener('click', async function() {
     const description = document.getElementById('backupDescription').value.trim();
@@ -873,7 +922,7 @@ document.getElementById('btnCreateBackup')?.addEventListener('click', async func
         const data = await response.json();
         
         if (data.success) {
-            showToast('Backup creado exitosamente', 'success');
+            showToast('Backup de datos creado exitosamente', 'success');
             document.getElementById('backupDescription').value = '';
             refreshBackupsList();
             updateStats();
@@ -885,7 +934,47 @@ document.getElementById('btnCreateBackup')?.addEventListener('click', async func
         console.error(error);
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Crear Backup';
+        btn.innerHTML = '<i class="bi bi-database me-2"></i>Backup Datos';
+    }
+});
+
+// ========================================
+// CREAR BACKUP COMPLETO (Datos + Uploads)
+// ========================================
+document.getElementById('btnCreateFullBackup')?.addEventListener('click', async function() {
+    const description = document.getElementById('backupDescription').value.trim();
+    const btn = this;
+    
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creando...';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'createFull',
+                description: description,
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast('Backup completo creado exitosamente', 'success');
+            document.getElementById('backupDescription').value = '';
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al crear backup completo', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-archive me-2"></i>Backup Completo';
     }
 });
 
@@ -896,7 +985,7 @@ document.getElementById('btnRefreshBackups')?.addEventListener('click', refreshB
 
 async function refreshBackupsList() {
     const tbody = document.getElementById('backupsTableBody');
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4"><span class="spinner-border spinner-border-sm me-2"></span>Cargando...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4"><span class="spinner-border spinner-border-sm me-2"></span>Cargando...</td></tr>';
     
     try {
         const response = await fetch(`${baseUrl}/api/backups.php`, {
@@ -924,7 +1013,7 @@ function renderBackupsList(backups) {
     if (!backups || backups.length === 0) {
         tbody.innerHTML = `
             <tr id="noBackupsRow">
-                <td colspan="5" class="text-center text-muted py-4">
+                <td colspan="6" class="text-center text-muted py-4">
                     <i class="bi bi-archive display-6 d-block mb-2"></i>
                     No hay backups disponibles
                 </td>
@@ -935,6 +1024,10 @@ function renderBackupsList(backups) {
     tbody.innerHTML = backups.map(backup => {
         const date = new Date(backup.created_at);
         const formattedDate = date.toLocaleDateString('es-ES') + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        const backupType = backup.backup_type || 'data';
+        const typeBadge = backupType === 'full' 
+            ? '<span class="badge bg-success"><i class="bi bi-archive me-1"></i>Completo</span>'
+            : '<span class="badge bg-info"><i class="bi bi-database me-1"></i>Datos</span>';
         
         return `
             <tr data-backup-file="${escapeHtml(backup.file)}">
@@ -943,6 +1036,7 @@ function renderBackupsList(backups) {
                     ${formattedDate}
                 </td>
                 <td>${escapeHtml(backup.description || '-')}</td>
+                <td>${typeBadge}</td>
                 <td>
                     <span class="badge bg-secondary">${backup.file_count} archivos</span>
                 </td>

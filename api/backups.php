@@ -111,6 +111,21 @@ switch ($action) {
         break;
     
     // ========================================
+    // CREAR BACKUP COMPLETO (datos + uploads)
+    // ========================================
+    case 'create_full':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        $description = trim($input['description'] ?? '');
+        $result = $backupManager->createFull($userId, $description);
+        
+        sendJsonResponse($result, $result['success'] ? 200 : 500);
+        break;
+    
+    // ========================================
     // DESCARGAR BACKUP
     // ========================================
     case 'download':
