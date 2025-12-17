@@ -909,11 +909,7 @@ class BackupManager
             }
             
             // Registrar en log
-            @$this->logBackup($newFilename, $userId, [
-                'action' => 'upload',
-                'original_name' => $file['name'],
-                'size' => @filesize($destPath)
-            ]);
+            @$this->logBackup('upload', $newFilename, $userId, 'Backup subido: ' . $file['name']);
             
             // Registrar en auditoría (silenciar errores)
             try {
