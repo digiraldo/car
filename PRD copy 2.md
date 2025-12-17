@@ -663,6 +663,18 @@ Pulir tooltips restantes
 Verificar modal de asignación de usuarios
 
 
+
+RECOMENDACIONES PRIORITARIAS:
+Alta prioridad: Completar gráficos del Dashboard (Fase 12)
+
+Gráfico de kilometraje por vehículo
+Gráfico de uso por área con selector de periodo
+
+Media prioridad: Implementar Dompdf real para reportes PDF
+
+Baja prioridad: Agregar parámetros de configuración faltantes en settings.json
+
+
 - Al crear el backuup completo me sale un error de alerta con: Acción no reconocida y muestra esto en la consola:
 settings.php:2204  POST http://localhost/car/api/backups.php 400 (Bad Request)
 (anonymous) @ settings.php:2204
