@@ -855,8 +855,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // =====================================================
     <?php if (array_sum($kmByVehicle) > 0): ?>
     const kmCtx = document.getElementById('kmByVehicleChart');
-    if (kmCtx) {
-        new Chart(kmCtx.getContext('2d'), {
+    if (kmCtx && !kmCtx.chart) {
+        const kmChart = new Chart(kmCtx.getContext('2d'), {
             type: 'bar',
             data: {
                 labels: <?= json_encode($vehicleLabels) ?>,
@@ -873,6 +873,7 @@ document.addEventListener('DOMContentLoaded', function() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 indexAxis: <?= count($vehicles) > 5 ? "'y'" : "'x'" ?>,
                 plugins: {
                     legend: {
@@ -906,6 +907,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
         });
+        kmCtx.chart = kmChart;
     }
     <?php endif; ?>
     
@@ -914,7 +916,6 @@ document.addEventListener('DOMContentLoaded', function() {
     // =====================================================
     <?php if (count($accessibleAreas) > 0): ?>
     const usageCtx = document.getElementById('usageByAreaChart');
-    let usageChart = null;
     
     // Datos de uso por área (6 meses)
     const usageByAreaData = <?= json_encode($usageByArea) ?>;
@@ -938,7 +939,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '6months': { rentals: <?= array_sum(array_map(fn($a) => array_sum($a), $usageByArea)) ?>, km: <?= $periodStats['year']['km'] ?> }
     };
     
-    if (usageCtx) {
+    if (usageCtx && !usageCtx.chart) {
         // Crear datasets para cada área
         const datasets = [];
         let colorIndex = 0;
@@ -955,7 +956,7 @@ document.addEventListener('DOMContentLoaded', function() {
             colorIndex++;
         }
         
-        usageChart = new Chart(usageCtx.getContext('2d'), {
+        const usageChart = new Chart(usageCtx.getContext('2d'), {
             type: 'bar',
             data: {
                 labels: monthLabels,
@@ -964,6 +965,7 @@ document.addEventListener('DOMContentLoaded', function() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 plugins: {
                     legend: {
                         position: 'bottom',
@@ -991,6 +993,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
         });
+        usageCtx.chart = usageChart;
     }
     
     // Selector de período
