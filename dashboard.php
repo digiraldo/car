@@ -604,7 +604,7 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
                 <div class="card-body">
                     <?php if (!empty($vehicleKilometers) && array_sum(array_column($vehicleKilometers, 'km')) > 0): ?>
-                    <canvas id="vehicleKmChart" height="280"></canvas>
+                    <canvas id="vehicleKmChart" height="200"></canvas>
                     <?php else: ?>
                     <div class="text-center text-muted py-5">
                         <i class="bi bi-speedometer2 fs-1 d-block mb-3 opacity-50"></i>
@@ -637,7 +637,7 @@ include ROOT_PATH . '/views/layout/header.php';
                 </div>
                 <div class="card-body">
                     <?php if (!empty($areaUsageData)): ?>
-                    <canvas id="areaUsageChart" height="280"></canvas>
+                    <canvas id="areaUsageChart" height="200"></canvas>
                     <div class="mt-3 text-center">
                         <small class="text-muted" id="periodDescription">
                             <i class="bi bi-info-circle me-1"></i>Mostrando salidas de los últimos 7 días
@@ -826,8 +826,8 @@ document.addEventListener('DOMContentLoaded', function() {
     <?php if (!empty($vehicleKilometers) && array_sum(array_column($vehicleKilometers, 'km')) > 0): ?>
     const vehicleKmCtx = document.getElementById('vehicleKmChart');
     if (vehicleKmCtx) {
-        // Tomar top 10 vehículos con más km
-        const vehicleKmData = <?= json_encode(array_slice($vehicleKilometers, 0, 10)) ?>;
+        // Tomar top 6 vehículos con más km (reducido para mejor visualización)
+        const vehicleKmData = <?= json_encode(array_slice($vehicleKilometers, 0, 6)) ?>;
         
         new Chart(vehicleKmCtx.getContext('2d'), {
             type: 'bar',
@@ -837,7 +837,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     label: 'Km Recorridos',
                     data: vehicleKmData.map(v => v.km),
                     backgroundColor: vehicleKmData.map((v, i) => {
-                        const colors = ['#28a745', '#20c997', '#17a2b8', '#0d6efd', '#6610f2', '#6f42c1', '#d63384', '#dc3545', '#fd7e14', '#ffc107'];
+                        const colors = ['#28a745', '#20c997', '#17a2b8', '#0d6efd', '#6610f2', '#6f42c1'];
                         return colors[i % colors.length];
                     }),
                     borderRadius: 6,
@@ -848,6 +848,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 plugins: {
                     legend: {
                         display: false
@@ -910,6 +911,7 @@ document.addEventListener('DOMContentLoaded', function() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 plugins: {
                     legend: {
                         display: false
@@ -976,9 +978,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             break;
                     }
                     
-                    // Actualizar gráfico
+                    // Actualizar gráfico (sin animación)
                     areaUsageChart.data.datasets[0].data = newData;
-                    areaUsageChart.update('active');
+                    areaUsageChart.update('none');
                     
                     // Actualizar descripción
                     if (periodDescription) {
