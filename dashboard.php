@@ -143,7 +143,11 @@ foreach ($vehicles as $vehicle) {
     $totalKm = 0;
     
     foreach ($rentals as $rental) {
-        if ($rental['vehicle_id'] === $vehicleId && !empty($rental['return_date'])) {
+        // Verificar si la renta está completada (tiene return con datos o return_datetime)
+        $hasReturn = !empty($rental['return']['datetime']) || !empty($rental['return_datetime']) || !empty($rental['return_odometer']);
+        $isReturned = ($rental['status'] ?? '') === 'returned';
+        
+        if ($rental['vehicle_id'] === $vehicleId && ($hasReturn || $isReturned)) {
             $departureKm = $rental['departure']['odometer'] ?? $rental['departure_odometer'] ?? 0;
             $returnKm = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? 0;
             $tripKm = max(0, $returnKm - $departureKm);
