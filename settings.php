@@ -1432,15 +1432,23 @@ document.getElementById('btnConfirmReset')?.addEventListener('click', async func
             return;
         }
         
+        // Obtener el nombre del archivo del backup
+        const backupFilename = backupData.backup?.file || backupData.filename;
+        
+        if (!backupFilename) {
+            showToast('Error: No se pudo obtener el nombre del backup', 'danger');
+            return;
+        }
+        
         // Paso 2: Descargar el backup automáticamente
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Descargando backup...';
         showToast('Descargando backup de seguridad...', 'info');
         
         // Crear link de descarga y activarlo
-        const downloadUrl = `${baseUrl}/api/backups.php?action=download&file=${encodeURIComponent(backupData.filename)}`;
+        const downloadUrl = `${baseUrl}/api/backups.php?action=download&file=${encodeURIComponent(backupFilename)}`;
         const downloadLink = document.createElement('a');
         downloadLink.href = downloadUrl;
-        downloadLink.download = backupData.filename;
+        downloadLink.download = backupFilename;
         document.body.appendChild(downloadLink);
         downloadLink.click();
         document.body.removeChild(downloadLink);

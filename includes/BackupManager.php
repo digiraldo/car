@@ -359,7 +359,8 @@ class BackupManager
         foreach ($files as $file) {
             if (!$file->isDir()) {
                 $filePath = $file->getRealPath();
-                $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                // Normalizar el path para usar / en lugar de \
+                $relativePath = str_replace('\\', '/', substr($filePath, strlen($sourceDir) + 1));
                 $zip->addFile($filePath, $relativePath);
             }
         }
@@ -545,43 +546,64 @@ class BackupManager
             $restoredFiles = [];
             $restoredUploads = [];
             
+            // Debugear estructura del ZIP
+            $zipStructure = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $zipStructure[] = $zip->getNameIndex($i);
+            }
+            
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $filename = $zip->getNameIndex($i);
+                
+                // Normalizar separadores de ruta
+                $filename = str_replace('\\', '/', $filename);
                 
                 // Backup completo: estructura data/ y uploads/
                 if ($isFullBackup) {
                     if (strpos($filename, 'data/') === 0) {
                         // Archivos JSON de data/
                         $relativeName = substr($filename, 5); // Remover 'data/'
-                        if (pathinfo($relativeName, PATHINFO_EXTENSION) === 'json' && $relativeName !== 'metadata.json') {
-                            $content = $zip->getFromIndex($i);
-                            if ($content !== false) {
-                                $destPath = $this->dataDir . '/' . $relativeName;
-                                if (file_put_contents($destPath, $content) !== false) {
-                                    $restoredFiles[] = $relativeName;
-                                }
+                        
+                        // Ignorar directorios vacíos y metadata
+                        if (empty($relativeName) || substr($filename, -1) === '/' || $relativeName === 'metadata.json') {
+                            continue;
+                        }
+                        
+                        $content = $zip->getFromIndex($i);
+                        if ($content !== false) {
+                            $destPath = $this->dataDir . '/' . $relativeName;
+                            $destDir = dirname($destPath);
+                            if (!is_dir($destDir)) {
+                                mkdir($destDir, 0755, true);
+                            }
+                            if (file_put_contents($destPath, $content) !== false) {
+                                $restoredFiles[] = $relativeName;
                             }
                         }
                     } elseif (strpos($filename, 'uploads/') === 0) {
                         // Archivos de uploads/
                         $relativeName = substr($filename, 8); // Remover 'uploads/'
-                        if (!empty($relativeName) && substr($filename, -1) !== '/') {
-                            $content = $zip->getFromIndex($i);
-                            if ($content !== false) {
-                                $destPath = ROOT_PATH . '/uploads/' . $relativeName;
-                                $destDir = dirname($destPath);
-                                if (!is_dir($destDir)) {
-                                    mkdir($destDir, 0755, true);
-                                }
-                                if (file_put_contents($destPath, $content) !== false) {
-                                    $restoredUploads[] = $relativeName;
-                                }
+                        
+                        // Ignorar directorios vacíos
+                        if (empty($relativeName) || substr($filename, -1) === '/') {
+                            continue;
+                        }
+                        
+                        $content = $zip->getFromIndex($i);
+                        if ($content !== false) {
+                            $destPath = ROOT_PATH . '/uploads/' . $relativeName;
+                            $destDir = dirname($destPath);
+                            if (!is_dir($destDir)) {
+                                mkdir($destDir, 0755, true);
+                            }
+                            if (file_put_contents($destPath, $content) !== false) {
+                                $restoredUploads[] = $relativeName;
                             }
                         }
                     }
                 } else {
                     // Backup tradicional: solo archivos JSON en raíz
-                    if (pathinfo($filename, PATHINFO_EXTENSION) === 'json' && $filename !== 'metadata.json') {
+                    if (pathinfo($filename, PATHINFO_EXTENSION) === 'json' && $filename !== 'metadata.json' && strpos($filename, '/') === false) {
                         $content = $zip->getFromIndex($i);
                         if ($content !== false) {
                             $destPath = $this->dataDir . '/' . $filename;
