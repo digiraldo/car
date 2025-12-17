@@ -909,24 +909,28 @@ class BackupManager
             }
             
             // Registrar en log
-            $this->logBackup($newFilename, $userId, [
+            @$this->logBackup($newFilename, $userId, [
                 'action' => 'upload',
                 'original_name' => $file['name'],
-                'size' => filesize($destPath)
+                'size' => @filesize($destPath)
             ]);
             
-            // Registrar en auditoría
-            $this->auditManager->log(
-                AuditManager::OPERATION_BACKUP_CREATE,
-                $userId,
-                [
-                    'action' => 'upload',
-                    'original_name' => $file['name'],
-                    'saved_as' => $newFilename,
-                    'size' => filesize($destPath)
-                ],
-                $newFilename
-            );
+            // Registrar en auditoría (silenciar errores)
+            try {
+                @$this->auditManager->log(
+                    AuditManager::OPERATION_BACKUP_CREATE,
+                    $userId,
+                    [
+                        'action' => 'upload',
+                        'original_name' => $file['name'],
+                        'saved_as' => $newFilename,
+                        'size' => @filesize($destPath)
+                    ],
+                    $newFilename
+                );
+            } catch (Exception $e) {
+                // Ignorar errores de auditoría para no afectar la respuesta
+            }
             
             return [
                 'success' => true,

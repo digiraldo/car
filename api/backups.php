@@ -270,8 +270,15 @@ switch ($action) {
     // SUBIR BACKUP
     // ========================================
     case 'upload':
+        // Limpiar cualquier salida previa
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        ob_start();
+        
         // Verificar CSRF
         if (!validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            ob_clean();
             sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
         }
         
@@ -288,10 +295,14 @@ switch ($action) {
             ];
             $errorCode = $_FILES['backup_file']['error'] ?? UPLOAD_ERR_NO_FILE;
             $message = $errorMessages[$errorCode] ?? 'Error al subir el archivo';
+            ob_clean();
             sendJsonResponse(['success' => false, 'message' => $message], 400);
         }
         
         $result = $backupManager->upload($_FILES['backup_file'], $userId);
+        
+        // Limpiar cualquier salida generada durante el proceso
+        ob_clean();
         sendJsonResponse($result, $result['success'] ? 200 : 400);
         break;
     
