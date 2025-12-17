@@ -267,12 +267,59 @@ switch ($action) {
         break;
     
     // ========================================
+    // SUBIR BACKUP
+    // ========================================
+    case 'upload':
+        // Verificar CSRF
+        if (!validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        // Verificar que se subió un archivo
+        if (!isset($_FILES['backup_file']) || $_FILES['backup_file']['error'] !== UPLOAD_ERR_OK) {
+            $errorMessages = [
+                UPLOAD_ERR_INI_SIZE => 'El archivo excede el tamaño máximo permitido',
+                UPLOAD_ERR_FORM_SIZE => 'El archivo excede el tamaño máximo del formulario',
+                UPLOAD_ERR_PARTIAL => 'El archivo se subió parcialmente',
+                UPLOAD_ERR_NO_FILE => 'No se seleccionó ningún archivo',
+                UPLOAD_ERR_NO_TMP_DIR => 'Falta la carpeta temporal',
+                UPLOAD_ERR_CANT_WRITE => 'Error al escribir el archivo',
+                UPLOAD_ERR_EXTENSION => 'Extensión de PHP detuvo la subida'
+            ];
+            $errorCode = $_FILES['backup_file']['error'] ?? UPLOAD_ERR_NO_FILE;
+            $message = $errorMessages[$errorCode] ?? 'Error al subir el archivo';
+            sendJsonResponse(['success' => false, 'message' => $message], 400);
+        }
+        
+        $result = $backupManager->upload($_FILES['backup_file'], $userId);
+        sendJsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+    
+    // ========================================
+    // RESETEAR APLICACIÓN
+    // ========================================
+    case 'reset_app':
+        // Verificar CSRF
+        if (!validateCsrfToken($input['csrf_token'] ?? '')) {
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+        
+        // Verificar confirmación
+        if (($input['confirm'] ?? '') !== 'RESETEAR') {
+            sendJsonResponse(['success' => false, 'message' => 'Confirmación inválida'], 400);
+        }
+        
+        $result = $backupManager->resetApp($userId);
+        sendJsonResponse($result, $result['success'] ? 200 : 500);
+        break;
+    
+    // ========================================
     // ACCIÓN NO RECONOCIDA
     // ========================================
     default:
         sendJsonResponse([
             'success' => false,
             'message' => 'Acción no reconocida',
-            'available_actions' => ['list', 'create', 'download', 'restore', 'delete', 'stats', 'cleanup', 'logs']
+            'available_actions' => ['list', 'create', 'create_full', 'upload', 'download', 'restore', 'delete', 'stats', 'cleanup', 'reset_app', 'logs']
         ], 400);
 }

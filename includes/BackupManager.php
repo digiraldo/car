@@ -850,4 +850,251 @@ class BackupManager
             'deleted_count' => $deletedCount
         ];
     }
+    
+    /**
+     * Subir un backup desde archivo
+     * 
+     * @param array $file Datos del archivo subido ($_FILES)
+     * @param string $userId ID del usuario que sube
+     * @return array Resultado de la operación
+     */
+    public function upload(array $file, string $userId): array
+    {
+        try {
+            // Validar extensión
+            $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            if ($extension !== 'zip') {
+                return ['success' => false, 'message' => 'Solo se permiten archivos ZIP'];
+            }
+            
+            // Validar que es un ZIP válido
+            $zip = new ZipArchive();
+            if ($zip->open($file['tmp_name']) !== true) {
+                return ['success' => false, 'message' => 'El archivo no es un ZIP válido'];
+            }
+            
+            // Verificar que contiene metadata.json (es un backup del sistema)
+            $hasMetadata = $zip->locateName('metadata.json') !== false;
+            $hasDataFolder = $zip->locateName('data/') !== false;
+            
+            // También verificar backups antiguos que tienen archivos JSON en raíz
+            $hasJsonFiles = false;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = $zip->getNameIndex($i);
+                if (pathinfo($name, PATHINFO_EXTENSION) === 'json') {
+                    $hasJsonFiles = true;
+                    break;
+                }
+            }
+            
+            $zip->close();
+            
+            if (!$hasMetadata && !$hasDataFolder && !$hasJsonFiles) {
+                return ['success' => false, 'message' => 'El archivo no parece ser un backup válido del sistema'];
+            }
+            
+            // Crear directorio de backups si no existe
+            if (!is_dir($this->backupDir)) {
+                mkdir($this->backupDir, 0755, true);
+            }
+            
+            // Generar nombre único para evitar conflictos
+            $originalName = pathinfo($file['name'], PATHINFO_FILENAME);
+            $newFilename = $originalName . '_uploaded_' . date('Ymd_His') . '.zip';
+            $destPath = $this->backupDir . '/' . $newFilename;
+            
+            // Mover archivo
+            if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+                return ['success' => false, 'message' => 'Error al guardar el archivo'];
+            }
+            
+            // Registrar en log
+            $this->logBackup($newFilename, $userId, [
+                'action' => 'upload',
+                'original_name' => $file['name'],
+                'size' => filesize($destPath)
+            ]);
+            
+            // Registrar en auditoría
+            $this->auditManager->log(
+                AuditManager::OPERATION_BACKUP_CREATE,
+                $userId,
+                [
+                    'action' => 'upload',
+                    'original_name' => $file['name'],
+                    'saved_as' => $newFilename,
+                    'size' => filesize($destPath)
+                ],
+                $newFilename
+            );
+            
+            return [
+                'success' => true,
+                'message' => 'Backup subido exitosamente',
+                'filename' => $newFilename
+            ];
+            
+        } catch (Exception $e) {
+            return ['success' => false, 'message' => 'Error al procesar el backup: ' . $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Resetear la aplicación (eliminar datos excepto usuarios y áreas)
+     * 
+     * @param string $userId ID del usuario que realiza el reset
+     * @return array Resultado de la operación
+     */
+    public function resetApp(string $userId): array
+    {
+        try {
+            $deletedFiles = [];
+            $deletedDirs = [];
+            $errors = [];
+            
+            // Archivos y directorios a PRESERVAR
+            $preserveFiles = [
+                'data/users.json',
+                'data/areas.json'
+            ];
+            
+            $preserveDirs = [
+                'uploads/profiles',
+                'uploads/areas'
+            ];
+            
+            // Archivos que empiezan con punto (ocultos) se preservan automáticamente
+            
+            // 1. Limpiar directorio data/ (excepto users.json, areas.json y archivos ocultos)
+            $dataDir = ROOT_PATH . '/data';
+            if (is_dir($dataDir)) {
+                $files = scandir($dataDir);
+                foreach ($files as $file) {
+                    if ($file === '.' || $file === '..') continue;
+                    if (strpos($file, '.') === 0) continue; // Archivos ocultos
+                    
+                    $fullPath = $dataDir . '/' . $file;
+                    $relativePath = 'data/' . $file;
+                    
+                    if (in_array($relativePath, $preserveFiles)) continue;
+                    
+                    if (is_file($fullPath)) {
+                        if (unlink($fullPath)) {
+                            $deletedFiles[] = $relativePath;
+                        } else {
+                            $errors[] = "No se pudo eliminar: $relativePath";
+                        }
+                    }
+                }
+            }
+            
+            // 2. Limpiar directorio uploads/ (excepto profiles/, areas/ y archivos ocultos)
+            $uploadsDir = ROOT_PATH . '/uploads';
+            if (is_dir($uploadsDir)) {
+                $this->cleanDirectory($uploadsDir, $preserveDirs, $deletedFiles, $deletedDirs, $errors, 'uploads');
+            }
+            
+            // 3. Limpiar directorio backups/ (excepto archivos ocultos)
+            $backupsDir = ROOT_PATH . '/backups';
+            if (is_dir($backupsDir)) {
+                $files = scandir($backupsDir);
+                foreach ($files as $file) {
+                    if ($file === '.' || $file === '..') continue;
+                    if (strpos($file, '.') === 0) continue; // Archivos ocultos
+                    
+                    $fullPath = $backupsDir . '/' . $file;
+                    
+                    if (is_file($fullPath)) {
+                        if (unlink($fullPath)) {
+                            $deletedFiles[] = 'backups/' . $file;
+                        } else {
+                            $errors[] = "No se pudo eliminar: backups/$file";
+                        }
+                    }
+                }
+            }
+            
+            // Registrar en auditoría
+            $this->auditManager->log(
+                'system_reset',
+                $userId,
+                [
+                    'deleted_files_count' => count($deletedFiles),
+                    'deleted_dirs_count' => count($deletedDirs),
+                    'preserved' => array_merge($preserveFiles, $preserveDirs),
+                    'errors_count' => count($errors)
+                ],
+                'system'
+            );
+            
+            return [
+                'success' => true,
+                'message' => 'Aplicación reseteada exitosamente',
+                'deleted_files' => count($deletedFiles),
+                'deleted_dirs' => count($deletedDirs),
+                'errors' => $errors
+            ];
+            
+        } catch (Exception $e) {
+            return ['success' => false, 'message' => 'Error al resetear: ' . $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Limpiar directorio recursivamente respetando exclusiones
+     * 
+     * @param string $dir Directorio a limpiar
+     * @param array $preserveDirs Directorios a preservar
+     * @param array &$deletedFiles Lista de archivos eliminados
+     * @param array &$deletedDirs Lista de directorios eliminados
+     * @param array &$errors Lista de errores
+     * @param string $basePath Path base para rutas relativas
+     */
+    private function cleanDirectory(string $dir, array $preserveDirs, array &$deletedFiles, array &$deletedDirs, array &$errors, string $basePath = ''): void
+    {
+        if (!is_dir($dir)) return;
+        
+        $items = scandir($dir);
+        
+        foreach ($items as $item) {
+            if ($item === '.' || $item === '..') continue;
+            if (strpos($item, '.') === 0) continue; // Archivos ocultos
+            
+            $fullPath = $dir . '/' . $item;
+            $relativePath = $basePath . '/' . $item;
+            
+            if (is_dir($fullPath)) {
+                // Verificar si este directorio debe preservarse
+                $shouldPreserve = false;
+                foreach ($preserveDirs as $preserve) {
+                    if (strpos($relativePath, $preserve) === 0 || $relativePath === $preserve) {
+                        $shouldPreserve = true;
+                        break;
+                    }
+                }
+                
+                if ($shouldPreserve) continue;
+                
+                // Limpiar recursivamente
+                $this->cleanDirectory($fullPath, $preserveDirs, $deletedFiles, $deletedDirs, $errors, $relativePath);
+                
+                // Intentar eliminar directorio vacío
+                $remaining = array_diff(scandir($fullPath), ['.', '..']);
+                // Filtrar archivos ocultos
+                $remaining = array_filter($remaining, function($f) { return strpos($f, '.') !== 0; });
+                
+                if (empty($remaining)) {
+                    if (@rmdir($fullPath)) {
+                        $deletedDirs[] = $relativePath;
+                    }
+                }
+            } else {
+                if (unlink($fullPath)) {
+                    $deletedFiles[] = $relativePath;
+                } else {
+                    $errors[] = "No se pudo eliminar: $relativePath";
+                }
+            }
+        }
+    }
 }

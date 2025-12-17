@@ -504,8 +504,14 @@ include ROOT_PATH . '/views/layout/header.php';
                         <button type="button" class="btn btn-outline-secondary" id="btnRefreshBackups" data-bs-toggle="tooltip" title="Actualizar lista">
                             <i class="bi bi-arrow-clockwise"></i>
                         </button>
-                        <button type="button" class="btn btn-outline-danger" id="btnCleanupBackups" data-bs-toggle="tooltip" title="Limpiar backups antiguos">
+                        <button type="button" class="btn btn-outline-primary" id="btnUploadBackup" data-bs-toggle="tooltip" title="Subir backup">
+                            <i class="bi bi-upload"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-warning" id="btnCleanupBackups" data-bs-toggle="tooltip" title="Limpiar backups antiguos">
                             <i class="bi bi-trash3"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" id="btnResetApp" data-bs-toggle="tooltip" title="Resetear aplicación">
+                            <i class="bi bi-exclamation-triangle"></i>
                         </button>
                     </div>
                 </div>
@@ -857,11 +863,11 @@ include ROOT_PATH . '/views/layout/header.php';
 <div class="modal fade" id="cleanupModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
+            <div class="modal-header bg-warning text-dark">
                 <h5 class="modal-title">
                     <i class="bi bi-trash3 me-2"></i>Limpiar Backups Antiguos
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <p>Seleccione cuántos backups desea conservar. Los más antiguos serán eliminados.</p>
@@ -881,8 +887,91 @@ include ROOT_PATH . '/views/layout/header.php';
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-danger" id="btnConfirmCleanup">
+                <button type="button" class="btn btn-warning" id="btnConfirmCleanup">
                     <i class="bi bi-trash3 me-2"></i>Limpiar Backups
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Subir Backup -->
+<div class="modal fade" id="uploadBackupModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-upload me-2"></i>Subir Backup
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Seleccione un archivo de backup (.zip) previamente descargado para subirlo al sistema.</p>
+                <div class="mb-3">
+                    <label for="backupFile" class="form-label">Archivo de Backup</label>
+                    <input type="file" class="form-control" id="backupFile" accept=".zip">
+                    <div class="form-text">Solo se permiten archivos ZIP generados por el sistema.</div>
+                </div>
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-info-circle me-2"></i>
+                    El backup se agregará a la lista. Use la opción "Restaurar" para aplicar los datos.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnConfirmUpload" disabled>
+                    <i class="bi bi-upload me-2"></i>Subir Backup
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Resetear Aplicación -->
+<div class="modal fade" id="resetAppModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Resetear Aplicación
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    <h6 class="alert-heading"><i class="bi bi-exclamation-octagon me-2"></i>¡ADVERTENCIA!</h6>
+                    <p class="mb-0">Esta acción eliminará <strong>TODOS</strong> los datos de la aplicación excepto:</p>
+                </div>
+                <ul class="list-group mb-3">
+                    <li class="list-group-item d-flex align-items-center">
+                        <i class="bi bi-check-circle text-success me-2"></i>
+                        <span>Usuarios del sistema <code>data/users.json</code></span>
+                    </li>
+                    <li class="list-group-item d-flex align-items-center">
+                        <i class="bi bi-check-circle text-success me-2"></i>
+                        <span>Áreas configuradas <code>data/areas.json</code></span>
+                    </li>
+                    <li class="list-group-item d-flex align-items-center">
+                        <i class="bi bi-check-circle text-success me-2"></i>
+                        <span>Imágenes de perfil <code>uploads/profiles/</code></span>
+                    </li>
+                    <li class="list-group-item d-flex align-items-center">
+                        <i class="bi bi-check-circle text-success me-2"></i>
+                        <span>Imágenes de áreas <code>uploads/areas/</code></span>
+                    </li>
+                </ul>
+                <div class="alert alert-warning">
+                    <i class="bi bi-trash me-2"></i>Se eliminarán: vehículos, rentas, mantenimientos, reportes, backups y archivos adjuntos.
+                </div>
+                <div class="mb-3">
+                    <label for="resetConfirmText" class="form-label">Para confirmar, escriba <strong>RESETEAR</strong>:</label>
+                    <input type="text" class="form-control" id="resetConfirmText" placeholder="Escriba RESETEAR" autocomplete="off">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmReset" disabled>
+                    <i class="bi bi-exclamation-triangle me-2"></i>Resetear Todo
                 </button>
             </div>
         </div>
@@ -1224,6 +1313,129 @@ document.getElementById('btnConfirmCleanup')?.addEventListener('click', async fu
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-trash3 me-2"></i>Limpiar Backups';
+    }
+});
+
+// ========================================
+// SUBIR BACKUP
+// ========================================
+document.getElementById('btnUploadBackup')?.addEventListener('click', function() {
+    document.getElementById('backupFile').value = '';
+    document.getElementById('btnConfirmUpload').disabled = true;
+    new bootstrap.Modal(document.getElementById('uploadBackupModal')).show();
+});
+
+document.getElementById('backupFile')?.addEventListener('change', function() {
+    const file = this.files[0];
+    const btn = document.getElementById('btnConfirmUpload');
+    
+    if (file && file.name.endsWith('.zip')) {
+        btn.disabled = false;
+    } else {
+        btn.disabled = true;
+        if (file) {
+            showToast('Solo se permiten archivos ZIP', 'warning');
+            this.value = '';
+        }
+    }
+});
+
+document.getElementById('btnConfirmUpload')?.addEventListener('click', async function() {
+    const fileInput = document.getElementById('backupFile');
+    const file = fileInput.files[0];
+    
+    if (!file) {
+        showToast('Seleccione un archivo', 'warning');
+        return;
+    }
+    
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Subiendo...';
+    
+    try {
+        const formData = new FormData();
+        formData.append('action', 'upload');
+        formData.append('backup_file', file);
+        formData.append('csrf_token', csrfToken);
+        
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('uploadBackupModal')).hide();
+            showToast('Backup subido exitosamente', 'success');
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al subir backup', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-upload me-2"></i>Subir Backup';
+    }
+});
+
+// ========================================
+// RESETEAR APLICACIÓN
+// ========================================
+document.getElementById('btnResetApp')?.addEventListener('click', function() {
+    document.getElementById('resetConfirmText').value = '';
+    document.getElementById('btnConfirmReset').disabled = true;
+    new bootstrap.Modal(document.getElementById('resetAppModal')).show();
+});
+
+document.getElementById('resetConfirmText')?.addEventListener('input', function() {
+    const btn = document.getElementById('btnConfirmReset');
+    btn.disabled = this.value.toUpperCase() !== 'RESETEAR';
+});
+
+document.getElementById('btnConfirmReset')?.addEventListener('click', async function() {
+    const confirmText = document.getElementById('resetConfirmText').value;
+    
+    if (confirmText.toUpperCase() !== 'RESETEAR') {
+        showToast('Debe escribir RESETEAR para confirmar', 'warning');
+        return;
+    }
+    
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Reseteando...';
+    
+    try {
+        const response = await fetch(`${baseUrl}/api/backups.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'reset_app',
+                confirm: 'RESETEAR',
+                csrf_token: csrfToken
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('resetAppModal')).hide();
+            showToast('Aplicación reseteada exitosamente', 'success');
+            refreshBackupsList();
+            updateStats();
+        } else {
+            showToast(data.message || 'Error al resetear', 'danger');
+        }
+    } catch (error) {
+        showToast('Error de conexión', 'danger');
+        console.error(error);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-exclamation-triangle me-2"></i>Resetear Todo';
     }
 });
 
