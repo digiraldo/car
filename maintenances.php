@@ -1,17 +1,18 @@
 <?php
 /**
- * maintenances.php - Gestión de Mantenimientos
+ * maintenances.php - Vista de Mantenimientos (Sistema Unificado)
  * 
- * Página para listar, crear, editar y gestionar mantenimientos preventivos y correctivos.
- * Los mantenimientos se filtran según el área seleccionada y los permisos del usuario (RBAC).
+ * Esta página muestra los mantenimientos filtrados del sistema unificado de salidas.
+ * Los mantenimientos ahora se gestionan como trip_type='maintenance' en rentals.
  * 
- * Tipos de mantenimiento: preventive, corrective, inspection
- * Estados: scheduled, in_progress, completed, cancelled
+ * Subtipos de mantenimiento: preventive, corrective, inspection
+ * Estados: active (en progreso), returned (completado), cancelled
+ * Prioridades: low, medium, high, urgent
  * 
  * Permisos:
  * - Owner: Acceso total a todos los mantenimientos
- * - Primary Admin/Admin: CRUD en mantenimientos de sus áreas
- * - Editor: Solo visualización (y edición propia si allow_editor_maintenance está habilitado)
+ * - Primary Admin/Admin: Acceso a mantenimientos de sus áreas
+ * - Editor: Solo visualización
  */
 require_once __DIR__ . '/config.php';
 
@@ -37,8 +38,8 @@ $isEditor = $contextualRole === 'editor';
 $canManage = Middleware::canManageMaintenances();
 $canCreate = $canManage;
 
-// Instanciar managers
-$maintenanceManager = new MaintenanceManager();
+// Instanciar managers (Sistema Unificado)
+$rentalManager = new RentalManager();
 $vehicleManager = new VehicleManager();
 $areaManager = new AreaManager();
 
@@ -49,13 +50,17 @@ if ($selectedAreaId) {
     $accessibleVehicleIds = Middleware::getUserVehicleIds();
 }
 
-// Obtener mantenimientos
-if ($isOwner && !$selectedAreaId) {
-    // Owner ve todos los mantenimientos
-    $maintenances = $maintenanceManager->getAll();
+// Obtener mantenimientos del sistema unificado
+$allMaintenances = $rentalManager->getByTripType('maintenance');
+
+// Filtrar por vehículos accesibles si no es Owner sin área seleccionada
+if (!($isOwner && !$selectedAreaId)) {
+    $maintenances = array_filter($allMaintenances, function($m) use ($accessibleVehicleIds) {
+        return in_array($m['vehicle_id'], $accessibleVehicleIds);
+    });
+    $maintenances = array_values($maintenances);
 } else {
-    // Filtrar por vehículos accesibles
-    $maintenances = $maintenanceManager->getByVehicleIds($accessibleVehicleIds);
+    $maintenances = $allMaintenances;
 }
 
 // Añadir información del vehículo y área a cada mantenimiento
@@ -73,14 +78,32 @@ foreach ($maintenances as $key => $maintenance) {
         }
     }
     
-    if (!empty($maintenance['area_id'])) {
-        $area = $areaManager->getById($maintenance['area_id']);
+    // Obtener área del vehículo
+    $vehicle = $vehicleManager->getById($maintenance['vehicle_id']);
+    if ($vehicle && !empty($vehicle['area_id'])) {
+        $area = $areaManager->getById($vehicle['area_id']);
         $maintenances[$key]['area_name'] = $area ? $area['name'] : 'Área desconocida';
         $maintenances[$key]['area_color'] = $area ? ($area['color'] ?? '#667eea') : '#667eea';
     } else {
         $maintenances[$key]['area_name'] = 'Sin asignar';
         $maintenances[$key]['area_color'] = '#6c757d';
     }
+    
+    // Adaptar campos del sistema unificado al formato de visualización
+    $maintenances[$key]['type'] = $maintenance['maintenance']['subtype'] ?? 'corrective';
+    $maintenances[$key]['priority'] = $maintenance['maintenance']['priority'] ?? 'medium';
+    $maintenances[$key]['description'] = $maintenance['maintenance']['description'] ?? '';
+    $maintenances[$key]['provider'] = $maintenance['maintenance']['provider'] ?? '';
+    $maintenances[$key]['estimated_cost'] = $maintenance['maintenance']['estimated_cost'] ?? 0;
+    $maintenances[$key]['actual_cost'] = $maintenance['maintenance']['actual_cost'] ?? 0;
+    
+    // Mapear status: active -> in_progress, returned -> completed
+    $statusMap = ['active' => 'in_progress', 'returned' => 'completed', 'cancelled' => 'cancelled'];
+    $maintenances[$key]['status'] = $statusMap[$maintenance['status']] ?? $maintenance['status'];
+    
+    // Fecha programada = fecha de salida
+    $maintenances[$key]['scheduled_date'] = $maintenance['departure']['datetime'] ?? null;
+    $maintenances[$key]['completed_date'] = $maintenance['return']['datetime'] ?? null;
 }
 
 // Obtener vehículos disponibles para el formulario (solo status='available')
@@ -104,13 +127,26 @@ foreach ($accessibleVehicleIds as $vehicleId) {
     }
 }
 
-// Tipos, estados y prioridades
-$maintenanceTypes = MaintenanceManager::getMaintenanceTypes();
-$maintenanceStatuses = MaintenanceManager::getMaintenanceStatuses();
-$maintenancePriorities = MaintenanceManager::getMaintenancePriorities();
+// Tipos, estados y prioridades (del sistema unificado)
+$maintenanceTypes = $rentalManager->getMaintenanceSubtypes();
+$maintenanceStatuses = [
+    'in_progress' => ['label' => 'En Progreso', 'color' => 'primary'],
+    'completed' => ['label' => 'Completado', 'color' => 'success'],
+    'cancelled' => ['label' => 'Cancelado', 'color' => 'danger']
+];
+$maintenancePriorities = $rentalManager->getMaintenancePriorities();
 
-// Estadísticas
-$stats = $maintenanceManager->getStats($isOwner && !$selectedAreaId ? null : $accessibleVehicleIds);
+// Estadísticas calculadas desde datos unificados
+$stats = [
+    'total' => count($maintenances),
+    'by_status' => [
+        'in_progress' => count(array_filter($maintenances, fn($m) => $m['status'] === 'in_progress')),
+        'completed' => count(array_filter($maintenances, fn($m) => $m['status'] === 'completed')),
+        'cancelled' => count(array_filter($maintenances, fn($m) => $m['status'] === 'cancelled')),
+        'scheduled' => 0 // Ya no existe este estado en el sistema unificado
+    ],
+    'pending' => count(array_filter($maintenances, fn($m) => $m['status'] === 'in_progress'))
+];
 
 $pageTitle = 'Mantenimientos';
 
@@ -236,10 +272,13 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
         
         <div class="d-flex gap-2">
+            <a href="rentals.php" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left-right me-2"></i>Ver Todas las Salidas
+            </a>
             <?php if ($canCreate && !empty($availableVehicles)): ?>
-            <button type="button" class="btn btn-primary" onclick="openCreateModal()">
+            <a href="rentals.php?action=new&type=maintenance" class="btn btn-warning">
                 <i class="bi bi-plus-circle me-2"></i>Nuevo Mantenimiento
-            </button>
+            </a>
             <?php elseif ($canCreate && empty($availableVehicles)): ?>
             <button type="button" class="btn btn-secondary" disabled 
                     title="No hay vehículos disponibles. Todos están en salida o mantenimiento.">
@@ -247,6 +286,14 @@ include ROOT_PATH . '/views/layout/header.php';
             </button>
             <?php endif; ?>
         </div>
+    </div>
+    
+    <!-- Aviso de sistema unificado -->
+    <div class="alert alert-info alert-dismissible fade show mb-4" role="alert">
+        <i class="bi bi-info-circle me-2"></i>
+        <strong>Sistema Unificado:</strong> Los mantenimientos ahora se gestionan desde el módulo de Salidas.
+        <a href="rentals.php?filter=maintenance" class="alert-link">Ir a Salidas</a> para ver y gestionar todos los registros.
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
     
     <!-- Tarjetas de estadísticas -->

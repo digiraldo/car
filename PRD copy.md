@@ -3695,3 +3695,6 @@ Para comenzar este proyecto desde cero:
 6. **Fase 6**: Modificar todas las páginas para filtrar datos según área/vehículo seleccionado
 
 ¿Deseas comenzar con la Fase 1?
+
+
+-Ahora dame el esquema o la informacion en un archivo llamado `arquitecturVehiculos.md`, de como funciona esta app de vehiculos junto con las areas para ser implementado usando el backend de wordpres y sus usuarios como un plugin, ten en cuenta todo, como ejemplo de tener crud para Destinos, Propósitos y Gastos de Vehículo, poder hacer auditorias, reportes y todo lo que esta implementado.

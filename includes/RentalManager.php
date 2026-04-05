@@ -92,11 +92,75 @@ class RentalManager
                 'icon' => 'signpost-2',
                 'description' => 'Uso interno para gestiones'
             ],
+            'maintenance' => [
+                'label' => 'Mantenimiento',
+                'color' => 'warning',
+                'icon' => 'tools',
+                'description' => 'Mantenimiento o reparación del vehículo'
+            ],
             'other' => [
                 'label' => 'Otro',
                 'color' => 'secondary',
                 'icon' => 'three-dots',
                 'description' => 'Otros usos'
+            ]
+        ];
+    }
+    
+    /**
+     * Obtener subtipos de mantenimiento
+     * @return array Subtipos de mantenimiento
+     */
+    public static function getMaintenanceSubtypes(): array
+    {
+        return [
+            'preventive' => [
+                'label' => 'Preventivo',
+                'color' => 'primary',
+                'icon' => 'calendar-check',
+                'description' => 'Mantenimiento programado'
+            ],
+            'corrective' => [
+                'label' => 'Correctivo',
+                'color' => 'danger',
+                'icon' => 'wrench-adjustable',
+                'description' => 'Reparación por falla'
+            ],
+            'inspection' => [
+                'label' => 'Inspección',
+                'color' => 'info',
+                'icon' => 'clipboard-check',
+                'description' => 'Revisión técnica'
+            ]
+        ];
+    }
+    
+    /**
+     * Obtener prioridades de mantenimiento
+     * @return array Prioridades
+     */
+    public static function getMaintenancePriorities(): array
+    {
+        return [
+            'low' => [
+                'label' => 'Baja',
+                'color' => 'secondary',
+                'icon' => 'arrow-down'
+            ],
+            'medium' => [
+                'label' => 'Media',
+                'color' => 'warning',
+                'icon' => 'dash'
+            ],
+            'high' => [
+                'label' => 'Alta',
+                'color' => 'danger',
+                'icon' => 'arrow-up'
+            ],
+            'urgent' => [
+                'label' => 'Urgente',
+                'color' => 'danger',
+                'icon' => 'exclamation-triangle-fill'
             ]
         ];
     }
@@ -200,6 +264,29 @@ class RentalManager
     }
     
     /**
+     * Obtener rentas por tipo de salida
+     * @param string $tripType Tipo de salida (rental, errand, maintenance, other)
+     * @param string|null $status Filtrar por estado
+     * @return array Lista de rentas del tipo especificado
+     */
+    public function getByTripType(string $tripType, ?string $status = null): array
+    {
+        $rentals = $this->getAll();
+        
+        $filtered = array_filter($rentals, function($r) use ($tripType, $status) {
+            if (($r['trip_type'] ?? '') !== $tripType) {
+                return false;
+            }
+            if ($status !== null && ($r['status'] ?? '') !== $status) {
+                return false;
+            }
+            return true;
+        });
+        
+        return array_values($filtered);
+    }
+    
+    /**
      * Obtener rentas por múltiples IDs de vehículos
      * @param array $vehicleIds IDs de vehículos
      * @param string|null $status Filtrar por estado
@@ -256,6 +343,10 @@ class RentalManager
             if (empty($data['client']['name'] ?? $data['client_name'] ?? '')) {
                 return ['success' => false, 'message' => 'El nombre del cliente es requerido para rentas'];
             }
+        } elseif ($tripType === 'maintenance') {
+            if (empty($data['maintenance']['description'] ?? $data['maintenance_description'] ?? '')) {
+                return ['success' => false, 'message' => 'La descripción del mantenimiento es requerida'];
+            }
         } else {
             if (empty($data['internal']['responsible'] ?? $data['assigned_to'] ?? '')) {
                 return ['success' => false, 'message' => 'El responsable es requerido para diligencias'];
@@ -285,15 +376,6 @@ class RentalManager
             return ['success' => false, 'message' => 'El vehículo ya tiene una salida activa'];
         }
         
-        // Verificar que no tenga mantenimiento activo (validación cruzada)
-        $maintenanceManager = new MaintenanceManager();
-        if ($maintenanceManager->vehicleHasActiveMaintenance($data['vehicle_id'])) {
-            return [
-                'success' => false, 
-                'message' => 'El vehículo tiene un mantenimiento activo. Debe completarse antes de crear salida.'
-            ];
-        }
-        
         // Generar ID único
         $id = 'rental_' . substr(uniqid(), -6);
         
@@ -301,11 +383,13 @@ class RentalManager
         $assignedTo = '';
         if ($tripType === 'rental') {
             $assignedTo = trim($data['client']['name'] ?? $data['client_name'] ?? '');
+        } elseif ($tripType === 'maintenance') {
+            $assignedTo = trim($data['maintenance']['provider'] ?? $data['maintenance_provider'] ?? 'Taller');
         } else {
             $assignedTo = trim($data['internal']['responsible'] ?? $data['assigned_to'] ?? '');
         }
         
-        // Crear registro de renta
+        // Crear registro de renta/salida
         $rental = [
             'id' => $id,
             'trip_type' => $tripType,
@@ -355,6 +439,25 @@ class RentalManager
                 'purpose' => trim($data['internal']['purpose'] ?? 'Rentado'),
                 'description' => ''
             ];
+        } elseif ($tripType === 'maintenance') {
+            // Datos específicos de mantenimiento
+            $rental['maintenance'] = [
+                'subtype' => $data['maintenance']['subtype'] ?? $data['maintenance_subtype'] ?? 'corrective',
+                'priority' => $data['maintenance']['priority'] ?? $data['maintenance_priority'] ?? 'medium',
+                'description' => trim($data['maintenance']['description'] ?? $data['maintenance_description'] ?? ''),
+                'provider' => trim($data['maintenance']['provider'] ?? $data['maintenance_provider'] ?? ''),
+                'contact' => trim($data['maintenance']['contact'] ?? $data['maintenance_contact'] ?? ''),
+                'estimated_cost' => (float) ($data['maintenance']['estimated_cost'] ?? $data['maintenance_estimated_cost'] ?? 0),
+                'actual_cost' => null,
+                'completion_notes' => '',
+                'attachments' => []
+            ];
+            $rental['internal'] = [
+                'responsible' => trim($data['maintenance']['provider'] ?? $data['maintenance_provider'] ?? 'Taller'),
+                'destination' => 'Taller/Servicio',
+                'purpose' => 'Mantenimiento',
+                'description' => trim($data['maintenance']['description'] ?? $data['maintenance_description'] ?? '')
+            ];
         } else {
             $rental['internal'] = [
                 'responsible' => trim($data['internal']['responsible'] ?? $data['assigned_to'] ?? ''),
@@ -377,8 +480,9 @@ class RentalManager
         
         // Guardar renta
         if ($this->jsonHandler->append($this->dataFile, $rental)) {
-            // Cambiar estado del vehículo a 'rented'
-            $vehicleManager->changeStatus($data['vehicle_id'], 'rented');
+            // Cambiar estado del vehículo según tipo de salida
+            $vehicleStatus = ($tripType === 'maintenance') ? 'maintenance' : 'rented';
+            $vehicleManager->changeStatus($data['vehicle_id'], $vehicleStatus);
             
             // Registrar en auditoría con información del vehículo
             $userId = $_SESSION['user_id'] ?? 'system';
@@ -395,14 +499,16 @@ class RentalManager
                     'departure_datetime' => $rental['departure']['datetime'],
                     'departure_odometer' => $rental['departure']['odometer'],
                     'destination' => $rental['internal']['destination'] ?? '',
-                    'responsible' => $rental['internal']['responsible'] ?? ($rental['client']['name'] ?? '')
+                    'responsible' => $rental['internal']['responsible'] ?? ($rental['client']['name'] ?? ''),
+                    'maintenance_subtype' => $rental['maintenance']['subtype'] ?? null,
+                    'maintenance_priority' => $rental['maintenance']['priority'] ?? null
                 ],
                 $rental['id']
             );
             
             return [
                 'success' => true,
-                'message' => 'Salida registrada exitosamente',
+                'message' => ($tripType === 'maintenance') ? 'Mantenimiento registrado exitosamente' : 'Salida registrada exitosamente',
                 'rental' => $rental
             ];
         }
@@ -448,6 +554,30 @@ class RentalManager
             if (isset($data['rate_per_km'])) {
                 $updates['financials'] = $rental['financials'] ?? [];
                 $updates['financials']['rate_per_km'] = (float) $data['rate_per_km'];
+            }
+        } elseif ($tripType === 'maintenance') {
+            // Actualizar datos de mantenimiento
+            if (isset($data['maintenance']) || isset($data['maintenance_description'])) {
+                $updates['maintenance'] = $rental['maintenance'] ?? [];
+                if (isset($data['maintenance']['subtype']) || isset($data['maintenance_subtype'])) {
+                    $updates['maintenance']['subtype'] = $data['maintenance']['subtype'] ?? $data['maintenance_subtype'];
+                }
+                if (isset($data['maintenance']['priority']) || isset($data['maintenance_priority'])) {
+                    $updates['maintenance']['priority'] = $data['maintenance']['priority'] ?? $data['maintenance_priority'];
+                }
+                if (isset($data['maintenance']['description']) || isset($data['maintenance_description'])) {
+                    $updates['maintenance']['description'] = trim($data['maintenance']['description'] ?? $data['maintenance_description'] ?? $rental['maintenance']['description'] ?? '');
+                }
+                if (isset($data['maintenance']['provider']) || isset($data['maintenance_provider'])) {
+                    $updates['maintenance']['provider'] = trim($data['maintenance']['provider'] ?? $data['maintenance_provider'] ?? $rental['maintenance']['provider'] ?? '');
+                    $updates['assigned_to'] = $updates['maintenance']['provider'];
+                }
+                if (isset($data['maintenance']['contact']) || isset($data['maintenance_contact'])) {
+                    $updates['maintenance']['contact'] = trim($data['maintenance']['contact'] ?? $data['maintenance_contact'] ?? $rental['maintenance']['contact'] ?? '');
+                }
+                if (isset($data['maintenance']['estimated_cost']) || isset($data['maintenance_estimated_cost'])) {
+                    $updates['maintenance']['estimated_cost'] = (float) ($data['maintenance']['estimated_cost'] ?? $data['maintenance_estimated_cost'] ?? 0);
+                }
             }
         } else {
             // Actualizar datos internos para diligencia/otro
@@ -617,6 +747,12 @@ class RentalManager
                 'discounts_desc' => trim($data['discounts_desc'] ?? ''),
                 'total_cost' => $totalCost
             ];
+        } elseif ($tripType === 'maintenance') {
+            // Actualizar datos de mantenimiento al completar
+            $updates['maintenance'] = $rental['maintenance'] ?? [];
+            $updates['maintenance']['actual_cost'] = (float) ($data['maintenance_actual_cost'] ?? $data['actual_cost'] ?? 0);
+            $updates['maintenance']['completion_notes'] = trim($data['maintenance_completion_notes'] ?? $data['completion_notes'] ?? '');
+            $updates['maintenance']['completed_at'] = date('c');
         } else {
             // Gastos para diligencias
             $expenses = $data['expenses'] ?? [];

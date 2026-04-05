@@ -489,23 +489,29 @@ include ROOT_PATH . '/views/layout/header.php';
                 
                 <div class="modal-body">
                     <div class="row g-3">
-                        <!-- Tipo de Salida - 3 Botones Grandes -->
+                        <!-- Tipo de Salida - 4 Botones -->
                         <div class="col-12">
                             <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
                             <div class="row g-2" id="tripTypeSelector">
-                                <div class="col-4">
+                                <div class="col-6 col-md-3">
                                     <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
                                         <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
                                         <span class="fw-bold">Renta</span>
                                     </button>
                                 </div>
-                                <div class="col-4">
+                                <div class="col-6 col-md-3">
                                     <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
                                         <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
                                         <span class="fw-bold">Diligencia</span>
                                     </button>
                                 </div>
-                                <div class="col-4">
+                                <div class="col-6 col-md-3">
+                                    <button type="button" class="btn btn-outline-warning w-100 py-3 trip-type-btn" data-type="maintenance">
+                                        <i class="bi bi-tools d-block fs-3 mb-1"></i>
+                                        <span class="fw-bold">Mantenimiento</span>
+                                    </button>
+                                </div>
+                                <div class="col-6 col-md-3">
                                     <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
                                         <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
                                         <span class="fw-bold">Otro</span>
@@ -609,6 +615,54 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-12 internal-field" style="display: none;">
                             <label for="tripDescription" class="form-label">Descripción adicional</label>
                             <input type="text" class="form-control" id="tripDescription" name="trip_description" placeholder="Detalles adicionales del viaje...">
+                        </div>
+                        
+                        <!-- ======== SECCIÓN MANTENIMIENTO ======== -->
+                        <div id="maintenanceSection" class="col-12 maintenance-field" style="display: none;">
+                            <hr class="my-2">
+                            <h6 class="text-muted"><i class="bi bi-tools me-2"></i>Información del Mantenimiento</h6>
+                        </div>
+                        
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceSubtype" class="form-label">Tipo de Mantenimiento <span class="text-danger">*</span></label>
+                            <select class="form-select" id="maintenanceSubtype" name="maintenance_subtype">
+                                <option value="corrective">🔧 Correctivo (Reparación)</option>
+                                <option value="preventive">📅 Preventivo (Programado)</option>
+                                <option value="inspection">📋 Inspección (Revisión)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenancePriority" class="form-label">Prioridad</label>
+                            <select class="form-select" id="maintenancePriority" name="maintenance_priority">
+                                <option value="low">🟢 Baja</option>
+                                <option value="medium" selected>🟡 Media</option>
+                                <option value="high">🟠 Alta</option>
+                                <option value="urgent">🔴 Urgente</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-12 maintenance-field" style="display: none;">
+                            <label for="maintenanceDescription" class="form-label">Descripción del trabajo <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="maintenanceDescription" name="maintenance_description" rows="2" placeholder="Describa el mantenimiento o reparación a realizar..."></textarea>
+                        </div>
+                        
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceProvider" class="form-label">Taller / Proveedor</label>
+                            <input type="text" class="form-control" id="maintenanceProvider" name="maintenance_provider" placeholder="Nombre del taller o mecánico">
+                        </div>
+                        
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceContact" class="form-label">Contacto</label>
+                            <input type="tel" class="form-control" id="maintenanceContact" name="maintenance_contact" placeholder="+57 300 123 4567">
+                        </div>
+                        
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceEstimatedCost" class="form-label">Costo Estimado</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" class="form-control" id="maintenanceEstimatedCost" name="maintenance_estimated_cost" min="0" step="0.01" placeholder="0.00">
+                            </div>
                         </div>
                         
                         <!-- ======== DATOS DE SALIDA (siempre visible) ======== -->
@@ -991,6 +1045,7 @@ let ratePerKm = 0;
 const tripTypes = {
     rental: { label: 'Renta', color: 'success', icon: 'cash-stack' },
     errand: { label: 'Diligencia', color: 'info', icon: 'signpost-2' },
+    maintenance: { label: 'Mantenimiento', color: 'warning', icon: 'tools' },
     other: { label: 'Otro', color: 'secondary', icon: 'three-dots' }
 };
 
@@ -1080,6 +1135,34 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.expense-amount').forEach(input => {
         input.addEventListener('input', calculateExpenses);
     });
+    
+    // Detectar parámetros de URL para abrir modal automáticamente
+    const urlParams = new URLSearchParams(window.location.search);
+    const action = urlParams.get('action');
+    const tripTypeParam = urlParams.get('type');
+    
+    if (action === 'new') {
+        // Abrir modal de nueva salida
+        setTimeout(() => {
+            const modal = new bootstrap.Modal(document.getElementById('rentalModal'));
+            modal.show();
+            
+            // Si se especificó un tipo, seleccionarlo
+            if (tripTypeParam && tripTypes[tripTypeParam]) {
+                selectTripType(tripTypeParam);
+            }
+        }, 300);
+    }
+    
+    // Filtrar tabla si se especificó filtro en URL
+    const filterParam = urlParams.get('filter');
+    if (filterParam === 'maintenance') {
+        // Activar filtro de mantenimiento si existe
+        const maintenanceFilter = document.querySelector('.filter-btn[data-filter="maintenance"]');
+        if (maintenanceFilter) {
+            maintenanceFilter.click();
+        }
+    }
 });
 
 // Seleccionar tipo de salida
@@ -1090,8 +1173,8 @@ function selectTripType(type) {
     // Actualizar botones
     document.querySelectorAll('.trip-type-btn').forEach(btn => {
         const btnType = btn.dataset.type;
-        btn.classList.remove('active', 'btn-success', 'btn-info', 'btn-secondary', 
-                            'btn-outline-success', 'btn-outline-info', 'btn-outline-secondary');
+        btn.classList.remove('active', 'btn-success', 'btn-info', 'btn-warning', 'btn-secondary', 
+                            'btn-outline-success', 'btn-outline-info', 'btn-outline-warning', 'btn-outline-secondary');
         
         if (btnType === type) {
             btn.classList.add('active', `btn-${tripTypes[btnType].color}`);
@@ -1106,29 +1189,51 @@ function selectTripType(type) {
     const internalSection = document.querySelector('.internal-section');
     const internalFields = document.querySelectorAll('.internal-field:not(.custom-destination-field):not(.custom-purpose-field)');
     const rentalRateField = document.querySelector('.rental-rate-field');
+    const maintenanceSection = document.getElementById('maintenanceSection');
+    const maintenanceFields = document.querySelectorAll('.maintenance-field');
     
     if (type === 'rental') {
-        // Mostrar cliente, ocultar interno
+        // Mostrar cliente, ocultar interno y mantenimiento
         clientSection.style.display = 'block';
         clientFields.forEach(f => f.style.display = 'block');
         internalSection.style.display = 'none';
         internalFields.forEach(f => f.style.display = 'none');
+        maintenanceSection.style.display = 'none';
+        maintenanceFields.forEach(f => f.style.display = 'none');
         rentalRateField.style.display = 'block';
         
         // Cliente requerido
         document.getElementById('clientName').required = true;
         document.getElementById('responsibleName').required = false;
+        document.getElementById('maintenanceDescription').required = false;
+    } else if (type === 'maintenance') {
+        // Mostrar mantenimiento, ocultar cliente e interno
+        clientSection.style.display = 'none';
+        clientFields.forEach(f => f.style.display = 'none');
+        internalSection.style.display = 'none';
+        internalFields.forEach(f => f.style.display = 'none');
+        maintenanceSection.style.display = 'block';
+        maintenanceFields.forEach(f => f.style.display = 'block');
+        rentalRateField.style.display = 'none';
+        
+        // Descripción requerida para mantenimiento
+        document.getElementById('clientName').required = false;
+        document.getElementById('responsibleName').required = false;
+        document.getElementById('maintenanceDescription').required = true;
     } else {
-        // Mostrar interno, ocultar cliente
+        // Mostrar interno, ocultar cliente y mantenimiento
         clientSection.style.display = 'none';
         clientFields.forEach(f => f.style.display = 'none');
         internalSection.style.display = 'block';
         internalFields.forEach(f => f.style.display = 'block');
+        maintenanceSection.style.display = 'none';
+        maintenanceFields.forEach(f => f.style.display = 'none');
         rentalRateField.style.display = 'none';
         
         // Responsable requerido
         document.getElementById('clientName').required = false;
         document.getElementById('responsibleName').required = true;
+        document.getElementById('maintenanceDescription').required = false;
     }
 }
 
@@ -1692,6 +1797,40 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
         delete data.destination_select;
         delete data.purpose_select;
         delete data.trip_description;
+    } else if (tripType === 'maintenance') {
+        // Datos específicos de mantenimiento
+        data.maintenance = {
+            subtype: data.maintenance_subtype || 'corrective',
+            priority: data.maintenance_priority || 'medium',
+            description: data.maintenance_description || '',
+            provider: data.maintenance_provider || '',
+            contact: data.maintenance_contact || '',
+            estimated_cost: parseFloat(data.maintenance_estimated_cost) || 0
+        };
+        // Datos internos para mantenimiento
+        data.internal = {
+            responsible: 'Mantenimiento',
+            destination: data.maintenance_provider || 'Taller',
+            purpose: 'Mantenimiento',
+            description: data.maintenance_description || ''
+        };
+        // Limpiar campos no necesarios
+        delete data.client_name;
+        delete data.client_phone;
+        delete data.client_email;
+        delete data.client_document;
+        delete data.rate_per_km;
+        delete data.responsible_name;
+        delete data.destination_select;
+        delete data.purpose_select;
+        delete data.trip_description;
+        // Limpiar temporales de mantenimiento del nivel raíz
+        delete data.maintenance_subtype;
+        delete data.maintenance_priority;
+        delete data.maintenance_description;
+        delete data.maintenance_provider;
+        delete data.maintenance_contact;
+        delete data.maintenance_estimated_cost;
     } else {
         // Obtener valores de destino y propósito (usando los nombres correctos de los campos)
         const destinationValue = data.destination_select || '';

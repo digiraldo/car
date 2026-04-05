@@ -210,11 +210,16 @@ class ReportManager
     }
     
     /**
-     * Reporte de Mantenimientos
+     * Reporte de Mantenimientos (Sistema Unificado)
+     * Ahora lee del archivo rentals.json filtrando trip_type='maintenance'
      */
     private function generateMaintenancesReport(string $startDate, string $endDate, array $areaIds, array $vehicleIds): array
     {
-        $maintenances = $this->jsonHandler->read('maintenances') ?? [];
+        // Leer del sistema unificado de rentas
+        $allRentals = $this->jsonHandler->read('rentals') ?? [];
+        // Filtrar solo mantenimientos
+        $maintenances = array_filter($allRentals, fn($r) => ($r['trip_type'] ?? '') === 'maintenance');
+        
         $vehicles = $this->vehicleManager->getAll(false);
         $areas = $this->areaManager->getAll();
         
@@ -223,8 +228,8 @@ class ReportManager
         
         // Filtrar mantenimientos
         $filtered = array_filter($maintenances, function($m) use ($startDate, $endDate, $areaIds, $vehicleIds, $vehicleMap) {
-            // Usar scheduled_date o completed_at o created_at
-            $mDate = substr($m['scheduled_date'] ?? $m['completed_at'] ?? $m['created_at'] ?? '', 0, 10);
+            // Usar fecha de salida como fecha del mantenimiento
+            $mDate = substr($m['departure']['datetime'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) {
                 return false;
             }
@@ -263,16 +268,21 @@ class ReportManager
             $vehicle = $vehicleMap[$m['vehicle_id']] ?? null;
             $area = $vehicle ? ($areaMap[$vehicle['area_id']] ?? null) : null;
             
-            $estimatedCost = (float)($m['estimated_cost'] ?? 0);
-            $actualCost = (float)($m['actual_cost'] ?? 0);
-            $status = $m['status'] ?? 'scheduled';
-            $type = $m['type'] ?? 'corrective';
-            $priority = $m['priority'] ?? 'medium';
+            // Adaptar campos del sistema unificado
+            $maintenance = $m['maintenance'] ?? [];
+            $estimatedCost = (float)($maintenance['estimated_cost'] ?? 0);
+            $actualCost = (float)($maintenance['actual_cost'] ?? 0);
+            
+            // Mapear status: active -> in_progress, returned -> completed
+            $statusMap = ['active' => 'in_progress', 'returned' => 'completed', 'cancelled' => 'cancelled'];
+            $status = $statusMap[$m['status'] ?? 'active'] ?? 'in_progress';
+            $type = $maintenance['subtype'] ?? 'corrective';
+            $priority = $maintenance['priority'] ?? 'medium';
             
             $data[] = [
                 'id' => $m['id'],
-                'scheduled_date' => substr($m['scheduled_date'] ?? '', 0, 10),
-                'completed_at' => !empty($m['completed_at']) ? substr($m['completed_at'], 0, 10) : '-',
+                'scheduled_date' => substr($m['departure']['datetime'] ?? '', 0, 10),
+                'completed_at' => !empty($m['return']['datetime']) ? substr($m['return']['datetime'], 0, 10) : '-',
                 'vehicle' => $vehicle ? ($vehicle['brand'] . ' ' . $vehicle['model']) : 'N/A',
                 'plate' => $vehicle['plate'] ?? 'N/A',
                 'area' => $area['name'] ?? 'Sin área',
@@ -280,12 +290,12 @@ class ReportManager
                 'type_label' => $this->getMaintenanceTypeLabel($type),
                 'priority' => $priority,
                 'priority_label' => $this->getMaintenancePriorityLabel($priority),
-                'description' => $m['description'] ?? 'Sin descripción',
-                'odometer_start' => $m['odometer_start'] ?? 0,
-                'odometer_end' => $m['odometer_end'] ?? 0,
+                'description' => $maintenance['description'] ?? 'Sin descripción',
+                'odometer_start' => $m['departure']['odometer'] ?? 0,
+                'odometer_end' => $m['return']['odometer'] ?? 0,
                 'estimated_cost' => $estimatedCost,
                 'actual_cost' => $actualCost,
-                'provider' => $m['provider'] ?? '-',
+                'provider' => $maintenance['provider'] ?? '-',
                 'status' => $status,
                 'status_label' => $this->getMaintenanceStatusLabel($status)
             ];
@@ -336,7 +346,8 @@ class ReportManager
     private function generateCostsReport(string $startDate, string $endDate, array $areaIds, array $vehicleIds): array
     {
         $rentals = $this->rentalManager->getAll(false);
-        $maintenances = $this->jsonHandler->read('maintenances') ?? [];
+        // Usar sistema unificado para mantenimientos
+        $maintenances = array_filter($rentals, fn($r) => ($r['trip_type'] ?? '') === 'maintenance');
         $vehicles = $this->vehicleManager->getAll(false);
         $areas = $this->areaManager->getAll();
         
@@ -346,8 +357,10 @@ class ReportManager
         // Agrupar costos por vehículo
         $costsByVehicle = [];
         
-        // Procesar rentas (ingresos y gastos de viaje)
+        // Procesar rentas (ingresos y gastos de viaje), excluyendo mantenimientos
         foreach ($rentals as $rental) {
+            if (($rental['trip_type'] ?? '') === 'maintenance') continue; // Mantenimientos se procesan aparte
+            
             $rentalDate = substr($rental['created_at'] ?? '', 0, 10);
             if ($rentalDate < $startDate || $rentalDate > $endDate) continue;
             
@@ -379,13 +392,13 @@ class ReportManager
             $costsByVehicle[$vehicleId]['trips_count']++;
         }
         
-        // Procesar mantenimientos (gastos) - solo los completados
+        // Procesar mantenimientos (gastos) - solo los completados (status='returned')
         foreach ($maintenances as $m) {
             // Excluir eliminados y no completados
             if ($m['deleted'] ?? false) continue;
-            if (($m['status'] ?? '') !== 'completed') continue;
+            if (($m['status'] ?? '') !== 'returned') continue;
             
-            $mDate = substr($m['completed_at'] ?? $m['scheduled_date'] ?? $m['created_at'] ?? '', 0, 10);
+            $mDate = substr($m['return']['datetime'] ?? $m['departure']['datetime'] ?? $m['created_at'] ?? '', 0, 10);
             if ($mDate < $startDate || $mDate > $endDate) continue;
             
             $vehicleId = $m['vehicle_id'];
@@ -411,7 +424,8 @@ class ReportManager
             }
             
             // Usar actual_cost si existe, si no estimated_cost
-            $maintenanceCost = (float)($m['actual_cost'] ?? $m['estimated_cost'] ?? 0);
+            $maintenance = $m['maintenance'] ?? [];
+            $maintenanceCost = (float)($maintenance['actual_cost'] ?? $maintenance['estimated_cost'] ?? 0);
             $costsByVehicle[$vehicleId]['maintenance_cost'] += $maintenanceCost;
             $costsByVehicle[$vehicleId]['maintenances_count'] = ($costsByVehicle[$vehicleId]['maintenances_count'] ?? 0) + 1;
         }
@@ -562,15 +576,17 @@ class ReportManager
         $vehicles = $this->vehicleManager->getAll(false);
         $areas = $this->areaManager->getAll();
         $rentals = $this->rentalManager->getAll(false);
-        $maintenances = $this->jsonHandler->read('maintenances') ?? [];
+        // Usar sistema unificado para mantenimientos
+        $maintenances = array_filter($rentals, fn($r) => ($r['trip_type'] ?? '') === 'maintenance');
         
         $areaMap = array_column($areas, null, 'id');
         
-        // Contar rentas y mantenimientos por vehículo
+        // Contar rentas (excluyendo mantenimientos) y mantenimientos por vehículo
         $rentalCounts = [];
         $maintenanceCounts = [];
         
         foreach ($rentals as $r) {
+            if (($r['trip_type'] ?? '') === 'maintenance') continue;
             $vid = $r['vehicle_id'];
             $rentalCounts[$vid] = ($rentalCounts[$vid] ?? 0) + 1;
         }

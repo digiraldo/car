@@ -50,7 +50,6 @@ if ($selectedAreaId) {
 // Obtener todos los datos y filtrar
 $allVehicles = $jsonHandler->read('vehicles') ?? [];
 $allRentals = $jsonHandler->read('rentals') ?? [];
-$allMaintenances = $jsonHandler->read('maintenances') ?? [];
 
 // Filtrar vehículos por área
 $vehicles = array_filter($allVehicles, function($v) use ($accessibleVehicleIds) {
@@ -82,18 +81,28 @@ $rentals = array_filter($allRentals, function($r) use ($accessibleVehicleIds) {
 });
 $rentals = array_values($rentals);
 
-// Filtrar mantenimientos por vehículos accesibles
-$maintenances = array_filter($allMaintenances, function($m) use ($accessibleVehicleIds) {
-    return in_array($m['vehicle_id'] ?? '', $accessibleVehicleIds);
+// Filtrar mantenimientos del sistema unificado (trip_type = 'maintenance')
+$maintenances = array_filter($allRentals, function($r) use ($accessibleVehicleIds) {
+    return in_array($r['vehicle_id'] ?? '', $accessibleVehicleIds) 
+           && ($r['trip_type'] ?? '') === 'maintenance';
 });
 $maintenances = array_values($maintenances);
 
 // Obtener áreas accesibles del usuario
 $userAreas = Middleware::getUserAreas();
 
-// Instanciar MaintenanceManager para estadísticas
-$maintenanceManager = new MaintenanceManager();
-$maintenanceStats = $maintenanceManager->getStats($accessibleVehicleIds, $selectedAreaId);
+// Estadísticas de mantenimientos del sistema unificado
+$maintenanceStats = [
+    'total' => count($maintenances),
+    'by_status' => [
+        'in_progress' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'active')),
+        'completed' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'returned')),
+        'cancelled' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'cancelled')),
+        'scheduled' => 0 // No existe en sistema unificado
+    ],
+    'overdue' => 0,
+    'scheduled_this_week' => 0
+];
 
 // Estadísticas básicas (por ahora sin filtrar por área)
 $totalVehicles = count($vehicles);
@@ -102,8 +111,11 @@ $rentedVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') =
 $maintenanceVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'maintenance'));
 $unavailableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? '') === 'unavailable'));
 
-$activeRentals = count(array_filter($rentals, fn($r) => !isset($r['return_date']) || empty($r['return_date'])));
-$pendingMaintenances = count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'pending'));
+// Rentas activas (excluyendo mantenimientos)
+$activeRentals = count(array_filter($rentals, fn($r) => 
+    ($r['status'] ?? '') === 'active' && ($r['trip_type'] ?? '') !== 'maintenance'
+));
+$pendingMaintenances = $maintenanceStats['by_status']['in_progress'];
 
 // Estadísticas detalladas de mantenimientos
 $scheduledMaintenances = $maintenanceStats['by_status']['scheduled'] ?? 0;
@@ -116,7 +128,7 @@ $scheduledThisWeek = $maintenanceStats['scheduled_this_week'] ?? 0;
 $occupiedVehiclesData = [];
 $activeRentalsMap = [];
 foreach ($rentals as $rental) {
-    if (empty($rental['return_date'])) {
+    if (($rental['status'] ?? '') === 'active') {
         $activeRentalsMap[$rental['vehicle_id']] = $rental;
     }
 }
