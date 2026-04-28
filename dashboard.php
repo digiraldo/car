@@ -118,6 +118,59 @@ $activeRentals = count(array_filter($rentals, fn($r) =>
 ));
 $pendingMaintenances = $maintenanceStats['by_status']['in_progress'];
 
+// Recordatorios de próximo mantenimiento por kilometraje
+$vehicleMileageMap = [];
+foreach ($vehicles as $v) {
+    $vehicleMileageMap[$v['id']] = (int)($v['mileage'] ?? 0);
+}
+
+$maintenanceMileageDueSoon = [];
+$maintenanceMileageOverdue = [];
+foreach ($maintenances as $m) {
+    if (($m['status'] ?? '') !== 'returned') {
+        continue;
+    }
+
+    $vehicleId = $m['vehicle_id'] ?? '';
+    $currentMileage = $vehicleMileageMap[$vehicleId] ?? null;
+    if ($currentMileage === null) {
+        continue;
+    }
+
+    $dueMin = $m['maintenance']['next_service_due_odometer_min'] ?? null;
+    $dueMax = $m['maintenance']['next_service_due_odometer_max'] ?? null;
+
+    if ($dueMin !== null) {
+        $dueMin = (int)$dueMin;
+    }
+    if ($dueMax !== null) {
+        $dueMax = (int)$dueMax;
+    }
+
+    if ($dueMin === null && $dueMax === null) {
+        continue;
+    }
+
+    $item = [
+        'vehicle_id' => $vehicleId,
+        'current_mileage' => $currentMileage,
+        'due_min' => $dueMin,
+        'due_max' => $dueMax
+    ];
+
+    if ($dueMax !== null && $currentMileage >= $dueMax) {
+        $maintenanceMileageOverdue[] = $item;
+        continue;
+    }
+
+    if ($dueMin !== null && $currentMileage >= $dueMin) {
+        $maintenanceMileageDueSoon[] = $item;
+    }
+}
+
+$maintenanceMileageDueSoonCount = count($maintenanceMileageDueSoon);
+$maintenanceMileageOverdueCount = count($maintenanceMileageOverdue);
+
 // Estadísticas detalladas de mantenimientos
 $scheduledMaintenances = $maintenanceStats['by_status']['scheduled'] ?? 0;
 $inProgressMaintenances = $maintenanceStats['by_status']['in_progress'] ?? 0;
@@ -513,7 +566,7 @@ include ROOT_PATH . '/views/layout/header.php';
                     <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-info">Ver todo</a>
                 </div>
                 <div class="card-body">
-                    <?php if ($pendingMaintenances === 0 && $activeRentals === 0): ?>
+                    <?php if ($pendingMaintenances === 0 && $activeRentals === 0 && $maintenanceMileageDueSoonCount === 0 && $maintenanceMileageOverdueCount === 0): ?>
                     <div class="text-center text-muted py-5">
                         <i class="bi bi-check-circle fs-1 d-block mb-3 text-success"></i>
                         <p class="mb-0">No hay tareas pendientes</p>
@@ -530,6 +583,36 @@ include ROOT_PATH . '/views/layout/header.php';
                                 </div>
                             </div>
                             <a href="<?= BASE_URL ?>/rentals.php?status=in_progress" class="btn btn-sm btn-outline-warning">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
+                        </div>
+                        <?php endif; ?>
+
+                        <?php if ($maintenanceMileageOverdueCount > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3 border-danger bg-danger bg-opacity-10">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-danger rounded-pill me-3 px-3 py-2"><?= $maintenanceMileageOverdueCount ?></span>
+                                <div>
+                                    <strong class="text-danger">Mantenimiento por km vencido</strong>
+                                    <br><small class="text-danger">Se superó el km máximo recomendado</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
+                        </div>
+                        <?php endif; ?>
+
+                        <?php if ($maintenanceMileageDueSoonCount > 0): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between py-3 border-warning bg-warning bg-opacity-10">
+                            <div class="d-flex align-items-center">
+                                <span class="badge bg-warning text-dark rounded-pill me-3 px-3 py-2"><?= $maintenanceMileageDueSoonCount ?></span>
+                                <div>
+                                    <strong class="text-warning-emphasis">Próximo mantenimiento por km</strong>
+                                    <br><small class="text-muted">Vehículos ya dentro del rango recomendado</small>
+                                </div>
+                            </div>
+                            <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-warning">
                                 <i class="bi bi-arrow-right"></i>
                             </a>
                         </div>

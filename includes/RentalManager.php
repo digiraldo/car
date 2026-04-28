@@ -445,6 +445,18 @@ class RentalManager
                 'provider' => trim($data['maintenance']['provider'] ?? $data['maintenance_provider'] ?? ''),
                 'contact' => trim($data['maintenance']['contact'] ?? $data['maintenance_contact'] ?? ''),
                 'estimated_cost' => (float) ($data['maintenance']['estimated_cost'] ?? $data['maintenance_estimated_cost'] ?? 0),
+                'next_service_interval_km_min' => isset($data['maintenance']['next_service_interval_km_min'])
+                    ? (int)$data['maintenance']['next_service_interval_km_min']
+                    : (isset($data['maintenance_next_service_interval_min_km']) && $data['maintenance_next_service_interval_min_km'] !== ''
+                        ? (int)$data['maintenance_next_service_interval_min_km']
+                        : null),
+                'next_service_interval_km_max' => isset($data['maintenance']['next_service_interval_km_max'])
+                    ? (int)$data['maintenance']['next_service_interval_km_max']
+                    : (isset($data['maintenance_next_service_interval_max_km']) && $data['maintenance_next_service_interval_max_km'] !== ''
+                        ? (int)$data['maintenance_next_service_interval_max_km']
+                        : null),
+                'next_service_due_odometer_min' => null,
+                'next_service_due_odometer_max' => null,
                 'actual_cost' => null,
                 'completion_notes' => '',
                 'attachments' => []
@@ -574,6 +586,14 @@ class RentalManager
                 }
                 if (isset($data['maintenance']['estimated_cost']) || isset($data['maintenance_estimated_cost'])) {
                     $updates['maintenance']['estimated_cost'] = (float) ($data['maintenance']['estimated_cost'] ?? $data['maintenance_estimated_cost'] ?? 0);
+                }
+                if (isset($data['maintenance']['next_service_interval_km_min']) || isset($data['maintenance_next_service_interval_min_km'])) {
+                    $value = $data['maintenance']['next_service_interval_km_min'] ?? $data['maintenance_next_service_interval_min_km'];
+                    $updates['maintenance']['next_service_interval_km_min'] = ($value === '' || $value === null) ? null : (int)$value;
+                }
+                if (isset($data['maintenance']['next_service_interval_km_max']) || isset($data['maintenance_next_service_interval_max_km'])) {
+                    $value = $data['maintenance']['next_service_interval_km_max'] ?? $data['maintenance_next_service_interval_max_km'];
+                    $updates['maintenance']['next_service_interval_km_max'] = ($value === '' || $value === null) ? null : (int)$value;
                 }
             }
         } else {
@@ -750,6 +770,30 @@ class RentalManager
             $updates['maintenance']['actual_cost'] = (float) ($data['maintenance_actual_cost'] ?? $data['actual_cost'] ?? 0);
             $updates['maintenance']['completion_notes'] = trim($data['maintenance_completion_notes'] ?? $data['completion_notes'] ?? '');
             $updates['maintenance']['completed_at'] = date('c');
+
+            $nextIntervalMin = $data['maintenance_next_service_interval_min_km']
+                ?? $updates['maintenance']['next_service_interval_km_min']
+                ?? null;
+            $nextIntervalMax = $data['maintenance_next_service_interval_max_km']
+                ?? $updates['maintenance']['next_service_interval_km_max']
+                ?? null;
+
+            $nextIntervalMin = ($nextIntervalMin === '' || $nextIntervalMin === null) ? null : (int)$nextIntervalMin;
+            $nextIntervalMax = ($nextIntervalMax === '' || $nextIntervalMax === null) ? null : (int)$nextIntervalMax;
+
+            if ($nextIntervalMin !== null && $nextIntervalMax !== null && $nextIntervalMax < $nextIntervalMin) {
+                [$nextIntervalMin, $nextIntervalMax] = [$nextIntervalMax, $nextIntervalMin];
+            }
+
+            $updates['maintenance']['next_service_interval_km_min'] = $nextIntervalMin;
+            $updates['maintenance']['next_service_interval_km_max'] = $nextIntervalMax;
+
+            $updates['maintenance']['next_service_due_odometer_min'] = $nextIntervalMin !== null
+                ? $returnOdometer + $nextIntervalMin
+                : null;
+            $updates['maintenance']['next_service_due_odometer_max'] = $nextIntervalMax !== null
+                ? $returnOdometer + $nextIntervalMax
+                : null;
         } else {
             // Gastos para diligencias
             $expenses = $data['expenses'] ?? [];

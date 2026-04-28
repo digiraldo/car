@@ -7134,3 +7134,77 @@ Para comenzar este proyecto desde cero:
 
 ¿Deseas comenzar con la Fase 1?
 
+---
+
+## Actualización Operativa Abril 2026
+
+### A. Unificación de Operaciones (Salidas + Mantenimientos)
+
+1. El registro de operaciones se consolida en un único flujo en `rentals.php`.
+2. Se define un solo modal de registro de salida con estos tipos válidos:
+    - `rental` (Renta)
+    - `errand` (Diligencia)
+    - `maintenance` (Mantenimiento/Reparación)
+3. El tipo legacy `other` se considera de compatibilidad histórica y debe normalizarse a `errand` en UI, API, reportes y migraciones.
+4. `maintenances.php` queda como vista simplificada de consulta y navegación, no como flujo principal de creación.
+
+### B. Historial Unificado en Vehículos
+
+1. La vista de detalle de vehículo debe mostrar historial unificado de operaciones (rentas, diligencias y mantenimientos).
+2. El endpoint de vehículo debe exponer operaciones enriquecidas para facilitar trazabilidad por unidad.
+
+### C. Mantenimiento por Kilometraje (Nuevo Requerimiento)
+
+#### C.1 Captura de intervalo en mantenimiento
+
+En operaciones de tipo `maintenance`, el formulario debe permitir capturar el próximo intervalo recomendado:
+
+- `next_service_interval_km_min` (ej. 7000)
+- `next_service_interval_km_max` (ej. 10000)
+
+Estos campos son opcionales pero altamente recomendados para mantenimientos preventivos.
+
+#### C.2 Cálculo de objetivo de kilometraje
+
+Al cerrar un mantenimiento (check-in con odómetro final):
+
+- `next_service_due_odometer_min = return_odometer + next_service_interval_km_min`
+- `next_service_due_odometer_max = return_odometer + next_service_interval_km_max`
+
+Si ambos intervalos existen y están invertidos, el sistema debe normalizar automáticamente (`min <= max`).
+
+#### C.3 Estados de alerta por kilometraje
+
+Con base en el kilometraje actual del vehículo:
+
+1. `programado`: aún no alcanza `next_service_due_odometer_min`
+2. `due` (dentro de rango): `current_mileage >= due_min` y `current_mileage < due_max` (si existe max)
+3. `overdue` (vencido por km): `current_mileage >= due_max`
+
+Si solo existe `due_min`, al alcanzarlo se considera `due`.
+
+#### C.4 Notificaciones en la aplicación
+
+La app debe mostrar estas alertas en:
+
+1. Tarjeta `Tareas Pendientes` del dashboard
+2. Campana de notificaciones global (navbar/header)
+
+Prioridad visual:
+
+- `overdue`: rojo (crítico)
+- `due`: amarillo (preventivo)
+
+Cada notificación debe incluir al menos:
+
+- Vehículo (placa + nombre)
+- Kilometraje actual
+- Rango objetivo (`due_min` / `due_max`)
+- Acceso directo a la gestión de mantenimientos
+
+### D. Compatibilidad y Datos
+
+1. Mantener campos legacy en `rentals` para no romper histórico ni reportes existentes.
+2. En la migración de datos separados (`rentals.json` + `maintenances.json`), los mantenimientos deben almacenarse como `trip_type = maintenance` dentro del flujo unificado.
+3. Las validaciones de permisos RBAC por área permanecen vigentes para creación, edición y cierre de operaciones.
+

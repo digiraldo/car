@@ -87,6 +87,21 @@ foreach ($maintenances as $idx => $maintenance) {
     $maintenances[$idx]['actual_cost'] = (float)($maintenance['maintenance']['actual_cost'] ?? 0);
     $maintenances[$idx]['departure_datetime'] = $maintenance['departure']['datetime'] ?? $maintenance['departure_datetime'] ?? null;
     $maintenances[$idx]['return_datetime'] = $maintenance['return']['datetime'] ?? $maintenance['return_datetime'] ?? null;
+
+    $currentMileage = (int)($vehicle['mileage'] ?? 0);
+    $dueMin = $maintenance['maintenance']['next_service_due_odometer_min'] ?? null;
+    $dueMax = $maintenance['maintenance']['next_service_due_odometer_max'] ?? null;
+    $maintenances[$idx]['next_due_min'] = $dueMin !== null ? (int)$dueMin : null;
+    $maintenances[$idx]['next_due_max'] = $dueMax !== null ? (int)$dueMax : null;
+    $maintenances[$idx]['current_mileage'] = $currentMileage;
+
+    $statusKm = 'none';
+    if ($maintenances[$idx]['next_due_max'] !== null && $currentMileage >= $maintenances[$idx]['next_due_max']) {
+        $statusKm = 'overdue';
+    } elseif ($maintenances[$idx]['next_due_min'] !== null && $currentMileage >= $maintenances[$idx]['next_due_min']) {
+        $statusKm = 'due';
+    }
+    $maintenances[$idx]['next_due_status'] = $statusKm;
 }
 
 usort($maintenances, function($a, $b) {
@@ -202,6 +217,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <th>Tipo</th>
                                 <th>Descripcion</th>
                                 <th>Taller/Proveedor</th>
+                                <th>Próximo por Km</th>
                                 <th>Costo</th>
                                 <th>Estado</th>
                             </tr>
@@ -231,6 +247,27 @@ include ROOT_PATH . '/views/layout/header.php';
                                     </span>
                                 </td>
                                 <td><?= htmlspecialchars($m['provider'] ?: '-') ?></td>
+                                <td>
+                                    <?php if ($m['next_due_min'] !== null || $m['next_due_max'] !== null): ?>
+                                        <?php if ($m['next_due_status'] === 'overdue'): ?>
+                                            <span class="badge bg-danger">Vencido por km</span>
+                                        <?php elseif ($m['next_due_status'] === 'due'): ?>
+                                            <span class="badge bg-warning text-dark">Dentro de rango</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-secondary">Programado</span>
+                                        <?php endif; ?>
+                                        <br>
+                                        <small class="text-muted">
+                                            <?= $m['next_due_min'] !== null ? number_format($m['next_due_min']) : '-' ?>
+                                            -
+                                            <?= $m['next_due_max'] !== null ? number_format($m['next_due_max']) : '-' ?> km
+                                        </small>
+                                        <br>
+                                        <small class="text-muted">Actual: <?= number_format($m['current_mileage']) ?> km</small>
+                                    <?php else: ?>
+                                        <span class="text-muted">Sin definir</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td>
                                     <?php if (($m['actual_cost'] ?? 0) > 0): ?>
                                         <strong>$<?= number_format($m['actual_cost'], 2) ?></strong>

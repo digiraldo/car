@@ -661,6 +661,23 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <input type="number" class="form-control" id="maintenanceEstimatedCost" name="maintenance_estimated_cost" min="0" step="0.01" placeholder="0.00">
                             </div>
                         </div>
+
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceNextServiceMinKm" class="form-label">Próximo mantenimiento desde (km)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="maintenanceNextServiceMinKm" name="maintenance_next_service_interval_min_km" min="0" step="1" placeholder="7000">
+                                <span class="input-group-text">km</span>
+                            </div>
+                            <small class="text-muted">Ejemplo: cambio de aceite cada 7,000 a 10,000 km.</small>
+                        </div>
+
+                        <div class="col-md-6 maintenance-field" style="display: none;">
+                            <label for="maintenanceNextServiceMaxKm" class="form-label">Próximo mantenimiento hasta (km)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="maintenanceNextServiceMaxKm" name="maintenance_next_service_interval_max_km" min="0" step="1" placeholder="10000">
+                                <span class="input-group-text">km</span>
+                            </div>
+                        </div>
                         
                         <!-- ======== DATOS DE SALIDA (siempre visible) ======== -->
                         <div class="col-12">
@@ -955,6 +972,27 @@ include ROOT_PATH . '/views/layout/header.php';
                             </label>
                             <textarea class="form-control" id="returnNotes" name="return_notes" rows="2" 
                                       placeholder="Observaciones sobre el estado del vehículo al retorno..."></textarea>
+                        </div>
+
+                        <div class="col-12 maintenance-checkin-section" style="display: none;">
+                            <hr>
+                            <h6 class="text-muted"><i class="bi bi-speedometer2 me-2"></i>Próximo Mantenimiento por Kilometraje</h6>
+                        </div>
+
+                        <div class="col-md-6 maintenance-checkin-section" style="display: none;">
+                            <label for="maintenanceCheckinNextMinKm" class="form-label">Volver a mantenimiento desde (km)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="maintenanceCheckinNextMinKm" name="maintenance_next_service_interval_min_km" min="0" step="1" placeholder="7000">
+                                <span class="input-group-text">km</span>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6 maintenance-checkin-section" style="display: none;">
+                            <label for="maintenanceCheckinNextMaxKm" class="form-label">Volver a mantenimiento hasta (km)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="maintenanceCheckinNextMaxKm" name="maintenance_next_service_interval_max_km" min="0" step="1" placeholder="10000">
+                                <span class="input-group-text">km</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1345,6 +1383,15 @@ async function openEditModal(rentalId) {
             document.getElementById('clientPhone').value = rental.client.phone || '';
             document.getElementById('clientEmail').value = rental.client.email || '';
             document.getElementById('clientDocument').value = rental.client.document || '';
+        } else if (normalizedType === 'maintenance' && rental.maintenance) {
+            document.getElementById('maintenanceSubtype').value = rental.maintenance.subtype || 'corrective';
+            document.getElementById('maintenancePriority').value = rental.maintenance.priority || 'medium';
+            document.getElementById('maintenanceDescription').value = rental.maintenance.description || '';
+            document.getElementById('maintenanceProvider').value = rental.maintenance.provider || '';
+            document.getElementById('maintenanceContact').value = rental.maintenance.contact || '';
+            document.getElementById('maintenanceEstimatedCost').value = rental.maintenance.estimated_cost || 0;
+            document.getElementById('maintenanceNextServiceMinKm').value = rental.maintenance.next_service_interval_km_min || '';
+            document.getElementById('maintenanceNextServiceMaxKm').value = rental.maintenance.next_service_interval_km_max || '';
         } else if (rental.internal) {
             document.getElementById('responsibleName').value = rental.internal.responsible || '';
             document.getElementById('destinationSelect').value = rental.internal.destination || '';
@@ -1425,14 +1472,26 @@ async function openCheckinModal(rentalId) {
         // Mostrar/ocultar secciones según tipo
         const rentalCostsSection = document.querySelector('.rental-costs-section');
         const errandExpensesSection = document.querySelector('.errand-expenses-section');
+        const maintenanceCheckinSections = document.querySelectorAll('.maintenance-checkin-section');
         
         if (tripType === 'rental') {
             rentalCostsSection.style.display = 'block';
             errandExpensesSection.style.display = 'none';
+            maintenanceCheckinSections.forEach(el => el.style.display = 'none');
             document.getElementById('rateDisplay').textContent = formatMoney(ratePerKm);
+        } else if (tripType === 'maintenance') {
+            rentalCostsSection.style.display = 'none';
+            errandExpensesSection.style.display = 'none';
+            maintenanceCheckinSections.forEach(el => el.style.display = 'block');
+
+            const nextMin = rental.maintenance?.next_service_interval_km_min || '';
+            const nextMax = rental.maintenance?.next_service_interval_km_max || '';
+            document.getElementById('maintenanceCheckinNextMinKm').value = nextMin;
+            document.getElementById('maintenanceCheckinNextMaxKm').value = nextMax;
         } else {
             rentalCostsSection.style.display = 'none';
             errandExpensesSection.style.display = 'block';
+            maintenanceCheckinSections.forEach(el => el.style.display = 'none');
         }
         
         // Reset form
@@ -1810,7 +1869,9 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
             description: data.maintenance_description || '',
             provider: data.maintenance_provider || '',
             contact: data.maintenance_contact || '',
-            estimated_cost: parseFloat(data.maintenance_estimated_cost) || 0
+            estimated_cost: parseFloat(data.maintenance_estimated_cost) || 0,
+            next_service_interval_km_min: parseInt(data.maintenance_next_service_interval_min_km) || null,
+            next_service_interval_km_max: parseInt(data.maintenance_next_service_interval_max_km) || null
         };
         // Datos internos para mantenimiento
         data.internal = {
@@ -1836,6 +1897,8 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
         delete data.maintenance_provider;
         delete data.maintenance_contact;
         delete data.maintenance_estimated_cost;
+        delete data.maintenance_next_service_interval_min_km;
+        delete data.maintenance_next_service_interval_max_km;
     } else {
         // Obtener valores de destino y propósito (usando los nombres correctos de los campos)
         const destinationValue = data.destination_select || '';
@@ -1911,7 +1974,7 @@ document.getElementById('checkinForm').addEventListener('submit', async function
     
     // Recopilar gastos si es diligencia
     const tripType = data.trip_type === 'other' ? 'errand' : (data.trip_type || 'rental');
-    if (tripType !== 'rental') {
+    if (tripType === 'errand') {
         const expenses = [];
         document.querySelectorAll('.expense-checkbox:checked').forEach(checkbox => {
             const expenseType = checkbox.value;
@@ -1922,6 +1985,9 @@ document.getElementById('checkinForm').addEventListener('submit', async function
             }
         });
         data.expenses = expenses;
+    } else if (tripType === 'maintenance') {
+        data.maintenance_next_service_interval_min_km = parseInt(data.maintenance_next_service_interval_min_km) || null;
+        data.maintenance_next_service_interval_max_km = parseInt(data.maintenance_next_service_interval_max_km) || null;
     }
     
     // Calcular costo total

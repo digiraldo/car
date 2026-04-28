@@ -30,6 +30,8 @@ $contextualRole = Middleware::getCurrentAreaRole() ?? $userRole;
 $allVehicles = [];
 $occupiedVehicles = [];
 $occupiedCount = 0;
+$maintenanceMileageAlertsDue = [];
+$maintenanceMileageAlertsOverdue = [];
 if ($selectedAreaId) {
     $jsonHandler = new JsonHandler();
     $allVehicles = $jsonHandler->read('vehicles') ?? [];
@@ -53,6 +55,67 @@ if ($selectedAreaId) {
         }
     }
 }
+
+// Alertas de mantenimiento por kilometraje (sistema unificado en rentals)
+$vehicleMileageMap = [];
+foreach ($allVehicles as $v) {
+    $vehicleMileageMap[$v['id']] = [
+        'plate' => $v['plate'] ?? 'Sin placa',
+        'brand' => $v['brand'] ?? '',
+        'model' => $v['model'] ?? '',
+        'mileage' => (int)($v['mileage'] ?? 0)
+    ];
+}
+
+$rentalsData = $jsonHandler->read('rentals') ?? [];
+foreach ($rentalsData as $r) {
+    if (($r['trip_type'] ?? '') !== 'maintenance' || ($r['status'] ?? '') !== 'returned') {
+        continue;
+    }
+
+    $vehicleId = $r['vehicle_id'] ?? '';
+    if (!isset($vehicleMileageMap[$vehicleId])) {
+        continue;
+    }
+
+    $currentMileage = $vehicleMileageMap[$vehicleId]['mileage'];
+    $dueMin = $r['maintenance']['next_service_due_odometer_min'] ?? null;
+    $dueMax = $r['maintenance']['next_service_due_odometer_max'] ?? null;
+
+    if ($dueMin !== null) {
+        $dueMin = (int)$dueMin;
+    }
+    if ($dueMax !== null) {
+        $dueMax = (int)$dueMax;
+    }
+
+    if ($dueMin === null && $dueMax === null) {
+        continue;
+    }
+
+    $alertItem = [
+        'vehicle_id' => $vehicleId,
+        'plate' => $vehicleMileageMap[$vehicleId]['plate'],
+        'vehicle_name' => trim($vehicleMileageMap[$vehicleId]['brand'] . ' ' . $vehicleMileageMap[$vehicleId]['model']),
+        'current_mileage' => $currentMileage,
+        'due_min' => $dueMin,
+        'due_max' => $dueMax
+    ];
+
+    if ($dueMax !== null && $currentMileage >= $dueMax) {
+        $maintenanceMileageAlertsOverdue[$vehicleId] = $alertItem;
+        continue;
+    }
+
+    if ($dueMin !== null && $currentMileage >= $dueMin) {
+        $maintenanceMileageAlertsDue[$vehicleId] = $alertItem;
+    }
+}
+
+$maintenanceMileageAlertsDue = array_values($maintenanceMileageAlertsDue);
+$maintenanceMileageAlertsOverdue = array_values($maintenanceMileageAlertsOverdue);
+
+$notificationsCount = $occupiedCount + count($maintenanceMileageAlertsDue) + count($maintenanceMileageAlertsOverdue);
 
 // Nombres de roles (incluir primary_admin)
 $roleNames = [
@@ -916,7 +979,7 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 <?php endif; ?>
                 
                 <!-- Notificación de vehículos ocupados -->
-                <?php if ($occupiedCount > 0): ?>
+                <?php if ($notificationsCount > 0): ?>
                 <div class="dropdown me-2 occupied-notification">
                     <a class="nav-link position-relative p-2" 
                        href="#" 
@@ -924,17 +987,17 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                        id="occupiedDropdown" 
                        data-bs-toggle="dropdown"
                        aria-expanded="false"
-                       title="Notificaciones - Vehículos ocupados">
+                       title="Notificaciones">
                         <i class="bi bi-bell-fill fs-5 text-warning"></i>
                         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                            <?= $occupiedCount ?>
-                            <span class="visually-hidden">vehículos ocupados</span>
+                            <?= $notificationsCount ?>
+                            <span class="visually-hidden">notificaciones</span>
                         </span>
                     </a>
                     <div class="dropdown-menu dropdown-menu-end occupied-dropdown-menu" aria-labelledby="occupiedDropdown">
                         <h6 class="dropdown-header bg-warning bg-opacity-25">
                             <i class="bi bi-exclamation-triangle me-1"></i>
-                            Vehículos Ocupados (<?= $occupiedCount ?>)
+                            Notificaciones (<?= $notificationsCount ?>)
                         </h6>
                         <?php 
                         $statusLabels = [
@@ -944,15 +1007,70 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                         ];
                         
                         // Obtener rentas activas para mostrar info adicional
-                        $rentalsData = $jsonHandler->read('rentals') ?? [];
                         $activeRentalsMap = [];
                         foreach ($rentalsData as $rental) {
-                            if (empty($rental['return_date'])) {
+                            if (in_array(($rental['status'] ?? ''), ['in_progress', 'active'], true)) {
                                 $activeRentalsMap[$rental['vehicle_id']] = $rental;
                             }
                         }
+
+                        foreach ($maintenanceMileageAlertsOverdue as $item):
+                        ?>
+                        <div class="vehicle-item border-start border-4 border-danger">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center mb-1">
+                                        <strong class="me-2"><?= htmlspecialchars($item['plate']) ?></strong>
+                                        <span class="badge bg-danger rounded-pill">
+                                            <i class="bi bi-speedometer2 me-1"></i>Mantenimiento vencido
+                                        </span>
+                                    </div>
+                                    <small class="text-muted d-block"><?= htmlspecialchars($item['vehicle_name']) ?></small>
+                                    <small class="text-danger d-block mt-1">
+                                        Actual: <?= number_format($item['current_mileage']) ?> km
+                                        <?php if ($item['due_max'] !== null): ?>
+                                        | Límite: <?= number_format($item['due_max']) ?> km
+                                        <?php endif; ?>
+                                    </small>
+                                </div>
+                                <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-danger ms-2" title="Ver mantenimientos">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+
+                        <?php foreach ($maintenanceMileageAlertsDue as $item): ?>
+                        <div class="vehicle-item border-start border-4 border-warning">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center mb-1">
+                                        <strong class="me-2"><?= htmlspecialchars($item['plate']) ?></strong>
+                                        <span class="badge bg-warning text-dark rounded-pill">
+                                            <i class="bi bi-speedometer2 me-1"></i>Próximo mantenimiento
+                                        </span>
+                                    </div>
+                                    <small class="text-muted d-block"><?= htmlspecialchars($item['vehicle_name']) ?></small>
+                                    <small class="text-warning-emphasis d-block mt-1">
+                                        Actual: <?= number_format($item['current_mileage']) ?> km
+                                        <?php if ($item['due_min'] !== null): ?>
+                                        | Desde: <?= number_format($item['due_min']) ?> km
+                                        <?php endif; ?>
+                                    </small>
+                                </div>
+                                <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-warning ms-2" title="Ver mantenimientos">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+
+                        <?php if ($occupiedCount > 0): ?>
+                        <div class="dropdown-divider"></div>
+                        <h6 class="dropdown-header">Vehículos Ocupados (<?= $occupiedCount ?>)</h6>
+                        <?php endif; ?>
                         
-                        foreach ($occupiedVehicles as $vehicle): 
+                        <?php foreach ($occupiedVehicles as $vehicle): 
                             $status = $vehicle['status'] ?? 'unavailable';
                             $statusInfo = $statusLabels[$status] ?? ['label' => 'Ocupado', 'icon' => 'dash-circle', 'class' => 'bg-secondary'];
                             $activeRental = $activeRentalsMap[$vehicle['id']] ?? null;
@@ -982,7 +1100,7 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                                         <?php endif; ?>
                                     </small>
                                     <?php if (!empty($activeRental['trip_type'])): 
-                                        $tripLabels = ['rental' => 'Renta', 'errand' => 'Diligencia', 'other' => 'Otro'];
+                                        $tripLabels = ['rental' => 'Renta', 'errand' => 'Diligencia', 'maintenance' => 'Mantenimiento', 'other' => 'Otro'];
                                     ?>
                                     <small class="text-info">
                                         <i class="bi bi-tag me-1"></i>

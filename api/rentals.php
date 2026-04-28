@@ -247,7 +247,9 @@ switch ($action) {
                 'description' => $input['maintenance_description'] ?? '',
                 'provider' => $input['maintenance_provider'] ?? '',
                 'contact' => $input['maintenance_contact'] ?? '',
-                'estimated_cost' => $input['maintenance_estimated_cost'] ?? 0
+                'estimated_cost' => $input['maintenance_estimated_cost'] ?? 0,
+                'next_service_interval_km_min' => $input['maintenance_next_service_interval_min_km'] ?? null,
+                'next_service_interval_km_max' => $input['maintenance_next_service_interval_max_km'] ?? null
             ];
             $rentalData['internal'] = [
                 'responsible' => $rentalData['maintenance']['provider'] ?? 'Taller',
@@ -366,6 +368,8 @@ switch ($action) {
         } elseif ($tripType === 'maintenance') {
             $checkinData['actual_cost'] = $input['actual_cost'] ?? $input['maintenance_actual_cost'] ?? 0;
             $checkinData['completion_notes'] = $input['completion_notes'] ?? $input['maintenance_completion_notes'] ?? '';
+            $checkinData['maintenance_next_service_interval_min_km'] = $input['maintenance_next_service_interval_min_km'] ?? null;
+            $checkinData['maintenance_next_service_interval_max_km'] = $input['maintenance_next_service_interval_max_km'] ?? null;
         } else {
             // Gastos de vehículo para diligencias
             $checkinData['expenses'] = $input['expenses'] ?? [];
