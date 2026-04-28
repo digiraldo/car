@@ -35,6 +35,8 @@ class NotificationManager
             }
 
             $plate = trim((string)($item['plate'] ?? 'Sin placa'));
+            $vehicleName = trim((string)($item['vehicle_name'] ?? ''));
+            $vehicleLabel = $vehicleName !== '' ? ($plate . ' - ' . $vehicleName) : $plate;
             $dueMax = $item['due_max'] ?? null;
             $currentMileage = (int)($item['current_mileage'] ?? 0);
 
@@ -43,7 +45,7 @@ class NotificationManager
                 'type' => 'maintenance_overdue_km',
                 'severity' => 'danger',
                 'title' => 'Mantenimiento vencido por km',
-                'message' => $plate . ': ' . number_format($currentMileage) . ' km' .
+                'message' => $vehicleLabel . ': ' . number_format($currentMileage) . ' km' .
                     ($dueMax !== null ? ' (límite ' . number_format((int)$dueMax) . ' km)' : ''),
                 'url' => BASE_URL . '/maintenances.php',
                 'area_id' => $areaId,
@@ -51,6 +53,7 @@ class NotificationManager
                 'entity_id' => $vehicleId,
                 'meta' => [
                     'plate' => $plate,
+                    'vehicle_name' => $vehicleName,
                     'current_mileage' => $currentMileage,
                     'due_max' => $dueMax !== null ? (int)$dueMax : null
                 ]
@@ -64,6 +67,8 @@ class NotificationManager
             }
 
             $plate = trim((string)($item['plate'] ?? 'Sin placa'));
+            $vehicleName = trim((string)($item['vehicle_name'] ?? ''));
+            $vehicleLabel = $vehicleName !== '' ? ($plate . ' - ' . $vehicleName) : $plate;
             $dueMin = $item['due_min'] ?? null;
             $currentMileage = (int)($item['current_mileage'] ?? 0);
 
@@ -72,7 +77,7 @@ class NotificationManager
                 'type' => 'maintenance_due_km',
                 'severity' => 'warning',
                 'title' => 'Próximo mantenimiento por km',
-                'message' => $plate . ': ' . number_format($currentMileage) . ' km' .
+                'message' => $vehicleLabel . ': ' . number_format($currentMileage) . ' km' .
                     ($dueMin !== null ? ' (desde ' . number_format((int)$dueMin) . ' km)' : ''),
                 'url' => BASE_URL . '/maintenances.php',
                 'area_id' => $areaId,
@@ -80,6 +85,7 @@ class NotificationManager
                 'entity_id' => $vehicleId,
                 'meta' => [
                     'plate' => $plate,
+                    'vehicle_name' => $vehicleName,
                     'current_mileage' => $currentMileage,
                     'due_min' => $dueMin !== null ? (int)$dueMin : null
                 ]
@@ -93,6 +99,10 @@ class NotificationManager
             }
 
             $plate = trim((string)($vehicle['plate'] ?? 'Sin placa'));
+            $brand = trim((string)($vehicle['brand'] ?? ''));
+            $model = trim((string)($vehicle['model'] ?? ''));
+            $vehicleName = trim($brand . ' ' . $model);
+            $vehicleLabel = $vehicleName !== '' ? ($plate . ' - ' . $vehicleName) : $plate;
             $status = (string)($vehicle['status'] ?? 'unavailable');
 
             $statusLabel = [
@@ -106,16 +116,17 @@ class NotificationManager
                 'type' => 'vehicle_occupied',
                 'severity' => $status === 'maintenance' ? 'warning' : 'info',
                 'title' => 'Vehículo ocupado',
-                'message' => $plate . ' está ' . $statusLabel,
+                'message' => $vehicleLabel . ' está ' . $statusLabel,
                 'url' => BASE_URL . '/vehicles.php?id=' . urlencode($vehicleId),
                 'area_id' => $areaId,
                 'entity_type' => 'vehicle',
                 'entity_id' => $vehicleId,
                 'meta' => [
                     'plate' => $plate,
+                    'vehicle_name' => $vehicleName,
                     'status' => $status,
-                    'brand' => $vehicle['brand'] ?? null,
-                    'model' => $vehicle['model'] ?? null
+                    'brand' => $brand !== '' ? $brand : null,
+                    'model' => $model !== '' ? $model : null
                 ]
             ];
         }
