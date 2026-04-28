@@ -27,6 +27,7 @@ require_once __DIR__ . '/../config.php';
 Middleware::apiRequireAuth();
 
 $authManager = new AuthManager();
+$auditManager = new AuditManager();
 
 // Determinar método y acción
 $method = $_SERVER['REQUEST_METHOD'];
@@ -579,6 +580,25 @@ switch ($action) {
                 $updateData['active'] = (bool)$input['active'];
             }
         }
+
+        // Cambio de contraseña dentro del modal de edición (solo Owner)
+        $passwordChangedByOwner = false;
+        $newPassword = trim((string)($input['new_password'] ?? ''));
+        $confirmPassword = trim((string)($input['confirm_password'] ?? ''));
+        $hasPasswordRequest = ($newPassword !== '' || $confirmPassword !== '');
+
+        if ($hasPasswordRequest) {
+            if (!$isOwner) {
+                $errors[] = 'Solo Owner puede cambiar la contraseña desde edición de usuario';
+            } elseif (strlen($newPassword) < 6) {
+                $errors[] = 'La nueva contraseña debe tener al menos 6 caracteres';
+            } elseif ($newPassword !== $confirmPassword) {
+                $errors[] = 'Las contraseñas no coinciden';
+            } else {
+                $updateData['password'] = $newPassword;
+                $passwordChangedByOwner = true;
+            }
+        }
         
         if (!empty($errors)) {
             jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 400);
@@ -688,6 +708,22 @@ switch ($action) {
             if (isset($updateData['email'])) {
                 $_SESSION['email'] = $updateData['email'];
             }
+        }
+
+        if ($passwordChangedByOwner) {
+            $auditManager->log(
+                AuditManager::OPERATION_USER_UPDATE,
+                $_SESSION['user_id'],
+                [
+                    'event' => 'owner_password_reset',
+                    'source' => $input['password_change_source'] ?? 'edit_user',
+                    'changed_user_id' => $userId,
+                    'changed_username' => $updatedUser['username'] ?? ($user['username'] ?? ''),
+                    'owner_user_id' => $_SESSION['user_id'],
+                    'owner_username' => $_SESSION['username'] ?? ''
+                ],
+                $userId
+            );
         }
         
         jsonResponse([
@@ -839,6 +875,23 @@ switch ($action) {
         $result = $authManager->changePassword($userId, $newPassword);
         
         if ($result['success']) {
+            // Auditoría para trazabilidad cuando Owner da soporte a otro usuario
+            if ($isOwner && !$isSelf) {
+                $auditManager->log(
+                    AuditManager::OPERATION_USER_UPDATE,
+                    $_SESSION['user_id'],
+                    [
+                        'event' => 'owner_password_reset',
+                        'source' => $input['password_change_source'] ?? 'password_modal',
+                        'changed_user_id' => $userId,
+                        'changed_username' => $user['username'] ?? '',
+                        'owner_user_id' => $_SESSION['user_id'],
+                        'owner_username' => $_SESSION['username'] ?? ''
+                    ],
+                    $userId
+                );
+            }
+
             jsonResponse([
                 'success' => true,
                 'message' => 'Contraseña actualizada exitosamente'

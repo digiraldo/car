@@ -753,6 +753,42 @@ require_once ROOT_PATH . '/views/layout/header.php';
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- Cambio de contraseña en edición (solo Owner) -->
+                            <div class="row d-none" id="editPasswordFields">
+                                <div class="col-12 mb-2">
+                                    <div class="alert alert-warning small mb-0">
+                                        <i class="bi bi-shield-lock me-1"></i>
+                                        Soporte Owner: deja ambos campos vacíos si no deseas cambiar la contraseña.
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="resetPassword" class="form-label">
+                                        Nueva Contraseña
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="password" class="form-control" id="resetPassword"
+                                               minlength="6" placeholder="Mínimo 6 caracteres">
+                                        <button class="btn btn-outline-secondary" type="button"
+                                                onclick="togglePassword('resetPassword')">
+                                            <i class="bi bi-eye" id="resetPasswordIcon"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="resetConfirmPassword" class="form-label">
+                                        Confirmar Nueva Contraseña
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="password" class="form-control" id="resetConfirmPassword"
+                                               minlength="6" placeholder="Repetir contraseña">
+                                        <button class="btn btn-outline-secondary" type="button"
+                                                onclick="togglePassword('resetConfirmPassword')">
+                                            <i class="bi bi-eye" id="resetConfirmPasswordIcon"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                             
                             <!-- Rol y Teléfono -->
                             <div class="row">
@@ -1825,6 +1861,9 @@ function openDirectCreateModal() {
     document.getElementById('passwordFields').classList.remove('d-none');
     document.getElementById('password').required = true;
     document.getElementById('confirmPassword').required = true;
+    document.getElementById('editPasswordFields').classList.add('d-none');
+    document.getElementById('resetPassword').value = '';
+    document.getElementById('resetConfirmPassword').value = '';
     document.getElementById('userActiveContainer').classList.add('d-none');
     document.getElementById('username').readOnly = false;
     document.getElementById('role').disabled = false;
@@ -2039,6 +2078,15 @@ async function openEditModal(userId) {
         document.getElementById('confirmPassword').required = false;
         document.getElementById('password').value = '';
         document.getElementById('confirmPassword').value = '';
+
+        // Soporte de contraseña en edición: solo Owner
+        document.getElementById('resetPassword').value = '';
+        document.getElementById('resetConfirmPassword').value = '';
+        if (isOwner) {
+            document.getElementById('editPasswordFields').classList.remove('d-none');
+        } else {
+            document.getElementById('editPasswordFields').classList.add('d-none');
+        }
         
         // Mostrar estado
         document.getElementById('userActiveContainer').classList.remove('d-none');
@@ -2129,6 +2177,27 @@ async function saveUser() {
         if (action === 'update') {
             userData.id = userId;
             userData.active = document.getElementById('userActive').checked;
+
+            // Soporte Owner: reset de contraseña dentro del modal de edición
+            if (isOwner) {
+                const resetPassword = document.getElementById('resetPassword').value;
+                const resetConfirmPassword = document.getElementById('resetConfirmPassword').value;
+                const passwordRequested = resetPassword.length > 0 || resetConfirmPassword.length > 0;
+
+                if (passwordRequested) {
+                    if (resetPassword.length < 6) {
+                        showAlert('La nueva contraseña debe tener al menos 6 caracteres', 'danger');
+                        return;
+                    }
+                    if (resetPassword !== resetConfirmPassword) {
+                        showAlert('Las contraseñas no coinciden', 'danger');
+                        return;
+                    }
+                    userData.new_password = resetPassword;
+                    userData.confirm_password = resetConfirmPassword;
+                    userData.password_change_source = 'edit_modal';
+                }
+            }
         }
         
         const response = await fetch(`${baseUrl}/api/users.php`, {
@@ -2232,7 +2301,8 @@ async function changePassword() {
                 csrf_token: csrfToken,
                 id: userId,
                 new_password: newPassword,
-                confirm_password: confirmPassword
+                confirm_password: confirmPassword,
+                password_change_source: 'password_modal'
             })
         });
         
