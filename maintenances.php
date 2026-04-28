@@ -88,6 +88,36 @@ foreach ($maintenances as $idx => $maintenance) {
     $maintenances[$idx]['departure_datetime'] = $maintenance['departure']['datetime'] ?? $maintenance['departure_datetime'] ?? null;
     $maintenances[$idx]['return_datetime'] = $maintenance['return']['datetime'] ?? $maintenance['return_datetime'] ?? null;
 
+    $attachmentsRaw = $maintenance['maintenance']['attachments'] ?? ($maintenance['attachments'] ?? []);
+    if (!is_array($attachmentsRaw)) {
+        $attachmentsRaw = [];
+    }
+
+    $attachments = [];
+    foreach ($attachmentsRaw as $attachment) {
+        if (is_string($attachment) && $attachment !== '') {
+            $attachments[] = [
+                'path' => $attachment,
+                'original_name' => basename($attachment),
+                'type' => '',
+                'size' => 0
+            ];
+            continue;
+        }
+
+        if (is_array($attachment) && !empty($attachment['path'])) {
+            $attachments[] = [
+                'path' => $attachment['path'],
+                'original_name' => $attachment['original_name'] ?? basename($attachment['path']),
+                'type' => $attachment['type'] ?? '',
+                'size' => (int)($attachment['size'] ?? 0)
+            ];
+        }
+    }
+
+    $maintenances[$idx]['attachments'] = $attachments;
+    $maintenances[$idx]['attachments_count'] = count($attachments);
+
     $currentMileage = (int)($vehicle['mileage'] ?? 0);
     $dueMin = $maintenance['maintenance']['next_service_due_odometer_min'] ?? null;
     $dueMax = $maintenance['maintenance']['next_service_due_odometer_max'] ?? null;
@@ -219,6 +249,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <th>Taller/Proveedor</th>
                                 <th>Próximo por Km</th>
                                 <th>Costo</th>
+                                <th>Recibos</th>
                                 <th>Estado</th>
                             </tr>
                         </thead>
@@ -278,6 +309,21 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <?php endif; ?>
                                 </td>
                                 <td>
+                                    <?php if (($m['attachments_count'] ?? 0) > 0): ?>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            data-attachments="<?= htmlspecialchars(json_encode($m['attachments'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-vehicle="<?= htmlspecialchars($m['vehicle_display'], ENT_QUOTES, 'UTF-8') ?>"
+                                            onclick="openReceiptsModal(this)">
+                                            <i class="bi bi-receipt-cutoff me-1"></i>
+                                            Ver (<?= (int)$m['attachments_count'] ?>)
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="text-muted">Sin recibos</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
                                     <span class="badge bg-<?= htmlspecialchars($m['status_color']) ?>">
                                         <?= htmlspecialchars($m['status_label']) ?>
                                     </span>
@@ -292,7 +338,107 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
+<div class="modal fade" id="receiptsModal" tabindex="-1" aria-labelledby="receiptsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="receiptsModalLabel">
+                    <i class="bi bi-receipt-cutoff me-2"></i>Recibos del mantenimiento
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-3" id="receiptsModalVehicle"></p>
+                <div id="receiptsModalList"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+const baseUrl = <?= json_encode(BASE_URL) ?>;
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function encodePath(path) {
+    return String(path || '')
+        .split('/')
+        .map(part => encodeURIComponent(part))
+        .join('/');
+}
+
+function isImageAttachment(type, path) {
+    if (String(type || '').startsWith('image/')) {
+        return true;
+    }
+
+    return /\.(jpg|jpeg|png|gif|webp)$/i.test(String(path || ''));
+}
+
+function openReceiptsModal(button) {
+    let attachments = [];
+
+    try {
+        attachments = JSON.parse(button.dataset.attachments || '[]');
+    } catch (error) {
+        attachments = [];
+    }
+
+    const vehicleText = button.dataset.vehicle || '';
+    const vehicleEl = document.getElementById('receiptsModalVehicle');
+    const listEl = document.getElementById('receiptsModalList');
+
+    vehicleEl.innerHTML = vehicleText ? `<strong>Vehiculo:</strong> ${escapeHtml(vehicleText)}` : '';
+
+    if (!attachments.length) {
+        listEl.innerHTML = '<p class="text-muted mb-0">No hay recibos disponibles para este mantenimiento.</p>';
+    } else {
+        listEl.innerHTML = attachments.map((item) => {
+            const path = String(item.path || '');
+            const name = String(item.original_name || path.split('/').pop() || 'Archivo');
+            const type = String(item.type || '');
+            const url = `${baseUrl}/${encodePath(path)}`;
+
+            if (isImageAttachment(type, path)) {
+                return `
+                    <div class="card border-0 shadow-sm mb-3">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <strong class="text-break">${escapeHtml(name)}</strong>
+                                <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
+                                </a>
+                            </div>
+                            <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
+                    <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
+                    <span class="badge bg-light text-dark border">Abrir</span>
+                </a>
+            `;
+        }).join('');
+    }
+
+    const modalElement = document.getElementById('receiptsModal');
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    modal.show();
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof DataTable !== 'undefined' && document.getElementById('maintenancesTable')) {
         new DataTable('#maintenancesTable', {
