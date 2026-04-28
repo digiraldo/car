@@ -115,7 +115,18 @@ foreach ($rentalsData as $r) {
 $maintenanceMileageAlertsDue = array_values($maintenanceMileageAlertsDue);
 $maintenanceMileageAlertsOverdue = array_values($maintenanceMileageAlertsOverdue);
 
-$notificationsCount = $occupiedCount + count($maintenanceMileageAlertsDue) + count($maintenanceMileageAlertsOverdue);
+// Sincronizar notificaciones persistentes y cargar notificaciones del usuario.
+$notificationManager = new NotificationManager();
+$currentUserId = (string)($_SESSION['user_id'] ?? '');
+$notificationManager->syncVehicleNotifications(
+    $occupiedVehicles,
+    $maintenanceMileageAlertsDue,
+    $maintenanceMileageAlertsOverdue,
+    $selectedAreaId
+);
+
+$headerNotifications = $notificationManager->listForUser($currentUserId, 12, false);
+$notificationsCount = $notificationManager->countUnreadForUser($currentUserId);
 
 // Nombres de roles (incluir primary_admin)
 $roleNames = [
@@ -978,8 +989,7 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                 </a>
                 <?php endif; ?>
                 
-                <!-- Notificación de vehículos ocupados -->
-                <?php if ($notificationsCount > 0): ?>
+                <!-- Notificaciones persistentes -->
                 <div class="dropdown me-2 occupied-notification">
                     <a class="nav-link position-relative p-2" 
                        href="#" 
@@ -989,144 +999,162 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                        aria-expanded="false"
                        title="Notificaciones">
                         <i class="bi bi-bell-fill fs-5 text-warning"></i>
+                        <?php if ($notificationsCount > 0): ?>
                         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
                             <?= $notificationsCount ?>
                             <span class="visually-hidden">notificaciones</span>
                         </span>
+                        <?php endif; ?>
                     </a>
                     <div class="dropdown-menu dropdown-menu-end occupied-dropdown-menu" aria-labelledby="occupiedDropdown">
                         <h6 class="dropdown-header bg-warning bg-opacity-25">
                             <i class="bi bi-exclamation-triangle me-1"></i>
-                            Notificaciones (<?= $notificationsCount ?>)
+                            Notificaciones (<?= $notificationsCount ?> sin leer)
                         </h6>
-                        <?php 
-                        $statusLabels = [
-                            'rented' => ['label' => 'En Uso', 'icon' => 'key', 'class' => 'status-badge-rented'],
-                            'maintenance' => ['label' => 'Mantenimiento', 'icon' => 'tools', 'class' => 'status-badge-maintenance'],
-                            'unavailable' => ['label' => 'No Disponible', 'icon' => 'x-circle', 'class' => 'status-badge-unavailable']
-                        ];
-                        
-                        // Obtener rentas activas para mostrar info adicional
-                        $activeRentalsMap = [];
-                        foreach ($rentalsData as $rental) {
-                            if (in_array(($rental['status'] ?? ''), ['in_progress', 'active'], true)) {
-                                $activeRentalsMap[$rental['vehicle_id']] = $rental;
-                            }
-                        }
-
-                        foreach ($maintenanceMileageAlertsOverdue as $item):
+                        <?php if (empty($headerNotifications)): ?>
+                        <div class="px-3 py-4 text-center text-muted">
+                            <i class="bi bi-bell-slash fs-4 d-block mb-2"></i>
+                            Sin notificaciones activas
+                        </div>
+                        <?php else: ?>
+                        <?php foreach ($headerNotifications as $notification): 
+                            $severity = $notification['severity'] ?? 'info';
+                            $severityMap = [
+                                'danger' => ['badge' => 'bg-danger', 'border' => 'danger'],
+                                'warning' => ['badge' => 'bg-warning text-dark', 'border' => 'warning'],
+                                'info' => ['badge' => 'bg-info text-dark', 'border' => 'info']
+                            ];
+                            $severityInfo = $severityMap[$severity] ?? $severityMap['info'];
+                            $createdAt = !empty($notification['created_at']) ? date('d/m H:i', strtotime($notification['created_at'])) : '';
                         ?>
-                        <div class="vehicle-item border-start border-4 border-danger">
+                        <div class="vehicle-item border-start border-4 border-<?= $severityInfo['border'] ?> <?= !empty($notification['is_read']) ? 'opacity-75' : '' ?>">
                             <div class="d-flex justify-content-between align-items-start">
-                                <div class="flex-grow-1">
+                                <div class="flex-grow-1 pe-2">
                                     <div class="d-flex align-items-center mb-1">
-                                        <strong class="me-2"><?= htmlspecialchars($item['plate']) ?></strong>
-                                        <span class="badge bg-danger rounded-pill">
-                                            <i class="bi bi-speedometer2 me-1"></i>Mantenimiento vencido
-                                        </span>
-                                    </div>
-                                    <small class="text-muted d-block"><?= htmlspecialchars($item['vehicle_name']) ?></small>
-                                    <small class="text-danger d-block mt-1">
-                                        Actual: <?= number_format($item['current_mileage']) ?> km
-                                        <?php if ($item['due_max'] !== null): ?>
-                                        | Límite: <?= number_format($item['due_max']) ?> km
+                                        <span class="badge <?= $severityInfo['badge'] ?> me-2"><?= htmlspecialchars($notification['title'] ?? 'Notificación') ?></span>
+                                        <?php if (empty($notification['is_read'])): ?>
+                                        <span class="badge bg-primary rounded-pill">Nueva</span>
                                         <?php endif; ?>
-                                    </small>
+                                    </div>
+                                    <small class="text-muted d-block"><?= htmlspecialchars($notification['message'] ?? '') ?></small>
+                                    <?php if ($createdAt !== ''): ?>
+                                    <small class="text-muted d-block mt-1"><i class="bi bi-clock me-1"></i><?= $createdAt ?></small>
+                                    <?php endif; ?>
                                 </div>
-                                <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-danger ms-2" title="Ver mantenimientos">
-                                    <i class="bi bi-eye"></i>
-                                </a>
+                                <div class="btn-group btn-group-sm ms-1" role="group" aria-label="Acciones notificación">
+                                    <?php if (!empty($notification['url'])): ?>
+                                    <a href="<?= htmlspecialchars($notification['url']) ?>" class="btn btn-outline-secondary" title="Ver"><i class="bi bi-eye"></i></a>
+                                    <?php endif; ?>
+                                    <?php if (empty($notification['is_read'])): ?>
+                                    <button type="button" class="btn btn-outline-success js-notification-mark-read" data-id="<?= htmlspecialchars($notification['id']) ?>" title="Marcar leída">
+                                        <i class="bi bi-check2"></i>
+                                    </button>
+                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-outline-danger js-notification-delete" data-id="<?= htmlspecialchars($notification['id']) ?>" title="Eliminar">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                         <?php endforeach; ?>
-
-                        <?php foreach ($maintenanceMileageAlertsDue as $item): ?>
-                        <div class="vehicle-item border-start border-4 border-warning">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center mb-1">
-                                        <strong class="me-2"><?= htmlspecialchars($item['plate']) ?></strong>
-                                        <span class="badge bg-warning text-dark rounded-pill">
-                                            <i class="bi bi-speedometer2 me-1"></i>Próximo mantenimiento
-                                        </span>
-                                    </div>
-                                    <small class="text-muted d-block"><?= htmlspecialchars($item['vehicle_name']) ?></small>
-                                    <small class="text-warning-emphasis d-block mt-1">
-                                        Actual: <?= number_format($item['current_mileage']) ?> km
-                                        <?php if ($item['due_min'] !== null): ?>
-                                        | Desde: <?= number_format($item['due_min']) ?> km
-                                        <?php endif; ?>
-                                    </small>
-                                </div>
-                                <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-warning ms-2" title="Ver mantenimientos">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                            </div>
-                        </div>
-                        <?php endforeach; ?>
-
-                        <?php if ($occupiedCount > 0): ?>
-                        <div class="dropdown-divider"></div>
-                        <h6 class="dropdown-header">Vehículos Ocupados (<?= $occupiedCount ?>)</h6>
                         <?php endif; ?>
-                        
-                        <?php foreach ($occupiedVehicles as $vehicle): 
-                            $status = $vehicle['status'] ?? 'unavailable';
-                            $statusInfo = $statusLabels[$status] ?? ['label' => 'Ocupado', 'icon' => 'dash-circle', 'class' => 'bg-secondary'];
-                            $activeRental = $activeRentalsMap[$vehicle['id']] ?? null;
-                        ?>
-                        <div class="vehicle-item">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center mb-1">
-                                        <strong class="me-2"><?= htmlspecialchars($vehicle['plate'] ?? 'Sin placa') ?></strong>
-                                        <span class="badge <?= $statusInfo['class'] ?> rounded-pill">
-                                            <i class="bi bi-<?= $statusInfo['icon'] ?> me-1"></i>
-                                            <?= $statusInfo['label'] ?>
-                                        </span>
-                                    </div>
-                                    <small class="text-muted d-block">
-                                        <?= htmlspecialchars(($vehicle['brand'] ?? '') . ' ' . ($vehicle['model'] ?? '')) ?>
-                                    </small>
-                                    <?php if ($activeRental): ?>
-                                    <small class="text-muted d-block mt-1">
-                                        <i class="bi bi-person me-1"></i>
-                                        <?= htmlspecialchars($activeRental['assigned_to'] ?? 'Sin asignar') ?>
-                                        <?php if (!empty($activeRental['departure_datetime'])): ?>
-                                        <span class="ms-2">
-                                            <i class="bi bi-clock me-1"></i>
-                                            <?= date('d/m H:i', strtotime($activeRental['departure_datetime'])) ?>
-                                        </span>
-                                        <?php endif; ?>
-                                    </small>
-                                    <?php if (!empty($activeRental['trip_type'])): 
-                                        $tripLabels = ['rental' => 'Renta', 'errand' => 'Diligencia', 'maintenance' => 'Mantenimiento', 'other' => 'Otro'];
-                                    ?>
-                                    <small class="text-info">
-                                        <i class="bi bi-tag me-1"></i>
-                                        <?= $tripLabels[$activeRental['trip_type']] ?? ucfirst($activeRental['trip_type']) ?>
-                                        <?php if (!empty($activeRental['destination'])): ?>
-                                        - <?= htmlspecialchars($activeRental['destination']) ?>
-                                        <?php endif; ?>
-                                    </small>
-                                    <?php endif; ?>
-                                    <?php endif; ?>
-                                </div>
-                                <a href="<?= BASE_URL ?>/vehicles.php?id=<?= htmlspecialchars($vehicle['id']) ?>" 
-                                   class="btn btn-sm btn-outline-primary ms-2" 
-                                   title="Ver detalles">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                            </div>
-                        </div>
-                        <?php endforeach; ?>
+
                         <div class="dropdown-divider"></div>
-                        <a class="dropdown-item text-center py-2" href="<?= BASE_URL ?>/rentals.php">
-                            <i class="bi bi-list-ul me-1"></i>Ver todas las salidas
-                        </a>
+                        <div class="px-3 py-2 d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary w-100 js-notification-mark-all-read">
+                                <i class="bi bi-check2-all me-1"></i>Marcar todas
+                            </button>
+                            <?php if ($isOwner): ?>
+                            <button type="button" class="btn btn-sm btn-outline-secondary js-notification-cleanup" title="Limpiar antiguas">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
-                <?php endif; ?>
+                <script>
+                (function() {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const endpoint = '<?= BASE_URL ?>/api/notifications.php';
+
+                    async function sendNotificationAction(payload) {
+                        const response = await fetch(endpoint, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        return response.json();
+                    }
+
+                    document.querySelectorAll('.js-notification-mark-read').forEach((btn) => {
+                        btn.addEventListener('click', async function(event) {
+                            event.preventDefault();
+                            const id = this.getAttribute('data-id');
+                            if (!id) return;
+
+                            const result = await sendNotificationAction({
+                                action: 'mark_read',
+                                notification_id: id,
+                                csrf_token: csrfToken
+                            });
+
+                            if (result.success) {
+                                window.location.reload();
+                            }
+                        });
+                    });
+
+                    document.querySelectorAll('.js-notification-delete').forEach((btn) => {
+                        btn.addEventListener('click', async function(event) {
+                            event.preventDefault();
+                            const id = this.getAttribute('data-id');
+                            if (!id) return;
+
+                            const result = await sendNotificationAction({
+                                action: 'delete',
+                                notification_id: id,
+                                csrf_token: csrfToken
+                            });
+
+                            if (result.success) {
+                                window.location.reload();
+                            }
+                        });
+                    });
+
+                    const markAllButton = document.querySelector('.js-notification-mark-all-read');
+                    if (markAllButton) {
+                        markAllButton.addEventListener('click', async function(event) {
+                            event.preventDefault();
+                            const result = await sendNotificationAction({
+                                action: 'mark_all_read',
+                                csrf_token: csrfToken
+                            });
+
+                            if (result.success) {
+                                window.location.reload();
+                            }
+                        });
+                    }
+
+                    const cleanupButton = document.querySelector('.js-notification-cleanup');
+                    if (cleanupButton) {
+                        cleanupButton.addEventListener('click', async function(event) {
+                            event.preventDefault();
+                            const result = await sendNotificationAction({
+                                action: 'cleanup',
+                                inactive_days: 45,
+                                csrf_token: csrfToken
+                            });
+
+                            if (result.success) {
+                                window.location.reload();
+                            }
+                        });
+                    }
+                })();
+                </script>
                 
                 <!-- User dropdown -->
                 <div class="dropdown user-dropdown">

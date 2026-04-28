@@ -7219,3 +7219,30 @@ Cada notificación debe incluir al menos:
 4. El bloqueo debe devolver un mensaje claro de negocio con kilometraje actual y límite de mantenimiento.
 5. La regla no bloquea diligencias (`errand`) ni operaciones de mantenimiento (`maintenance`), solo nuevas rentas (`rental`).
 
+### F. Fase 1 - Notificaciones Persistentes (Implementada)
+
+Se implementa una primera fase para evitar acumulación y habilitar gestión por usuario en la campana:
+
+1. Persistencia en `data/notifications.json` mediante `NotificationManager`.
+2. Sincronización de alertas operativas actuales:
+    - mantenimiento por km vencido (`maintenance_overdue_km`)
+    - próximo mantenimiento por km (`maintenance_due_km`)
+    - vehículo ocupado (`vehicle_occupied`)
+3. Dedupe por clave (`dedupe_key`) para no crear duplicados en cada render del header.
+4. Estado activo/inactivo de notificación para cerrar automáticamente alertas cuando deja de aplicar la condición.
+5. Gestión por usuario:
+    - marcar como leída
+    - marcar todas como leídas
+    - eliminar (ocultar) por usuario
+6. API dedicada `api/notifications.php` con acciones:
+    - `list`
+    - `mark_read`
+    - `mark_all_read`
+    - `delete`
+    - `cleanup`
+7. Limpieza anti-acumulación:
+    - limpieza automática de notificaciones inactivas antiguas
+    - botón de limpieza global (owner) desde la campana
+
+> Nota: El envío por correo y preferencias avanzadas de eventos se deja para la siguiente fase.
+
