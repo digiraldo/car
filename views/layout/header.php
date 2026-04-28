@@ -777,6 +777,13 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                         <span>Dashboard</span>
                     </a>
                 </li>
+
+                <li>
+                    <a href="<?= BASE_URL ?>/notifications.php" class="<?= basename($_SERVER['PHP_SELF']) === 'notifications.php' ? 'active' : '' ?>" data-tooltip="Notificaciones">
+                        <i class="bi bi-bell"></i>
+                        <span>Notificaciones</span>
+                    </a>
+                </li>
                 
                 <li>
                     <a href="<?= BASE_URL ?>/vehicles.php" class="<?= basename($_SERVER['PHP_SELF']) === 'vehicles.php' ? 'active' : '' ?>" data-tooltip="Vehículos">
@@ -1061,6 +1068,11 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
 
                         <div class="dropdown-divider"></div>
                         <div class="px-3 py-2 d-flex gap-2">
+                            <a href="<?= BASE_URL ?>/notifications.php" class="btn btn-sm btn-outline-dark w-100">
+                                <i class="bi bi-list me-1"></i>Ver centro
+                            </a>
+                        </div>
+                        <div class="px-3 pb-2 d-flex gap-2">
                             <button type="button" class="btn btn-sm btn-outline-primary w-100 js-notification-mark-all-read">
                                 <i class="bi bi-check2-all me-1"></i>Marcar todas
                             </button>

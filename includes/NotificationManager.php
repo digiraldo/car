@@ -10,10 +10,12 @@ class NotificationManager
 {
     private JsonHandler $jsonHandler;
     private string $dataFile = 'notifications';
+    private TripConfigManager $tripConfigManager;
 
     public function __construct()
     {
         $this->jsonHandler = new JsonHandler();
+        $this->tripConfigManager = new TripConfigManager();
         $this->jsonHandler->createIfNotExists($this->dataFile);
     }
 
@@ -129,11 +131,32 @@ class NotificationManager
      */
     public function listForUser(string $userId, int $limit = 20, bool $onlyUnread = false): array
     {
+        $result = $this->listForUserAdvanced($userId, [
+            'page' => 1,
+            'per_page' => $limit,
+            'read_status' => $onlyUnread ? 'unread' : 'all'
+        ]);
+
+        return $result['items'];
+    }
+
+    /**
+     * Lista notificaciones con filtros y paginación.
+     */
+    public function listForUserAdvanced(string $userId, array $options = []): array
+    {
         $all = $this->getAll();
         $nowTs = time();
+        $page = max(1, (int)($options['page'] ?? 1));
+        $perPage = max(1, min(100, (int)($options['per_page'] ?? 20)));
+        $readStatus = (string)($options['read_status'] ?? 'all');
+        $severityFilter = trim((string)($options['severity'] ?? ''));
+        $typeFilter = trim((string)($options['type'] ?? ''));
+        $onlyActive = !isset($options['only_active']) || (bool)$options['only_active'];
+        $search = mb_strtolower(trim((string)($options['search'] ?? '')));
 
-        $filtered = array_filter($all, function ($item) use ($userId, $onlyUnread, $nowTs) {
-            if (($item['active'] ?? true) !== true) {
+        $filtered = array_filter($all, function ($item) use ($userId, $readStatus, $severityFilter, $typeFilter, $onlyActive, $search, $nowTs) {
+            if ($onlyActive && ($item['active'] ?? true) !== true) {
                 return false;
             }
 
@@ -149,8 +172,32 @@ class NotificationManager
             $readBy = $item['read_by'] ?? [];
             $isRead = in_array($userId, $readBy, true);
 
-            if ($onlyUnread && $isRead) {
+            if ($readStatus === 'unread' && $isRead) {
                 return false;
+            }
+
+            if ($readStatus === 'read' && !$isRead) {
+                return false;
+            }
+
+            if ($severityFilter !== '' && ($item['severity'] ?? '') !== $severityFilter) {
+                return false;
+            }
+
+            if ($typeFilter !== '' && ($item['type'] ?? '') !== $typeFilter) {
+                return false;
+            }
+
+            if ($search !== '') {
+                $haystack = mb_strtolower(
+                    trim((string)($item['title'] ?? '')) . ' ' .
+                    trim((string)($item['message'] ?? '')) . ' ' .
+                    trim((string)($item['type'] ?? ''))
+                );
+
+                if (mb_strpos($haystack, $search) === false) {
+                    return false;
+                }
             }
 
             return true;
@@ -170,13 +217,25 @@ class NotificationManager
             return $tb <=> $ta;
         });
 
-        $filtered = array_slice($filtered, 0, max(1, $limit));
+        $total = count($filtered);
+        $offset = ($page - 1) * $perPage;
+        $paged = array_slice($filtered, $offset, $perPage);
 
-        return array_map(function ($item) use ($userId) {
+        $items = array_map(function ($item) use ($userId) {
             $readBy = $item['read_by'] ?? [];
             $item['is_read'] = in_array($userId, $readBy, true);
             return $item;
-        }, $filtered);
+        }, $paged);
+
+        return [
+            'items' => $items,
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'total_pages' => (int)ceil($total / $perPage)
+            ]
+        ];
     }
 
     public function countUnreadForUser(string $userId): int
@@ -187,6 +246,39 @@ class NotificationManager
     public function markRead(string $notificationId, string $userId): array
     {
         return $this->updateUserListField($notificationId, $userId, 'read_by', 'Notificación marcada como leída');
+    }
+
+    public function markUnread(string $notificationId, string $userId): array
+    {
+        $all = $this->getAll();
+        $found = false;
+        $now = date('c');
+
+        foreach ($all as &$item) {
+            if (($item['id'] ?? '') !== $notificationId) {
+                continue;
+            }
+
+            $readBy = $item['read_by'] ?? [];
+            $readBy = array_values(array_filter($readBy, function ($id) use ($userId) {
+                return $id !== $userId;
+            }));
+            $item['read_by'] = $readBy;
+            $item['updated_at'] = $now;
+            $found = true;
+            break;
+        }
+
+        if (!$found) {
+            return ['success' => false, 'message' => 'Notificación no encontrada'];
+        }
+
+        $this->saveAll($all);
+
+        return [
+            'success' => true,
+            'message' => 'Notificación marcada como no leída'
+        ];
     }
 
     public function markAllRead(string $userId): array
@@ -228,6 +320,42 @@ class NotificationManager
     public function deleteForUser(string $notificationId, string $userId): array
     {
         return $this->updateUserListField($notificationId, $userId, 'deleted_by', 'Notificación eliminada');
+    }
+
+    public function deleteReadForUser(string $userId): array
+    {
+        $all = $this->getAll();
+        $updated = 0;
+        $now = date('c');
+
+        foreach ($all as &$item) {
+            if (($item['active'] ?? true) !== true) {
+                continue;
+            }
+
+            $readBy = $item['read_by'] ?? [];
+            if (!in_array($userId, $readBy, true)) {
+                continue;
+            }
+
+            $deletedBy = $item['deleted_by'] ?? [];
+            if (!in_array($userId, $deletedBy, true)) {
+                $deletedBy[] = $userId;
+                $item['deleted_by'] = array_values(array_unique($deletedBy));
+                $item['updated_at'] = $now;
+                $updated++;
+            }
+        }
+
+        if ($updated > 0) {
+            $this->saveAll($all);
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Notificaciones leídas eliminadas',
+            'updated_count' => $updated
+        ];
     }
 
     /**
@@ -373,6 +501,7 @@ class NotificationManager
                     'last_seen_at' => $now,
                     'expires_at' => null
                 ];
+                $this->sendEmailIfConfigured($all[array_key_last($all)]);
                 $created++;
             }
         }
@@ -412,5 +541,79 @@ class NotificationManager
     private function saveAll(array $items): bool
     {
         return $this->jsonHandler->write($this->dataFile, array_values($items));
+    }
+
+    private function sendEmailIfConfigured(array $notification): void
+    {
+        $config = $this->tripConfigManager->getConfig();
+        $enabled = (bool)($config['notifications_email_enabled'] ?? false);
+        if (!$enabled) {
+            return;
+        }
+
+        $endpoint = trim((string)($config['notifications_wp_postsmtp_endpoint'] ?? ''));
+        $recipient = trim((string)($config['notifications_email_recipient'] ?? ''));
+        if ($endpoint === '' || $recipient === '' || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        $eventsRaw = (string)($config['notifications_email_events'] ?? 'maintenance_overdue_km');
+        $allowedEvents = array_values(array_filter(array_map('trim', explode(',', $eventsRaw))));
+        $type = (string)($notification['type'] ?? '');
+        if (!in_array($type, $allowedEvents, true)) {
+            return;
+        }
+
+        $payload = [
+            'to' => $recipient,
+            'subject' => '[CarTracker] ' . ($notification['title'] ?? 'Notificación'),
+            'message' => ($notification['message'] ?? '') . "\n\n" .
+                'Tipo: ' . $type . "\n" .
+                'Fecha: ' . ($notification['created_at'] ?? date('c')) . "\n" .
+                (!empty($notification['url']) ? ('Enlace: ' . $notification['url']) : ''),
+            'meta' => [
+                'notification_id' => $notification['id'] ?? null,
+                'source' => 'cartracker',
+                'type' => $type,
+                'severity' => $notification['severity'] ?? 'info'
+            ]
+        ];
+
+        $token = trim((string)($config['notifications_wp_postsmtp_token'] ?? ''));
+        $headers = ['Content-Type: application/json'];
+        if ($token !== '') {
+            $headers[] = 'Authorization: Bearer ' . $token;
+        }
+
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        if ($body === false) {
+            return;
+        }
+
+        // Intento con cURL; fallback a stream context.
+        if (function_exists('curl_init')) {
+            $ch = curl_init($endpoint);
+            if ($ch !== false) {
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+                curl_exec($ch);
+                curl_close($ch);
+                return;
+            }
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => implode("\r\n", $headers),
+                'content' => $body,
+                'timeout' => 8
+            ]
+        ]);
+
+        @file_get_contents($endpoint, false, $context);
     }
 }

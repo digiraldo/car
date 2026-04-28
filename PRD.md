@@ -7246,3 +7246,32 @@ Se implementa una primera fase para evitar acumulación y habilitar gestión por
 
 > Nota: El envío por correo y preferencias avanzadas de eventos se deja para la siguiente fase.
 
+### G. Fase 2 - Centro de Notificaciones + Integración Post SMTP (Implementada)
+
+Se implementa una segunda fase orientada a operación diaria y limpieza activa:
+
+1. Nueva vista `notifications.php` (Centro de Notificaciones) con:
+    - filtros por estado (todas/sin leer/leídas)
+    - filtro por severidad
+    - filtro por tipo y texto libre
+    - paginación
+2. Acciones individuales:
+    - marcar leída
+    - marcar no leída
+    - eliminar
+3. Acciones masivas:
+    - marcar todas como leídas
+    - eliminar leídas
+4. API `api/notifications.php` extendida con:
+    - `mark_unread`
+    - `delete_read`
+    - soporte de filtros + paginación en `list`
+5. Navegación:
+    - acceso al centro desde sidebar y dropdown de campana
+6. Integración de correo con WordPress Post SMTP (puente por endpoint):
+    - configuración en `settings.php` y `trip_config.json`
+    - campos: habilitar envío, destinatario, eventos, endpoint y token
+    - envío automático cuando se crea una notificación de tipo permitido
+
+> Recomendación técnica: usar un endpoint autenticado en WordPress (REST) que reciba payload JSON y delegue el envío al plugin Post SMTP.
+

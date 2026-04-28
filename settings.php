@@ -36,6 +36,11 @@ $vehicleExpenses = $config['vehicle_expenses'] ?? [];
 $allowCustomDestination = $config['allow_custom_destination'] ?? true;
 $allowCustomPurpose = $config['allow_custom_purpose'] ?? true;
 $blockRentalsOnOverdueMaintenanceKm = $config['block_rentals_on_overdue_maintenance_km'] ?? false;
+$notificationsEmailEnabled = $config['notifications_email_enabled'] ?? false;
+$notificationsEmailRecipient = $config['notifications_email_recipient'] ?? '';
+$notificationsEmailEvents = $config['notifications_email_events'] ?? 'maintenance_overdue_km';
+$notificationsWpPostSmtpEndpoint = $config['notifications_wp_postsmtp_endpoint'] ?? '';
+$notificationsWpPostSmtpToken = $config['notifications_wp_postsmtp_token'] ?? '';
 
 // Procesar acciones POST
 $message = '';
@@ -90,7 +95,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result = $tripConfigManager->updateConfig([
                     'allow_custom_destination' => isset($_POST['allow_custom_destination']),
                     'allow_custom_purpose' => isset($_POST['allow_custom_purpose']),
-                    'block_rentals_on_overdue_maintenance_km' => isset($_POST['block_rentals_on_overdue_maintenance_km'])
+                    'block_rentals_on_overdue_maintenance_km' => isset($_POST['block_rentals_on_overdue_maintenance_km']),
+                    'notifications_email_enabled' => isset($_POST['notifications_email_enabled']),
+                    'notifications_email_recipient' => trim((string)($_POST['notifications_email_recipient'] ?? '')),
+                    'notifications_email_events' => trim((string)($_POST['notifications_email_events'] ?? '')),
+                    'notifications_wp_postsmtp_endpoint' => trim((string)($_POST['notifications_wp_postsmtp_endpoint'] ?? '')),
+                    'notifications_wp_postsmtp_token' => trim((string)($_POST['notifications_wp_postsmtp_token'] ?? ''))
                 ]);
                 $message = $result['message'];
                 $messageType = $result['success'] ? 'success' : 'danger';
@@ -106,6 +116,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $allowCustomDestination = $config['allow_custom_destination'] ?? true;
             $allowCustomPurpose = $config['allow_custom_purpose'] ?? true;
             $blockRentalsOnOverdueMaintenanceKm = $config['block_rentals_on_overdue_maintenance_km'] ?? false;
+            $notificationsEmailEnabled = $config['notifications_email_enabled'] ?? false;
+            $notificationsEmailRecipient = $config['notifications_email_recipient'] ?? '';
+            $notificationsEmailEvents = $config['notifications_email_events'] ?? 'maintenance_overdue_km';
+            $notificationsWpPostSmtpEndpoint = $config['notifications_wp_postsmtp_endpoint'] ?? '';
+            $notificationsWpPostSmtpToken = $config['notifications_wp_postsmtp_token'] ?? '';
         }
     }
 }
@@ -386,6 +401,48 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <small class="text-muted">Si está activo, no se podrá registrar una nueva renta cuando el vehículo superó el km máximo de próximo mantenimiento.</small>
                                     </label>
                                 </div>
+                            </div>
+
+                            <div class="col-md-12">
+                                <hr>
+                                <h6 class="mb-3"><i class="bi bi-envelope me-2 text-primary"></i>Notificaciones por Correo (WordPress Post SMTP)</h6>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="form-check form-switch mb-3">
+                                    <input type="checkbox" class="form-check-input" name="notifications_email_enabled"
+                                           id="notificationsEmailEnabled" <?= $notificationsEmailEnabled ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="notificationsEmailEnabled">
+                                        <strong>Habilitar envío por correo</strong>
+                                        <br>
+                                        <small class="text-muted">Usa tu endpoint de WordPress con Post SMTP para despachar alertas.</small>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="notificationsEmailRecipient" class="form-label">Correo destinatario especial</label>
+                                <input type="email" class="form-control" name="notifications_email_recipient" id="notificationsEmailRecipient"
+                                       value="<?= htmlspecialchars($notificationsEmailRecipient) ?>" placeholder="alertas@tuempresa.com">
+                            </div>
+
+                            <div class="col-md-12">
+                                <label for="notificationsEmailEvents" class="form-label">Eventos a enviar (separados por coma)</label>
+                                <input type="text" class="form-control" name="notifications_email_events" id="notificationsEmailEvents"
+                                       value="<?= htmlspecialchars($notificationsEmailEvents) ?>" placeholder="maintenance_overdue_km,maintenance_due_km">
+                                <small class="text-muted">Ejemplos: <code>maintenance_overdue_km</code>, <code>maintenance_due_km</code>, <code>vehicle_occupied</code>.</small>
+                            </div>
+
+                            <div class="col-md-8">
+                                <label for="notificationsWpPostSmtpEndpoint" class="form-label">Endpoint WordPress/Post SMTP</label>
+                                <input type="url" class="form-control" name="notifications_wp_postsmtp_endpoint" id="notificationsWpPostSmtpEndpoint"
+                                       value="<?= htmlspecialchars($notificationsWpPostSmtpEndpoint) ?>" placeholder="https://tu-sitio.com/wp-json/...">
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="notificationsWpPostSmtpToken" class="form-label">Token (opcional)</label>
+                                <input type="text" class="form-control" name="notifications_wp_postsmtp_token" id="notificationsWpPostSmtpToken"
+                                       value="<?= htmlspecialchars($notificationsWpPostSmtpToken) ?>" placeholder="Bearer token">
                             </div>
                         </div>
                         

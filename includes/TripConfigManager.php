@@ -15,7 +15,12 @@ class TripConfigManager
         'vehicle_expenses' => [],
         'allow_custom_destination' => true,
         'allow_custom_purpose' => true,
-        'block_rentals_on_overdue_maintenance_km' => false
+        'block_rentals_on_overdue_maintenance_km' => false,
+        'notifications_email_enabled' => false,
+        'notifications_email_recipient' => '',
+        'notifications_email_events' => 'maintenance_overdue_km',
+        'notifications_wp_postsmtp_endpoint' => '',
+        'notifications_wp_postsmtp_token' => ''
     ];
 
     public function __construct()
@@ -292,6 +297,26 @@ class TripConfigManager
 
         if (isset($newConfig['block_rentals_on_overdue_maintenance_km'])) {
             $config['block_rentals_on_overdue_maintenance_km'] = (bool) $newConfig['block_rentals_on_overdue_maintenance_km'];
+        }
+
+        if (isset($newConfig['notifications_email_enabled'])) {
+            $config['notifications_email_enabled'] = (bool) $newConfig['notifications_email_enabled'];
+        }
+
+        if (isset($newConfig['notifications_email_recipient'])) {
+            $config['notifications_email_recipient'] = trim((string)$newConfig['notifications_email_recipient']);
+        }
+
+        if (isset($newConfig['notifications_email_events'])) {
+            $config['notifications_email_events'] = trim((string)$newConfig['notifications_email_events']);
+        }
+
+        if (isset($newConfig['notifications_wp_postsmtp_endpoint'])) {
+            $config['notifications_wp_postsmtp_endpoint'] = trim((string)$newConfig['notifications_wp_postsmtp_endpoint']);
+        }
+
+        if (isset($newConfig['notifications_wp_postsmtp_token'])) {
+            $config['notifications_wp_postsmtp_token'] = trim((string)$newConfig['notifications_wp_postsmtp_token']);
         }
         
         if ($this->saveConfig($config)) {

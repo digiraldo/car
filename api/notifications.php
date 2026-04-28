@@ -5,8 +5,10 @@
  * Endpoints:
  * - POST action=list
  * - POST action=mark_read
+ * - POST action=mark_unread
  * - POST action=mark_all_read
  * - POST action=delete
+ * - POST action=delete_read
  * - POST action=cleanup
  */
 
@@ -54,17 +56,31 @@ $userId = (string)$_SESSION['user_id'];
 
 switch ($action) {
     case 'list':
-        $limit = (int)($input['limit'] ?? 20);
-        $limit = max(1, min(100, $limit));
-        $onlyUnread = (bool)($input['only_unread'] ?? false);
+        $page = (int)($input['page'] ?? 1);
+        $perPage = (int)($input['per_page'] ?? ($input['limit'] ?? 20));
+        $readStatus = (string)($input['read_status'] ?? 'all');
+        if ((bool)($input['only_unread'] ?? false)) {
+            $readStatus = 'unread';
+        }
 
-        $notifications = $notificationManager->listForUser($userId, $limit, $onlyUnread);
+        $list = $notificationManager->listForUserAdvanced($userId, [
+            'page' => $page,
+            'per_page' => $perPage,
+            'read_status' => $readStatus,
+            'severity' => (string)($input['severity'] ?? ''),
+            'type' => (string)($input['type'] ?? ''),
+            'search' => (string)($input['search'] ?? ''),
+            'only_active' => !isset($input['only_active']) || (bool)$input['only_active']
+        ]);
+
+        $notifications = $list['items'];
         $unreadCount = $notificationManager->countUnreadForUser($userId);
 
         sendJsonResponse([
             'success' => true,
             'notifications' => $notifications,
-            'unread_count' => $unreadCount
+            'unread_count' => $unreadCount,
+            'pagination' => $list['pagination']
         ]);
         break;
 
@@ -91,6 +107,20 @@ switch ($action) {
         sendJsonResponse($result);
         break;
 
+    case 'mark_unread':
+        if (!validateCsrfToken((string)($input['csrf_token'] ?? ''))) {
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+
+        $id = trim((string)($input['notification_id'] ?? ''));
+        if ($id === '') {
+            sendJsonResponse(['success' => false, 'message' => 'notification_id es requerido'], 400);
+        }
+
+        $result = $notificationManager->markUnread($id, $userId);
+        sendJsonResponse($result, $result['success'] ? 200 : 404);
+        break;
+
     case 'delete':
         if (!validateCsrfToken((string)($input['csrf_token'] ?? ''))) {
             sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
@@ -103,6 +133,15 @@ switch ($action) {
 
         $result = $notificationManager->deleteForUser($id, $userId);
         sendJsonResponse($result, $result['success'] ? 200 : 404);
+        break;
+
+    case 'delete_read':
+        if (!validateCsrfToken((string)($input['csrf_token'] ?? ''))) {
+            sendJsonResponse(['success' => false, 'message' => 'Token de seguridad inválido'], 403);
+        }
+
+        $result = $notificationManager->deleteReadForUser($userId);
+        sendJsonResponse($result);
         break;
 
     case 'cleanup':
