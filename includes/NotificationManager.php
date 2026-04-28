@@ -623,6 +623,9 @@ class NotificationManager
 
     private function dispatchEmailPayload(string $endpoint, string $token, array $payload): array
     {
+        $config = $this->tripConfigManager->getConfig();
+        $allowSelfSignedSsl = (bool)($config['notifications_allow_self_signed_ssl'] ?? false);
+
         $headers = ['Content-Type: application/json'];
         if ($token !== '') {
             $headers[] = 'Authorization: Bearer ' . $token;
@@ -642,6 +645,10 @@ class NotificationManager
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
                 curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+                if ($allowSelfSignedSsl) {
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+                }
                 $response = curl_exec($ch);
                 $errno = curl_errno($ch);
                 $error = curl_error($ch);
@@ -649,6 +656,13 @@ class NotificationManager
                 curl_close($ch);
 
                 if ($errno !== 0) {
+                    if (stripos($error, 'self-signed certificate') !== false) {
+                        return [
+                            'success' => false,
+                            'message' => 'Error de conexión cURL: certificado SSL autofirmado. Activa la opción "Permitir SSL autofirmado (solo local)" o usa HTTP en localhost.'
+                        ];
+                    }
+
                     return ['success' => false, 'message' => 'Error de conexión cURL: ' . $error];
                 }
 
@@ -674,6 +688,11 @@ class NotificationManager
                 'header' => implode("\r\n", $headers),
                 'content' => $body,
                 'timeout' => 8
+            ],
+            'ssl' => [
+                'verify_peer' => !$allowSelfSignedSsl,
+                'verify_peer_name' => !$allowSelfSignedSsl,
+                'allow_self_signed' => $allowSelfSignedSsl
             ]
         ]);
 

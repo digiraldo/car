@@ -42,6 +42,7 @@ $notificationsEmailRecipient = $config['notifications_email_recipient'] ?? '';
 $notificationsEmailEvents = $config['notifications_email_events'] ?? 'maintenance_overdue_km';
 $notificationsWpPostSmtpEndpoint = $config['notifications_wp_postsmtp_endpoint'] ?? '';
 $notificationsWpPostSmtpToken = $config['notifications_wp_postsmtp_token'] ?? '';
+$notificationsAllowSelfSignedSsl = $config['notifications_allow_self_signed_ssl'] ?? false;
 
 // Procesar acciones POST
 $message = '';
@@ -101,7 +102,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'notifications_email_recipient' => trim((string)($_POST['notifications_email_recipient'] ?? '')),
                     'notifications_email_events' => trim((string)($_POST['notifications_email_events'] ?? '')),
                     'notifications_wp_postsmtp_endpoint' => trim((string)($_POST['notifications_wp_postsmtp_endpoint'] ?? '')),
-                    'notifications_wp_postsmtp_token' => trim((string)($_POST['notifications_wp_postsmtp_token'] ?? ''))
+                    'notifications_wp_postsmtp_token' => trim((string)($_POST['notifications_wp_postsmtp_token'] ?? '')),
+                    'notifications_allow_self_signed_ssl' => isset($_POST['notifications_allow_self_signed_ssl'])
                 ]);
                 $message = $result['message'];
                 $messageType = $result['success'] ? 'success' : 'danger';
@@ -128,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notificationsEmailEvents = $config['notifications_email_events'] ?? 'maintenance_overdue_km';
             $notificationsWpPostSmtpEndpoint = $config['notifications_wp_postsmtp_endpoint'] ?? '';
             $notificationsWpPostSmtpToken = $config['notifications_wp_postsmtp_token'] ?? '';
+            $notificationsAllowSelfSignedSsl = $config['notifications_allow_self_signed_ssl'] ?? false;
         }
     }
 }
@@ -451,6 +454,18 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <label for="notificationsWpPostSmtpToken" class="form-label">Token (opcional)</label>
                                 <input type="text" class="form-control" name="notifications_wp_postsmtp_token" id="notificationsWpPostSmtpToken"
                                        value="<?= htmlspecialchars($notificationsWpPostSmtpToken) ?>" placeholder="Bearer token">
+                            </div>
+
+                            <div class="col-md-12">
+                                <div class="form-check form-switch mt-2">
+                                    <input type="checkbox" class="form-check-input" name="notifications_allow_self_signed_ssl"
+                                           id="notificationsAllowSelfSignedSsl" <?= $notificationsAllowSelfSignedSsl ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="notificationsAllowSelfSignedSsl">
+                                        <strong>Permitir SSL autofirmado (solo local)</strong>
+                                        <br>
+                                        <small class="text-muted">Activa esto solo en desarrollo (localhost) cuando WordPress use certificado self-signed. En producción mantenlo desactivado.</small>
+                                    </label>
+                                </div>
                             </div>
 
                             <div class="col-md-12">

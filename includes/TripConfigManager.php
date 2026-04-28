@@ -20,7 +20,8 @@ class TripConfigManager
         'notifications_email_recipient' => '',
         'notifications_email_events' => 'maintenance_overdue_km',
         'notifications_wp_postsmtp_endpoint' => '',
-        'notifications_wp_postsmtp_token' => ''
+        'notifications_wp_postsmtp_token' => '',
+        'notifications_allow_self_signed_ssl' => false
     ];
 
     public function __construct()
@@ -317,6 +318,10 @@ class TripConfigManager
 
         if (isset($newConfig['notifications_wp_postsmtp_token'])) {
             $config['notifications_wp_postsmtp_token'] = trim((string)$newConfig['notifications_wp_postsmtp_token']);
+        }
+
+        if (isset($newConfig['notifications_allow_self_signed_ssl'])) {
+            $config['notifications_allow_self_signed_ssl'] = (bool) $newConfig['notifications_allow_self_signed_ssl'];
         }
         
         if ($this->saveConfig($config)) {
