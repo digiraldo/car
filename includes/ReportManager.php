@@ -144,8 +144,8 @@ class ReportManager
             'km_total' => 0,
             'revenue' => 0,
             'expenses' => 0,
-            'by_type' => ['rental' => 0, 'errand' => 0, 'other' => 0],
-            'by_status' => ['in_progress' => 0, 'returned' => 0, 'cancelled' => 0]
+            'by_type' => ['rental' => 0, 'errand' => 0, 'maintenance' => 0, 'other' => 0],
+            'by_status' => ['active' => 0, 'in_progress' => 0, 'returned' => 0, 'cancelled' => 0]
         ];
         
         foreach ($filteredRentals as $rental) {
@@ -180,11 +180,21 @@ class ReportManager
             ];
             
             // Acumular totales
+            $tripType = $rental['trip_type'] ?? 'other';
+            if (!isset($totals['by_type'][$tripType])) {
+                $totals['by_type'][$tripType] = 0;
+            }
+
+            $status = $rental['status'] ?? 'in_progress';
+            if (!isset($totals['by_status'][$status])) {
+                $totals['by_status'][$status] = 0;
+            }
+
             $totals['count']++;
             $totals['km_total'] += $kmTraveled;
             $totals['revenue'] += $totalAmount;
-            $totals['by_type'][$rental['trip_type'] ?? 'other']++;
-            $totals['by_status'][$rental['status'] ?? 'in_progress']++;
+            $totals['by_type'][$tripType]++;
+            $totals['by_status'][$status]++;
         }
         
         return [
@@ -674,12 +684,13 @@ class ReportManager
             ],
             'operations' => [
                 'total_trips' => $rentalsReport['totals']['count'],
-                'rentals' => $rentalsReport['totals']['by_type']['rental'],
-                'errands' => $rentalsReport['totals']['by_type']['errand'],
-                'other' => $rentalsReport['totals']['by_type']['other'],
-                'completed' => $rentalsReport['totals']['by_status']['returned'],
-                'in_progress' => $rentalsReport['totals']['by_status']['in_progress'],
-                'cancelled' => $rentalsReport['totals']['by_status']['cancelled']
+                'rentals' => $rentalsReport['totals']['by_type']['rental'] ?? 0,
+                'errands' => $rentalsReport['totals']['by_type']['errand'] ?? 0,
+                'maintenances' => $rentalsReport['totals']['by_type']['maintenance'] ?? 0,
+                'other' => $rentalsReport['totals']['by_type']['other'] ?? 0,
+                'completed' => $rentalsReport['totals']['by_status']['returned'] ?? 0,
+                'in_progress' => ($rentalsReport['totals']['by_status']['in_progress'] ?? 0) + ($rentalsReport['totals']['by_status']['active'] ?? 0),
+                'cancelled' => $rentalsReport['totals']['by_status']['cancelled'] ?? 0
             ],
             'financial' => [
                 'total_income' => $costsReport['totals']['total_income'],
@@ -734,7 +745,15 @@ class ReportManager
             foreach (array_keys($report['columns']) as $key) {
                 $value = $row[$key] ?? '';
                 // Formatear números
-                if (is_numeric($value) && strpos($key, 'cost') !== false || strpos($key, 'income') !== false || strpos($key, 'balance') !== false || strpos($key, 'total') !== false || strpos($key, 'rate') !== false) {
+                if (
+                    is_numeric($value) && (
+                        strpos($key, 'cost') !== false ||
+                        strpos($key, 'income') !== false ||
+                        strpos($key, 'balance') !== false ||
+                        strpos($key, 'total') !== false ||
+                        strpos($key, 'rate') !== false
+                    )
+                ) {
                     $value = number_format($value, 2);
                 }
                 $csvRow[] = $value;
@@ -794,6 +813,7 @@ class ReportManager
         $labels = [
             'rental' => 'Renta',
             'errand' => 'Diligencia',
+            'maintenance' => 'Mantenimiento',
             'other' => 'Otro'
         ];
         return $labels[$type] ?? $type;
@@ -802,6 +822,7 @@ class ReportManager
     private function getStatusLabel(string $status): string
     {
         $labels = [
+            'active' => 'En progreso',
             'in_progress' => 'En progreso',
             'returned' => 'Completado',
             'cancelled' => 'Cancelado',

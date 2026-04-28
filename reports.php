@@ -1028,6 +1028,7 @@ document.addEventListener('DOMContentLoaded', function() {
             'rented': '<span class="badge bg-primary"><i class="bi bi-key me-1"></i>En uso</span>',
             'maintenance': '<span class="badge bg-warning text-dark"><i class="bi bi-tools me-1"></i>Mantenimiento</span>',
             'unavailable': '<span class="badge bg-secondary"><i class="bi bi-x-circle me-1"></i>No disponible</span>',
+            'active': '<span class="badge bg-info"><i class="bi bi-hourglass-split me-1"></i>En progreso</span>',
             'in_progress': '<span class="badge bg-info"><i class="bi bi-hourglass-split me-1"></i>En progreso</span>',
             'returned': '<span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Completado</span>',
             'cancelled': '<span class="badge bg-danger"><i class="bi bi-x-lg me-1"></i>Cancelado</span>',
@@ -1042,9 +1043,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const badges = {
             'preventive': '<span class="badge bg-success"><i class="bi bi-shield-check me-1"></i>Preventivo</span>',
             'corrective': '<span class="badge bg-warning text-dark"><i class="bi bi-wrench me-1"></i>Correctivo</span>',
+            'inspection': '<span class="badge bg-info text-dark"><i class="bi bi-search me-1"></i>Inspección</span>',
             'emergency': '<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Emergencia</span>',
             'Preventivo': '<span class="badge bg-success"><i class="bi bi-shield-check me-1"></i>Preventivo</span>',
             'Correctivo': '<span class="badge bg-warning text-dark"><i class="bi bi-wrench me-1"></i>Correctivo</span>',
+            'Inspección': '<span class="badge bg-info text-dark"><i class="bi bi-search me-1"></i>Inspección</span>',
             'Emergencia': '<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Emergencia</span>'
         };
         return badges[type] || `<span class="badge bg-secondary">${type}</span>`;
