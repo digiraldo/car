@@ -845,6 +845,15 @@ $roleName = $roleNames[$contextualRole] ?? 'Usuario';
                     </a>
                 </li>
                 <?php endif; ?>
+
+                <?php if ($isOwner): ?>
+                <li>
+                    <a href="<?= BASE_URL ?>/editorjson.php" class="<?= basename($_SERVER['PHP_SELF']) === 'editorjson.php' ? 'active' : '' ?>" data-tooltip="Editor JSON">
+                        <i class="bi bi-filetype-json"></i>
+                        <span>Editor JSON</span>
+                    </a>
+                </li>
+                <?php endif; ?>
                 
                 <?php if ($isOwner || $contextualRole === 'primary_admin'): ?>
                 <li>

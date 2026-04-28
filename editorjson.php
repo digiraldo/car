@@ -1,0 +1,422 @@
+<?php
+/**
+ * editorjson.php - Editor gráfico de data/rentals.json (solo Owner)
+ */
+
+require_once __DIR__ . '/config.php';
+
+Middleware::requireAuth();
+Middleware::requireRole('owner');
+
+$pageTitle = 'Editor JSON de Salidas';
+include ROOT_PATH . '/views/layout/header.php';
+?>
+
+<div class="container-fluid py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="bi bi-filetype-json me-2"></i>Editor JSON de Salidas
+            </h1>
+            <p class="text-muted mb-0">Edición total de <strong>data/rentals.json</strong> con trazabilidad y orden por fecha de salida.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary" onclick="loadRecords()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Recargar
+            </button>
+            <button class="btn btn-outline-primary" onclick="openBulkEditor()">
+                <i class="bi bi-pencil-square me-1"></i>Editar Archivo Completo
+            </button>
+            <button class="btn btn-primary" onclick="openRecordEditor('create')">
+                <i class="bi bi-plus-lg me-1"></i>Nuevo Registro
+            </button>
+        </div>
+    </div>
+
+    <div id="alertContainer"></div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body py-3 d-flex flex-wrap gap-3 align-items-center justify-content-between">
+            <div>
+                <span class="badge bg-primary" id="recordsCount">0 registros</span>
+                <span class="badge bg-secondary" id="lastLoadTime">Sin cargar</span>
+            </div>
+            <small class="text-muted">Orden: fecha/hora de salida más reciente primero.</small>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="editorTable" class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Salida</th>
+                            <th>Retorno</th>
+                            <th>ID</th>
+                            <th>Tipo</th>
+                            <th>Vehículo</th>
+                            <th>Área</th>
+                            <th>Estado</th>
+                            <th>Km</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="recordEditorModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="recordEditorTitle">
+                    <i class="bi bi-pencil-square me-2"></i>Editar Registro
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info small">
+                    Puedes editar todos los parámetros del registro como JSON. Mantén una estructura válida.
+                </div>
+                <textarea id="recordJsonTextarea" class="form-control" rows="22" spellcheck="false"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="saveRecordBtn" onclick="saveRecordJson()">
+                    <i class="bi bi-check-lg me-1"></i>Guardar Registro
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="bulkEditorModal" tabindex="-1">
+    <div class="modal-dialog modal-fullscreen">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-braces-asterisk me-2"></i>Edición Completa de rentals.json
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning small">
+                    Modo avanzado: este editor reemplaza el contenido completo del archivo.
+                </div>
+                <textarea id="bulkJsonTextarea" class="form-control" rows="30" spellcheck="false"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveAllJson()">
+                    <i class="bi bi-save me-1"></i>Guardar Archivo Completo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const baseUrl = '<?= BASE_URL ?>';
+const csrfToken = '<?= generateCsrfToken() ?>';
+let records = [];
+let dataTable = null;
+let currentMode = 'update';
+let currentRecordId = null;
+
+const recordEditorModal = new bootstrap.Modal(document.getElementById('recordEditorModal'));
+const bulkEditorModal = new bootstrap.Modal(document.getElementById('bulkEditorModal'));
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadRecords();
+});
+
+function showAlert(message, type = 'success') {
+    const container = document.getElementById('alertContainer');
+    container.innerHTML = `
+        <div class="alert alert-${type} alert-dismissible fade show">
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    `;
+}
+
+function formatDateTime(value) {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (isNaN(date)) return value;
+    return date.toLocaleString('es-MX', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+
+function getDistance(record) {
+    const start = Number(record?.departure_odometer ?? record?.departure?.odometer ?? 0);
+    const end = Number(record?.return_odometer ?? record?.return?.odometer ?? 0);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return '-';
+    return `${end - start} km`;
+}
+
+function renderTable() {
+    const tbody = document.querySelector('#editorTable tbody');
+    tbody.innerHTML = records.map(record => {
+        const dep = record.departure_datetime || record?.departure?.datetime || '';
+        const ret = record.return_datetime || record?.return?.datetime || '';
+        return `
+            <tr>
+                <td>${formatDateTime(dep)}</td>
+                <td>${formatDateTime(ret)}</td>
+                <td><code>${record.id || '-'}</code></td>
+                <td><span class="badge bg-info">${record.trip_type || '-'}</span></td>
+                <td>${record.vehicle_id || '-'}</td>
+                <td>${record.area_id || '-'}</td>
+                <td><span class="badge bg-secondary">${record.status || '-'}</span></td>
+                <td>${getDistance(record)}</td>
+                <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-primary" onclick="openRecordEditor('update', '${record.id || ''}')" title="Editar registro">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-outline-danger" onclick="deleteRecord('${record.id || ''}')" title="Eliminar registro">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (dataTable) {
+        dataTable.destroy();
+    }
+
+    dataTable = new DataTable('#editorTable', {
+        language: {
+            url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+        },
+        order: [[0, 'desc']],
+        pageLength: 25,
+        responsive: true,
+        columnDefs: [
+            { orderable: false, targets: -1 }
+        ]
+    });
+}
+
+async function loadRecords() {
+    try {
+        const response = await fetch(`${baseUrl}/api/editorjson.php?action=list`);
+        const data = await response.json();
+
+        if (!data.success) {
+            showAlert(data.message || 'No se pudo cargar rentals.json', 'danger');
+            return;
+        }
+
+        records = data.records || [];
+        renderTable();
+
+        document.getElementById('recordsCount').textContent = `${records.length} registros`;
+        document.getElementById('lastLoadTime').textContent = `Cargado: ${new Date().toLocaleTimeString('es-MX')}`;
+    } catch (error) {
+        console.error(error);
+        showAlert('Error de conexión al cargar registros', 'danger');
+    }
+}
+
+function openRecordEditor(mode, recordId = null) {
+    currentMode = mode;
+    currentRecordId = recordId;
+
+    const title = document.getElementById('recordEditorTitle');
+    const textarea = document.getElementById('recordJsonTextarea');
+
+    if (mode === 'create') {
+        title.innerHTML = '<i class="bi bi-plus-lg me-2"></i>Nuevo Registro';
+        const template = {
+            id: 'rental_' + Math.random().toString(16).slice(2, 10),
+            trip_type: 'rental',
+            vehicle_id: '',
+            area_id: '',
+            created_by: '<?= htmlspecialchars($_SESSION['user_id'] ?? '') ?>',
+            assigned_to: '',
+            departure: {
+                datetime: new Date().toISOString(),
+                odometer: 0,
+                fuel_level: null,
+                vehicle_condition: 'good',
+                notes: ''
+            },
+            return: {
+                datetime: new Date().toISOString(),
+                odometer: 0,
+                fuel_level: null,
+                vehicle_condition: 'good',
+                notes: ''
+            },
+            status: 'returned',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+        };
+        textarea.value = JSON.stringify(template, null, 2);
+    } else {
+        title.innerHTML = '<i class="bi bi-pencil-square me-2"></i>Editar Registro';
+        const record = records.find(item => item.id === recordId);
+        if (!record) {
+            showAlert('Registro no encontrado', 'danger');
+            return;
+        }
+        textarea.value = JSON.stringify(record, null, 2);
+    }
+
+    recordEditorModal.show();
+}
+
+async function saveRecordJson() {
+    const button = document.getElementById('saveRecordBtn');
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+
+    try {
+        let parsed;
+        try {
+            parsed = JSON.parse(document.getElementById('recordJsonTextarea').value);
+        } catch {
+            showAlert('JSON inválido en el editor de registro', 'danger');
+            return;
+        }
+
+        const action = currentMode === 'create' ? 'create_record' : 'update_record';
+        const payload = {
+            action,
+            csrf_token: csrfToken,
+            record: parsed
+        };
+
+        if (currentMode !== 'create') {
+            payload.id = currentRecordId;
+        }
+
+        const response = await fetch(`${baseUrl}/api/editorjson.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (!data.success) {
+            showAlert(data.message || 'No se pudo guardar el registro', 'danger');
+            return;
+        }
+
+        showAlert(data.message || 'Registro guardado correctamente');
+        recordEditorModal.hide();
+        await loadRecords();
+    } catch (error) {
+        console.error(error);
+        showAlert('Error de conexión al guardar registro', 'danger');
+    } finally {
+        button.disabled = false;
+        button.innerHTML = original;
+    }
+}
+
+async function deleteRecord(id) {
+    if (!id) {
+        showAlert('ID inválido', 'danger');
+        return;
+    }
+
+    if (!confirm(`¿Eliminar el registro ${id}? Esta acción no se puede deshacer.`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`${baseUrl}/api/editorjson.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'delete_record',
+                csrf_token: csrfToken,
+                id
+            })
+        });
+
+        const data = await response.json();
+        if (!data.success) {
+            showAlert(data.message || 'No se pudo eliminar el registro', 'danger');
+            return;
+        }
+
+        showAlert('Registro eliminado correctamente');
+        await loadRecords();
+    } catch (error) {
+        console.error(error);
+        showAlert('Error de conexión al eliminar registro', 'danger');
+    }
+}
+
+function openBulkEditor() {
+    document.getElementById('bulkJsonTextarea').value = JSON.stringify(records, null, 2);
+    bulkEditorModal.show();
+}
+
+async function saveAllJson() {
+    let parsed;
+    try {
+        parsed = JSON.parse(document.getElementById('bulkJsonTextarea').value);
+    } catch {
+        showAlert('JSON inválido en el editor completo', 'danger');
+        return;
+    }
+
+    if (!Array.isArray(parsed)) {
+        showAlert('El editor completo debe contener un arreglo JSON de registros', 'danger');
+        return;
+    }
+
+    try {
+        const response = await fetch(`${baseUrl}/api/editorjson.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                action: 'save_all',
+                csrf_token: csrfToken,
+                records: parsed
+            })
+        });
+
+        const data = await response.json();
+        if (!data.success) {
+            showAlert(data.message || 'No se pudo guardar el archivo completo', 'danger');
+            return;
+        }
+
+        showAlert('Archivo completo guardado correctamente');
+        bulkEditorModal.hide();
+        await loadRecords();
+    } catch (error) {
+        console.error(error);
+        showAlert('Error de conexión al guardar archivo completo', 'danger');
+    }
+}
+</script>
+
+<?php include ROOT_PATH . '/views/layout/footer.php'; ?>
