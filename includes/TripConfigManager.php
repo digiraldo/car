@@ -14,7 +14,8 @@ class TripConfigManager
         'purposes' => [],
         'vehicle_expenses' => [],
         'allow_custom_destination' => true,
-        'allow_custom_purpose' => true
+        'allow_custom_purpose' => true,
+        'block_rentals_on_overdue_maintenance_km' => false
     ];
 
     public function __construct()
@@ -100,6 +101,15 @@ class TripConfigManager
     {
         $config = $this->getConfig();
         return $config['allow_custom_purpose'] ?? true;
+    }
+
+    /**
+     * Verificar si se bloquean nuevas rentas con mantenimiento por km vencido
+     */
+    public function blockRentalsOnOverdueMaintenanceKm(): bool
+    {
+        $config = $this->getConfig();
+        return (bool)($config['block_rentals_on_overdue_maintenance_km'] ?? false);
     }
 
     /**
@@ -278,6 +288,10 @@ class TripConfigManager
         
         if (isset($newConfig['allow_custom_purpose'])) {
             $config['allow_custom_purpose'] = (bool) $newConfig['allow_custom_purpose'];
+        }
+
+        if (isset($newConfig['block_rentals_on_overdue_maintenance_km'])) {
+            $config['block_rentals_on_overdue_maintenance_km'] = (bool) $newConfig['block_rentals_on_overdue_maintenance_km'];
         }
         
         if ($this->saveConfig($config)) {

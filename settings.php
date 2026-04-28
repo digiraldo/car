@@ -35,6 +35,7 @@ $purposes = $config['purposes'] ?? [];
 $vehicleExpenses = $config['vehicle_expenses'] ?? [];
 $allowCustomDestination = $config['allow_custom_destination'] ?? true;
 $allowCustomPurpose = $config['allow_custom_purpose'] ?? true;
+$blockRentalsOnOverdueMaintenanceKm = $config['block_rentals_on_overdue_maintenance_km'] ?? false;
 
 // Procesar acciones POST
 $message = '';
@@ -88,7 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'update_settings':
                 $result = $tripConfigManager->updateConfig([
                     'allow_custom_destination' => isset($_POST['allow_custom_destination']),
-                    'allow_custom_purpose' => isset($_POST['allow_custom_purpose'])
+                    'allow_custom_purpose' => isset($_POST['allow_custom_purpose']),
+                    'block_rentals_on_overdue_maintenance_km' => isset($_POST['block_rentals_on_overdue_maintenance_km'])
                 ]);
                 $message = $result['message'];
                 $messageType = $result['success'] ? 'success' : 'danger';
@@ -103,6 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vehicleExpenses = $config['vehicle_expenses'] ?? [];
             $allowCustomDestination = $config['allow_custom_destination'] ?? true;
             $allowCustomPurpose = $config['allow_custom_purpose'] ?? true;
+            $blockRentalsOnOverdueMaintenanceKm = $config['block_rentals_on_overdue_maintenance_km'] ?? false;
         }
     }
 }
@@ -370,6 +373,17 @@ include ROOT_PATH . '/views/layout/header.php';
                                         <strong>Permitir propósitos personalizados</strong>
                                         <br>
                                         <small class="text-muted">Los usuarios pueden escribir propósitos no listados</small>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-12">
+                                <div class="form-check form-switch mb-3">
+                                    <input type="checkbox" class="form-check-input" name="block_rentals_on_overdue_maintenance_km"
+                                           id="blockRentalsOnOverdueMaintenanceKm" <?= $blockRentalsOnOverdueMaintenanceKm ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="blockRentalsOnOverdueMaintenanceKm">
+                                        <strong>Bloquear nuevas rentas por mantenimiento vencido (km)</strong>
+                                        <br>
+                                        <small class="text-muted">Si está activo, no se podrá registrar una nueva renta cuando el vehículo superó el km máximo de próximo mantenimiento.</small>
                                     </label>
                                 </div>
                             </div>

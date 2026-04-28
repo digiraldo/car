@@ -7208,3 +7208,14 @@ Cada notificación debe incluir al menos:
 2. En la migración de datos separados (`rentals.json` + `maintenances.json`), los mantenimientos deben almacenarse como `trip_type = maintenance` dentro del flujo unificado.
 3. Las validaciones de permisos RBAC por área permanecen vigentes para creación, edición y cierre de operaciones.
 
+### E. Regla Opcional de Bloqueo de Rentas
+
+1. Se agrega una opción de configuración global en `trip_config.json`:
+    - `block_rentals_on_overdue_maintenance_km` (boolean, default `false`)
+2. Cuando está habilitada, el sistema debe impedir crear operaciones de tipo `rental` si el vehículo tiene mantenimiento por km vencido.
+3. Criterio de vencimiento para bloqueo:
+    - existe al menos una operación `maintenance` cerrada (`status = returned`) con `next_service_due_odometer_max` definido y
+    - `vehicle.mileage >= next_service_due_odometer_max`.
+4. El bloqueo debe devolver un mensaje claro de negocio con kilometraje actual y límite de mantenimiento.
+5. La regla no bloquea diligencias (`errand`) ni operaciones de mantenimiento (`maintenance`), solo nuevas rentas (`rental`).
+

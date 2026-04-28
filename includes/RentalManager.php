@@ -366,6 +366,25 @@ class RentalManager
                 'message' => "El vehículo no está disponible. Estado actual: {$currentStatus}"
             ];
         }
+
+        // Regla opcional: bloquear nuevas rentas si el vehículo tiene mantenimiento por km vencido.
+        if ($tripType === 'rental') {
+            $tripConfigManager = new TripConfigManager();
+            if ($tripConfigManager->blockRentalsOnOverdueMaintenanceKm()) {
+                $vehicleMileage = (int)($vehicle['mileage'] ?? 0);
+                $overdueInfo = $this->getOverdueMileageMaintenanceInfo($data['vehicle_id'], $vehicleMileage);
+
+                if ($overdueInfo !== null) {
+                    $maxKm = number_format((int)$overdueInfo['due_max_odometer']);
+                    $currentKm = number_format($vehicleMileage);
+
+                    return [
+                        'success' => false,
+                        'message' => "No se puede registrar la renta: el vehículo tiene mantenimiento por kilometraje vencido (actual {$currentKm} km, límite {$maxKm} km)."
+                    ];
+                }
+            }
+        }
         
         // Verificar que no tenga renta activa
         $activeRental = $this->getActiveRental($data['vehicle_id']);
@@ -1057,5 +1076,43 @@ class RentalManager
         }
         
         return ['success' => false, 'message' => 'Error al eliminar la renta'];
+    }
+
+    /**
+     * Retorna información del último mantenimiento por km vencido para un vehículo o null si no aplica.
+     */
+    private function getOverdueMileageMaintenanceInfo(string $vehicleId, int $currentMileage): ?array
+    {
+        $vehicleOperations = $this->getByVehicle($vehicleId);
+        $maintenanceOps = array_filter($vehicleOperations, function($op) {
+            return ($op['trip_type'] ?? '') === 'maintenance' && ($op['status'] ?? '') === 'returned';
+        });
+
+        if (empty($maintenanceOps)) {
+            return null;
+        }
+
+        usort($maintenanceOps, function($a, $b) {
+            $aDate = strtotime($a['return']['datetime'] ?? $a['return_datetime'] ?? $a['updated_at'] ?? '1970-01-01');
+            $bDate = strtotime($b['return']['datetime'] ?? $b['return_datetime'] ?? $b['updated_at'] ?? '1970-01-01');
+            return $bDate <=> $aDate;
+        });
+
+        foreach ($maintenanceOps as $op) {
+            $dueMax = $op['maintenance']['next_service_due_odometer_max'] ?? null;
+            if ($dueMax === null || $dueMax === '') {
+                continue;
+            }
+
+            $dueMax = (int)$dueMax;
+            if ($currentMileage >= $dueMax) {
+                return [
+                    'maintenance_id' => $op['id'] ?? null,
+                    'due_max_odometer' => $dueMax
+                ];
+            }
+        }
+
+        return null;
     }
 }
