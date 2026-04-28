@@ -1192,6 +1192,17 @@ function viewVehicle(id) {
                 const transLabels = <?= json_encode($transmissionTypes) ?>;
                 
                 const statusInfo = statusLabels[v.status] || statusLabels['available'];
+                const tripTypeLabels = {
+                    rental: { label: 'Renta', badge: 'success' },
+                    errand: { label: 'Diligencia', badge: 'info' },
+                    maintenance: { label: 'Mantenimiento/Reparación', badge: 'warning' }
+                };
+                const statusOpLabels = {
+                    in_progress: { label: 'En Progreso', badge: 'warning' },
+                    returned: { label: 'Cerrada', badge: 'success' },
+                    cancelled: { label: 'Cancelada', badge: 'secondary' },
+                    overdue: { label: 'Vencida', badge: 'danger' }
+                };
                 
                 let photosHtml = '';
                 if (v.photos && v.photos.length > 0) {
@@ -1368,6 +1379,47 @@ function viewVehicle(id) {
                                             <td><small>${t.reason || '-'}</small></td>
                                         </tr>
                                     `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    ${v.operations && v.operations.length > 0 ? `
+                    <div class="mt-3 pt-3 border-top">
+                        <h6 class="text-primary">
+                            <i class="bi bi-journal-text me-2"></i>Historial de Salidas
+                        </h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Tipo</th>
+                                        <th>Responsable</th>
+                                        <th>Destino</th>
+                                        <th>Km</th>
+                                        <th>Estado</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${v.operations.map(op => {
+                                        const tripInfo = tripTypeLabels[op.trip_type] || { label: op.trip_type, badge: 'secondary' };
+                                        const opStatus = statusOpLabels[op.status] || { label: op.status, badge: 'secondary' };
+                                        const kmText = op.km_traveled !== null && op.km_traveled !== undefined
+                                            ? `${Number(op.km_traveled).toLocaleString()} km`
+                                            : '-';
+                                        return `
+                                            <tr>
+                                                <td><small>${formatDate(op.departure_datetime || op.created_at)}</small></td>
+                                                <td><span class="badge bg-${tripInfo.badge}">${tripInfo.label}</span></td>
+                                                <td>${op.assigned_to || '-'}</td>
+                                                <td>${op.destination || '-'}</td>
+                                                <td>${kmText}</td>
+                                                <td><span class="badge bg-${opStatus.badge}">${opStatus.label}</span></td>
+                                            </tr>
+                                        `;
+                                    }).join('')}
                                 </tbody>
                             </table>
                         </div>

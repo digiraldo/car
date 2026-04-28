@@ -209,8 +209,11 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'Vehículo no encontrado'], 404);
         }
         
-        // Determinar tipo de salida
+        // Determinar tipo de salida (normalizar legacy 'other' a 'errand')
         $tripType = $input['trip_type'] ?? 'rental';
+        if ($tripType === 'other') {
+            $tripType = 'errand';
+        }
         
         // Preparar datos base (acepta múltiples nombres de campos para compatibilidad)
         $rentalData = [
@@ -236,6 +239,23 @@ switch ($action) {
             ];
             $rentalData['rate_per_km'] = $input['rate_per_km'] ?? 0;
             $rentalData['assigned_to'] = $rentalData['client']['name'] ?? '';
+        } elseif ($tripType === 'maintenance') {
+            // Datos de mantenimiento/reparación
+            $rentalData['maintenance'] = $input['maintenance'] ?? [
+                'subtype' => $input['maintenance_subtype'] ?? 'corrective',
+                'priority' => $input['maintenance_priority'] ?? 'medium',
+                'description' => $input['maintenance_description'] ?? '',
+                'provider' => $input['maintenance_provider'] ?? '',
+                'contact' => $input['maintenance_contact'] ?? '',
+                'estimated_cost' => $input['maintenance_estimated_cost'] ?? 0
+            ];
+            $rentalData['internal'] = [
+                'responsible' => $rentalData['maintenance']['provider'] ?? 'Taller',
+                'destination' => $rentalData['maintenance']['provider'] ?? 'Taller/Servicio',
+                'purpose' => 'Mantenimiento',
+                'description' => $rentalData['maintenance']['description'] ?? ''
+            ];
+            $rentalData['assigned_to'] = $rentalData['maintenance']['provider'] ?? 'Taller';
         } else {
             // Datos internos para diligencias
             $rentalData['internal'] = $input['internal'] ?? [
@@ -333,6 +353,9 @@ switch ($action) {
         
         // Datos de costos según tipo de salida
         $tripType = $rental['trip_type'] ?? $input['trip_type'] ?? 'rental';
+        if ($tripType === 'other') {
+            $tripType = 'errand';
+        }
         
         if ($tripType === 'rental') {
             $checkinData['rate_per_km'] = $input['rate_per_km'] ?? $rental['financials']['rate_per_km'] ?? 0;
@@ -340,6 +363,9 @@ switch ($action) {
             $checkinData['additional_charges_desc'] = $input['additional_charges_desc'] ?? '';
             $checkinData['discounts'] = $input['discounts'] ?? 0;
             $checkinData['discounts_desc'] = $input['discounts_desc'] ?? '';
+        } elseif ($tripType === 'maintenance') {
+            $checkinData['actual_cost'] = $input['actual_cost'] ?? $input['maintenance_actual_cost'] ?? 0;
+            $checkinData['completion_notes'] = $input['completion_notes'] ?? $input['maintenance_completion_notes'] ?? '';
         } else {
             // Gastos de vehículo para diligencias
             $checkinData['expenses'] = $input['expenses'] ?? [];

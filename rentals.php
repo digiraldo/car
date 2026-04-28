@@ -321,7 +321,7 @@ include ROOT_PATH . '/views/layout/header.php';
                     <thead>
                         <tr>
                             <th data-bs-toggle="tooltip" title="Vehículo asignado a la salida">Vehículo</th>
-                            <th data-bs-toggle="tooltip" title="Tipo de salida: Renta, Diligencia u Otro">Tipo</th>
+                            <th data-bs-toggle="tooltip" title="Tipo de salida: Renta, Diligencia o Mantenimiento/Reparación">Tipo</th>
                             <th data-bs-toggle="tooltip" title="Cliente (rentas) o Responsable interno (diligencias)">Cliente/Responsable</th>
                             <th data-bs-toggle="tooltip" title="Lugar de destino del viaje">Destino</th>
                             <th data-bs-toggle="tooltip" title="Fecha, hora y kilometraje de salida">Salida</th>
@@ -334,6 +334,9 @@ include ROOT_PATH . '/views/layout/header.php';
                     <tbody>
                         <?php foreach ($rentals as $rental): 
                             $tripType = $rental['trip_type'] ?? 'rental';
+                            if ($tripType === 'other') {
+                                $tripType = 'errand';
+                            }
                             $tripTypes = RentalManager::getTripTypes();
                             $tripTypeInfo = $tripTypes[$tripType] ?? ['label' => $tripType, 'color' => 'secondary', 'icon' => 'question'];
                             
@@ -493,28 +496,22 @@ include ROOT_PATH . '/views/layout/header.php';
                         <div class="col-12">
                             <label class="form-label fw-bold">Tipo de Salida <span class="text-danger">*</span></label>
                             <div class="row g-2" id="tripTypeSelector">
-                                <div class="col-6 col-md-3">
+                                <div class="col-4">
                                     <button type="button" class="btn btn-success w-100 py-3 trip-type-btn active" data-type="rental">
                                         <i class="bi bi-cash-stack d-block fs-3 mb-1"></i>
                                         <span class="fw-bold">Renta</span>
                                     </button>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-4">
                                     <button type="button" class="btn btn-outline-info w-100 py-3 trip-type-btn" data-type="errand">
                                         <i class="bi bi-signpost-2 d-block fs-3 mb-1"></i>
                                         <span class="fw-bold">Diligencia</span>
                                     </button>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-4">
                                     <button type="button" class="btn btn-outline-warning w-100 py-3 trip-type-btn" data-type="maintenance">
                                         <i class="bi bi-tools d-block fs-3 mb-1"></i>
-                                        <span class="fw-bold">Mantenimiento</span>
-                                    </button>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <button type="button" class="btn btn-outline-secondary w-100 py-3 trip-type-btn" data-type="other">
-                                        <i class="bi bi-three-dots d-block fs-3 mb-1"></i>
-                                        <span class="fw-bold">Otro</span>
+                                        <span class="fw-bold">Mantenimiento/Reparación</span>
                                     </button>
                                 </div>
                             </div>
@@ -565,7 +562,7 @@ include ROOT_PATH . '/views/layout/header.php';
                             <input type="text" class="form-control" id="clientDocument" name="client_document" placeholder="CC / Pasaporte / Licencia">
                         </div>
                         
-                        <!-- ======== SECCIÓN INTERNA (Diligencia/Otro) ======== -->
+                        <!-- ======== SECCIÓN INTERNA (Diligencia) ======== -->
                         <div class="col-12 internal-section" style="display: none;">
                             <hr class="my-2">
                             <h6 class="text-muted"><i class="bi bi-signpost-2 me-2"></i>Información del Viaje</h6>
@@ -877,7 +874,7 @@ include ROOT_PATH . '/views/layout/header.php';
                             </div>
                         </div>
                         
-                        <!-- Gastos del vehículo (para errand/other) -->
+                        <!-- Gastos del vehículo (para diligencias) -->
                         <div class="col-12 errand-expenses-section" style="display: none;">
                             <div class="card border">
                                 <div class="card-header bg-transparent border-bottom py-2">
@@ -1045,8 +1042,7 @@ let ratePerKm = 0;
 const tripTypes = {
     rental: { label: 'Renta', color: 'success', icon: 'cash-stack' },
     errand: { label: 'Diligencia', color: 'info', icon: 'signpost-2' },
-    maintenance: { label: 'Mantenimiento', color: 'warning', icon: 'tools' },
-    other: { label: 'Otro', color: 'secondary', icon: 'three-dots' }
+    maintenance: { label: 'Mantenimiento/Reparación', color: 'warning', icon: 'tools' }
 };
 
 // Inicializar DataTable y eventos
@@ -1167,6 +1163,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Seleccionar tipo de salida
 function selectTripType(type) {
+    if (type === 'other') {
+        type = 'errand';
+    }
+
+    if (!tripTypes[type]) {
+        type = 'rental';
+    }
+
     currentTripType = type;
     document.getElementById('tripTypeValue').value = type;
     
@@ -1329,7 +1333,8 @@ async function openEditModal(rentalId) {
         document.getElementById('rentalId').value = rental.id;
         
         // Seleccionar tipo de salida
-        selectTripType(rental.trip_type || 'rental');
+        const normalizedType = rental.trip_type === 'other' ? 'errand' : (rental.trip_type || 'rental');
+        selectTripType(normalizedType);
         
         // Llenar formulario según tipo
         document.getElementById('vehicleSelect').value = rental.vehicle_id;
@@ -1384,7 +1389,7 @@ async function openCheckinModal(rentalId) {
         currentRentalData = rental;
         
         // Obtener datos
-        const tripType = rental.trip_type || 'rental';
+        const tripType = rental.trip_type === 'other' ? 'errand' : (rental.trip_type || 'rental');
         departureKm = rental.departure?.odometer || rental.departure_odometer || 0;
         ratePerKm = rental.financials?.rate_per_km || 0;
         
@@ -1484,7 +1489,7 @@ async function viewRental(rentalId) {
         const vehicle = rental.vehicle_info;
         const fuelLevels = <?= json_encode($fuelLevels) ?>;
         const conditions = <?= json_encode($vehicleConditions) ?>;
-        const tripType = rental.trip_type || 'rental';
+        const tripType = rental.trip_type === 'other' ? 'errand' : (rental.trip_type || 'rental');
         
         let kmTraveled = '-';
         if (rental.return_odometer && rental.departure_odometer) {
@@ -1769,7 +1774,7 @@ document.getElementById('rentalForm').addEventListener('submit', async function(
     const data = Object.fromEntries(formData.entries());
     
     // Construir datos según tipo de salida
-    const tripType = data.trip_type || 'rental';
+    const tripType = data.trip_type === 'other' ? 'errand' : (data.trip_type || 'rental');
     
     // Construir datetime
     data.departure_datetime = `${data.checkout_date}T${data.checkout_time}:00`;
@@ -1904,8 +1909,8 @@ document.getElementById('checkinForm').addEventListener('submit', async function
     data.discounts = parseFloat(data.discounts) || 0;
     data.needs_maintenance = document.getElementById('needsMaintenance').checked;
     
-    // Recopilar gastos si es diligencia/otro
-    const tripType = data.trip_type || 'rental';
+    // Recopilar gastos si es diligencia
+    const tripType = data.trip_type === 'other' ? 'errand' : (data.trip_type || 'rental');
     if (tripType !== 'rental') {
         const expenses = [];
         document.querySelectorAll('.expense-checkbox:checked').forEach(checkbox => {

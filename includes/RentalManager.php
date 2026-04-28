@@ -97,12 +97,6 @@ class RentalManager
                 'color' => 'warning',
                 'icon' => 'tools',
                 'description' => 'Mantenimiento o reparación del vehículo'
-            ],
-            'other' => [
-                'label' => 'Otro',
-                'color' => 'secondary',
-                'icon' => 'three-dots',
-                'description' => 'Otros usos'
             ]
         ];
     }
@@ -337,6 +331,9 @@ class RentalManager
         
         // Determinar tipo de salida
         $tripType = $data['trip_type'] ?? 'rental';
+        if ($tripType === 'other') {
+            $tripType = 'errand';
+        }
         
         // Validar campos según tipo de salida
         if ($tripType === 'rental') {

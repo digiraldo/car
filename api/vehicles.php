@@ -27,6 +27,7 @@ $action = $input['action'] ?? $_GET['action'] ?? $_POST['action'] ?? '';
 // Instanciar managers
 $vehicleManager = new VehicleManager();
 $areaManager = new AreaManager();
+$rentalManager = new RentalManager();
 
 // Obtener contexto del usuario
 $userId = Middleware::getUserId();
@@ -131,6 +132,45 @@ switch ($action) {
                 ];
             }
         }
+
+        // Añadir historial unificado de operaciones (renta, diligencia, mantenimiento)
+        $operations = $rentalManager->getByVehicle($id);
+        $vehicle['operations'] = array_map(function($op) {
+            $tripType = $op['trip_type'] ?? 'rental';
+            if ($tripType === 'other') {
+                $tripType = 'errand';
+            }
+
+            $departureOdometer = (int)($op['departure']['odometer'] ?? $op['departure_odometer'] ?? 0);
+            $returnOdometer = isset($op['return']['odometer'])
+                ? (int)$op['return']['odometer']
+                : (isset($op['return_odometer']) ? (int)$op['return_odometer'] : null);
+            $kmTraveled = $returnOdometer !== null ? max(0, $returnOdometer - $departureOdometer) : null;
+
+            return [
+                'id' => $op['id'] ?? '',
+                'trip_type' => $tripType,
+                'status' => $op['status'] ?? 'in_progress',
+                'assigned_to' => $op['assigned_to'] ?? '',
+                'destination' => $op['internal']['destination'] ?? $op['destination'] ?? '',
+                'purpose' => $op['internal']['purpose'] ?? $op['purpose'] ?? '',
+                'departure_datetime' => $op['departure']['datetime'] ?? $op['departure_datetime'] ?? null,
+                'return_datetime' => $op['return']['datetime'] ?? $op['return_datetime'] ?? null,
+                'departure_odometer' => $departureOdometer,
+                'return_odometer' => $returnOdometer,
+                'km_traveled' => $kmTraveled,
+                'total_cost' => $op['financials']['total_cost'] ?? $op['total_expenses'] ?? ($op['maintenance']['actual_cost'] ?? null),
+                'maintenance_subtype' => $op['maintenance']['subtype'] ?? null,
+                'maintenance_description' => $op['maintenance']['description'] ?? null,
+                'created_at' => $op['created_at'] ?? null
+            ];
+        }, $operations);
+
+        usort($vehicle['operations'], function($a, $b) {
+            $aDate = strtotime($a['departure_datetime'] ?? $a['created_at'] ?? '1970-01-01');
+            $bDate = strtotime($b['departure_datetime'] ?? $b['created_at'] ?? '1970-01-01');
+            return $bDate <=> $aDate;
+        });
         
         jsonResponse([
             'success' => true,
