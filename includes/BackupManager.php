@@ -15,15 +15,6 @@ class BackupManager
     private string $dataDir;
     private JsonHandler $jsonHandler;
     private ?AuditManager $auditManager = null;
-    private array $filesToBackup = [
-        'areas.json',
-        'users.json',
-        'vehicles.json',
-        'rentals.json',
-        'maintenances.json',
-        'settings.json',
-        'trip_config.json'
-    ];
     
     /**
      * Constructor
@@ -60,6 +51,25 @@ class BackupManager
             file_put_contents($gitignorePath, "*\n!.htaccess\n!.gitignore\n");
         }
     }
+
+    /**
+     * Obtener lista dinámica de archivos JSON en data/ para backup.
+     * Esto evita omisiones cuando se agregan nuevos archivos de datos.
+     *
+     * @return array
+     */
+    private function getDataFilesToBackup(): array
+    {
+        if (!is_dir($this->dataDir)) {
+            return [];
+        }
+
+        $files = glob($this->dataDir . '/*.json') ?: [];
+        $result = array_map('basename', $files);
+        sort($result);
+
+        return $result;
+    }
     
     /**
      * Crear un nuevo backup
@@ -82,9 +92,9 @@ class BackupManager
                 return ['success' => false, 'message' => 'No se pudo crear el directorio de backup'];
             }
             
-            // Copiar archivos JSON
+            // Copiar archivos JSON (lista dinámica)
             $copiedFiles = [];
-            foreach ($this->filesToBackup as $file) {
+            foreach ($this->getDataFilesToBackup() as $file) {
                 $sourcePath = $this->dataDir . '/' . $file;
                 $destPath = $backupPath . '/' . $file;
                 
@@ -180,8 +190,8 @@ class BackupManager
             $copiedFiles = [];
             $totalSize = 0;
             
-            // 1. Copiar archivos JSON de data/
-            foreach ($this->filesToBackup as $file) {
+            // 1. Copiar archivos JSON de data/ (lista dinámica)
+            foreach ($this->getDataFilesToBackup() as $file) {
                 $sourcePath = $this->dataDir . '/' . $file;
                 $destPath = $backupPath . '/data/' . $file;
                 

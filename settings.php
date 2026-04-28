@@ -574,7 +574,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                 </div>
                                 <div class="card-footer bg-transparent small text-body-secondary">
                                     <i class="bi bi-file-earmark-code me-1"></i>
-                                    areas, users, vehicles, rentals, maintenances, settings, trip_config
+                                    Todos los JSON de data/ (areas, users, vehicles, rentals, maintenances, trip_config, notifications, etc.)
                                 </div>
                             </div>
                         </div>
