@@ -23,6 +23,7 @@ if (!$isOwner && $contextualRole !== 'primary_admin') {
 // Instanciar managers
 $tripConfigManager = new TripConfigManager();
 $backupManager = new BackupManager();
+$notificationManager = new NotificationManager();
 
 // Obtener estadísticas de backups (solo para Owner)
 $backupStats = $isOwner ? $backupManager->getStats() : null;
@@ -104,6 +105,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
                 $message = $result['message'];
                 $messageType = $result['success'] ? 'success' : 'danger';
+                break;
+
+            case 'test_notification_email':
+                $result = $notificationManager->sendTestEmail();
+                $message = $result['message'] ?? 'Resultado de prueba no disponible';
+                $messageType = ($result['success'] ?? false) ? 'success' : 'danger';
                 break;
         }
         
@@ -437,6 +444,7 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <label for="notificationsWpPostSmtpEndpoint" class="form-label">Endpoint WordPress/Post SMTP</label>
                                 <input type="url" class="form-control" name="notifications_wp_postsmtp_endpoint" id="notificationsWpPostSmtpEndpoint"
                                        value="<?= htmlspecialchars($notificationsWpPostSmtpEndpoint) ?>" placeholder="https://tu-sitio.com/wp-json/...">
+                                <small class="text-muted">Debe ser un endpoint propio en WordPress que reciba JSON y use Post SMTP para enviar.</small>
                             </div>
 
                             <div class="col-md-4">
@@ -444,10 +452,20 @@ include ROOT_PATH . '/views/layout/header.php';
                                 <input type="text" class="form-control" name="notifications_wp_postsmtp_token" id="notificationsWpPostSmtpToken"
                                        value="<?= htmlspecialchars($notificationsWpPostSmtpToken) ?>" placeholder="Bearer token">
                             </div>
+
+                            <div class="col-md-12">
+                                <div class="alert alert-info mt-2 mb-0">
+                                    <strong>Brevo + Post SMTP:</strong> en WordPress configura Post SMTP con Brevo (SMTP host <code>smtp-relay.brevo.com</code>, puerto <code>587</code>, cifrado <code>TLS</code>, usuario y clave SMTP de Brevo). Luego expón un endpoint REST en WordPress que reciba <code>to</code>, <code>subject</code> y <code>message</code>.
+                                </div>
+                            </div>
                         </div>
                         
-                        <button type="submit" class="btn btn-primary">
+                        <button type="submit" class="btn btn-primary me-2">
                             <i class="bi bi-save me-2"></i>Guardar Opciones
+                        </button>
+
+                        <button type="submit" class="btn btn-outline-success" name="action" value="test_notification_email">
+                            <i class="bi bi-envelope-check me-2"></i>Enviar Correo de Prueba
                         </button>
                     </form>
                 </div>

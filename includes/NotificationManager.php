@@ -564,6 +564,8 @@ class NotificationManager
             return;
         }
 
+        $token = trim((string)($config['notifications_wp_postsmtp_token'] ?? ''));
+
         $payload = [
             'to' => $recipient,
             'subject' => '[CarTracker] ' . ($notification['title'] ?? 'Notificación'),
@@ -571,6 +573,7 @@ class NotificationManager
                 'Tipo: ' . $type . "\n" .
                 'Fecha: ' . ($notification['created_at'] ?? date('c')) . "\n" .
                 (!empty($notification['url']) ? ('Enlace: ' . $notification['url']) : ''),
+            'html' => null,
             'meta' => [
                 'notification_id' => $notification['id'] ?? null,
                 'source' => 'cartracker',
@@ -579,7 +582,47 @@ class NotificationManager
             ]
         ];
 
+        $this->dispatchEmailPayload($endpoint, $token, $payload);
+    }
+
+    /**
+     * Enviar correo de prueba usando la configuración actual.
+     */
+    public function sendTestEmail(): array
+    {
+        $config = $this->tripConfigManager->getConfig();
+        $enabled = (bool)($config['notifications_email_enabled'] ?? false);
+        if (!$enabled) {
+            return ['success' => false, 'message' => 'El envío por correo está deshabilitado en configuración'];
+        }
+
+        $endpoint = trim((string)($config['notifications_wp_postsmtp_endpoint'] ?? ''));
+        if ($endpoint === '' || !filter_var($endpoint, FILTER_VALIDATE_URL)) {
+            return ['success' => false, 'message' => 'Endpoint de WordPress/Post SMTP inválido'];
+        }
+
+        $recipient = trim((string)($config['notifications_email_recipient'] ?? ''));
+        if ($recipient === '' || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+            return ['success' => false, 'message' => 'Correo destinatario inválido'];
+        }
+
         $token = trim((string)($config['notifications_wp_postsmtp_token'] ?? ''));
+        $payload = [
+            'to' => $recipient,
+            'subject' => '[CarTracker] Prueba de envío Brevo/Post SMTP',
+            'message' => 'Este es un correo de prueba enviado desde CarTracker. Si recibes este mensaje, la integración WordPress + Post SMTP + Brevo está funcionando correctamente.',
+            'html' => '<p>Este es un correo de prueba enviado desde <strong>CarTracker</strong>.</p><p>Si recibes este mensaje, la integración <strong>WordPress + Post SMTP + Brevo</strong> está funcionando correctamente.</p>',
+            'meta' => [
+                'source' => 'cartracker_test',
+                'timestamp' => date('c')
+            ]
+        ];
+
+        return $this->dispatchEmailPayload($endpoint, $token, $payload);
+    }
+
+    private function dispatchEmailPayload(string $endpoint, string $token, array $payload): array
+    {
         $headers = ['Content-Type: application/json'];
         if ($token !== '') {
             $headers[] = 'Authorization: Bearer ' . $token;
@@ -587,7 +630,7 @@ class NotificationManager
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
         if ($body === false) {
-            return;
+            return ['success' => false, 'message' => 'No se pudo serializar el payload de correo'];
         }
 
         // Intento con cURL; fallback a stream context.
@@ -599,9 +642,29 @@ class NotificationManager
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
                 curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 8);
-                curl_exec($ch);
+                $response = curl_exec($ch);
+                $errno = curl_errno($ch);
+                $error = curl_error($ch);
+                $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 curl_close($ch);
-                return;
+
+                if ($errno !== 0) {
+                    return ['success' => false, 'message' => 'Error de conexión cURL: ' . $error];
+                }
+
+                if ($httpCode < 200 || $httpCode >= 300) {
+                    return [
+                        'success' => false,
+                        'message' => 'El endpoint respondió con estado HTTP ' . $httpCode,
+                        'response' => is_string($response) ? $response : null
+                    ];
+                }
+
+                return [
+                    'success' => true,
+                    'message' => 'Correo enviado correctamente',
+                    'response' => is_string($response) ? $response : null
+                ];
             }
         }
 
@@ -614,6 +677,15 @@ class NotificationManager
             ]
         ]);
 
-        @file_get_contents($endpoint, false, $context);
+        $response = @file_get_contents($endpoint, false, $context);
+        if ($response === false) {
+            return ['success' => false, 'message' => 'No se pudo conectar al endpoint de WordPress'];
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Correo enviado correctamente',
+            'response' => $response
+        ];
     }
 }

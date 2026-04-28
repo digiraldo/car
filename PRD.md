@@ -7272,6 +7272,9 @@ Se implementa una segunda fase orientada a operación diaria y limpieza activa:
     - configuración en `settings.php` y `trip_config.json`
     - campos: habilitar envío, destinatario, eventos, endpoint y token
     - envío automático cuando se crea una notificación de tipo permitido
+7. Validación operativa:
+    - botón de "Enviar Correo de Prueba" en configuración
+    - verificación de éxito/error del endpoint para facilitar diagnóstico con Brevo/Post SMTP
 
 > Recomendación técnica: usar un endpoint autenticado en WordPress (REST) que reciba payload JSON y delegue el envío al plugin Post SMTP.
 
