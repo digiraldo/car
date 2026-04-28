@@ -95,11 +95,12 @@ $userAreas = Middleware::getUserAreas();
 $maintenanceStats = [
     'total' => count($maintenances),
     'by_status' => [
-        'in_progress' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'active')),
+        'in_progress' => count(array_filter($maintenances, fn($m) => in_array(($m['status'] ?? ''), ['in_progress', 'active'], true))),
         'completed' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'returned')),
         'cancelled' => count(array_filter($maintenances, fn($m) => ($m['status'] ?? '') === 'cancelled')),
         'scheduled' => 0 // No existe en sistema unificado
     ],
+    'pending' => count(array_filter($maintenances, fn($m) => in_array(($m['status'] ?? ''), ['in_progress', 'active'], true))),
     'overdue' => 0,
     'scheduled_this_week' => 0
 ];
@@ -113,7 +114,7 @@ $unavailableVehicles = count(array_filter($vehicles, fn($v) => ($v['status'] ?? 
 
 // Rentas activas (excluyendo mantenimientos)
 $activeRentals = count(array_filter($rentals, fn($r) => 
-    ($r['status'] ?? '') === 'active' && ($r['trip_type'] ?? '') !== 'maintenance'
+    in_array(($r['status'] ?? ''), ['in_progress', 'active'], true) && ($r['trip_type'] ?? '') !== 'maintenance'
 ));
 $pendingMaintenances = $maintenanceStats['by_status']['in_progress'];
 
@@ -128,7 +129,7 @@ $scheduledThisWeek = $maintenanceStats['scheduled_this_week'] ?? 0;
 $occupiedVehiclesData = [];
 $activeRentalsMap = [];
 foreach ($rentals as $rental) {
-    if (($rental['status'] ?? '') === 'active') {
+    if (in_array(($rental['status'] ?? ''), ['in_progress', 'active'], true)) {
         $activeRentalsMap[$rental['vehicle_id']] = $rental;
     }
 }
@@ -512,7 +513,7 @@ include ROOT_PATH . '/views/layout/header.php';
                     <a href="<?= BASE_URL ?>/maintenances.php" class="btn btn-sm btn-outline-info">Ver todo</a>
                 </div>
                 <div class="card-body">
-                    <?php if ($maintenanceStats['pending'] === 0 && $activeRentals === 0): ?>
+                    <?php if ($pendingMaintenances === 0 && $activeRentals === 0): ?>
                     <div class="text-center text-muted py-5">
                         <i class="bi bi-check-circle fs-1 d-block mb-3 text-success"></i>
                         <p class="mb-0">No hay tareas pendientes</p>
