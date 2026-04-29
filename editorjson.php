@@ -177,13 +177,57 @@ let dataTable = null;
 let currentMode = 'update';
 let currentRecordId = null;
 const FILTER_STORAGE_KEY = 'editorjson_filters_v1';
+let recordEditorModal = null;
+let bulkEditorModal = null;
 
-const recordEditorModal = new bootstrap.Modal(document.getElementById('recordEditorModal'));
-const bulkEditorModal = new bootstrap.Modal(document.getElementById('bulkEditorModal'));
+document.addEventListener('DOMContentLoaded', initEditorJsonPage);
 
-document.addEventListener('DOMContentLoaded', () => {
+function initEditorJsonPage() {
+    if (window.bootstrap && bootstrap.Modal) {
+        recordEditorModal = new bootstrap.Modal(document.getElementById('recordEditorModal'));
+        bulkEditorModal = new bootstrap.Modal(document.getElementById('bulkEditorModal'));
+    } else {
+        showAlert('Bootstrap no está disponible para abrir modales.', 'danger');
+    }
+
+    const filterVehicle = document.getElementById('filterVehicle');
+    const filterTripType = document.getElementById('filterTripType');
+    const filterRecordId = document.getElementById('filterRecordId');
+    const filterAreaId = document.getElementById('filterAreaId');
+    const vehicleSummary = document.getElementById('vehicleSummary');
+    const editorTable = document.getElementById('editorTable');
+
+    filterVehicle?.addEventListener('change', applyTableFilters);
+    filterTripType?.addEventListener('change', applyTableFilters);
+    filterRecordId?.addEventListener('input', applyTableFilters);
+    filterAreaId?.addEventListener('input', applyTableFilters);
+
+    vehicleSummary?.addEventListener('click', (event) => {
+        const chip = event.target.closest('.btn-vehicle-chip');
+        if (!chip) {
+            return;
+        }
+        const vehicleId = chip.getAttribute('data-vehicle-id') || '';
+        setVehicleFilter(vehicleId);
+    });
+
+    editorTable?.addEventListener('click', (event) => {
+        const editBtn = event.target.closest('.btn-edit-record');
+        if (editBtn) {
+            const recordId = editBtn.getAttribute('data-record-id') || '';
+            openRecordEditor('update', recordId);
+            return;
+        }
+
+        const deleteBtn = event.target.closest('.btn-delete-record');
+        if (deleteBtn) {
+            const recordId = deleteBtn.getAttribute('data-record-id') || '';
+            deleteRecord(recordId);
+        }
+    });
+
     loadRecords();
-});
+}
 
 function showAlert(message, type = 'success') {
     const container = document.getElementById('alertContainer');
@@ -436,6 +480,11 @@ async function loadRecords() {
 }
 
 function openRecordEditor(mode, recordId = null) {
+    if (!recordEditorModal) {
+        showAlert('Modal de edición no inicializado.', 'danger');
+        return;
+    }
+
     currentMode = mode;
     currentRecordId = recordId;
 
@@ -575,6 +624,11 @@ async function deleteRecord(id) {
 }
 
 function openBulkEditor() {
+    if (!bulkEditorModal) {
+        showAlert('Modal de edición completa no inicializado.', 'danger');
+        return;
+    }
+
     document.getElementById('bulkJsonTextarea').value = JSON.stringify(records, null, 2);
     bulkEditorModal.show();
 }
@@ -622,34 +676,6 @@ async function saveAllJson() {
     }
 }
 
-document.getElementById('filterVehicle').addEventListener('change', applyTableFilters);
-document.getElementById('filterTripType').addEventListener('change', applyTableFilters);
-document.getElementById('filterRecordId').addEventListener('input', applyTableFilters);
-document.getElementById('filterAreaId').addEventListener('input', applyTableFilters);
-
-document.querySelector('#editorTable tbody').addEventListener('click', (event) => {
-    const editBtn = event.target.closest('.btn-edit-record');
-    if (editBtn) {
-        const recordId = editBtn.getAttribute('data-record-id') || '';
-        openRecordEditor('update', recordId);
-        return;
-    }
-
-    const deleteBtn = event.target.closest('.btn-delete-record');
-    if (deleteBtn) {
-        const recordId = deleteBtn.getAttribute('data-record-id') || '';
-        deleteRecord(recordId);
-    }
-});
-
-document.getElementById('vehicleSummary').addEventListener('click', (event) => {
-    const chip = event.target.closest('.btn-vehicle-chip');
-    if (!chip) {
-        return;
-    }
-    const vehicleId = chip.getAttribute('data-vehicle-id') || '';
-    setVehicleFilter(vehicleId);
-});
 </script>
 
 <?php include ROOT_PATH . '/views/layout/footer.php'; ?>
