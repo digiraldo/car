@@ -83,7 +83,7 @@ include ROOT_PATH . '/views/layout/header.php';
                         <th style="width: 120px;">Severidad</th>
                         <th style="width: 200px;">Título</th>
                         <th>Mensaje</th>
-                        <th style="width: 160px;">Tipo</th>
+                        <th style="width: 220px;">Importante</th>
                         <th style="width: 210px;">Acciones</th>
                     </tr>
                 </thead>
@@ -157,6 +157,42 @@ include ROOT_PATH . '/views/layout/header.php';
         return '<span class="badge bg-info text-dark">Informativa</span>';
     }
 
+    function importantInfo(item) {
+        const meta = item.meta || {};
+        const type = item.type || '';
+
+        if (type === 'maintenance_programmed_km' || type === 'maintenance_due_km' || type === 'maintenance_overdue_km') {
+            const dueMin = meta.due_min;
+            const dueMax = meta.due_max;
+
+            if (dueMin != null || dueMax != null) {
+                const minText = dueMin != null ? Number(dueMin).toLocaleString('es-CO') : '?';
+                const maxText = dueMax != null ? Number(dueMax).toLocaleString('es-CO') : '?';
+                const label = type === 'maintenance_overdue_km' ? 'Límite' : 'Próximo';
+                return '<small><strong>' + esc(label) + ':</strong> ' + esc(minText + ' - ' + maxText + ' km') + '</small>';
+            }
+        }
+
+        if (type === 'vehicle_occupied') {
+            const statusMap = {
+                rented: 'En uso',
+                maintenance: 'En mantenimiento',
+                unavailable: 'No disponible'
+            };
+            const statusText = statusMap[meta.status] || (meta.status ? String(meta.status) : null);
+            if (statusText) {
+                return '<small><strong>Estado:</strong> ' + esc(statusText) + '</small>';
+            }
+        }
+
+        const currentMileage = meta.current_mileage;
+        if (currentMileage != null) {
+            return '<small><strong>Actual:</strong> ' + esc(Number(currentMileage).toLocaleString('es-CO') + ' km') + '</small>';
+        }
+
+        return '<small class="text-muted">-</small>';
+    }
+
     function renderRows(notifications) {
         const tbody = document.getElementById('notificationsTableBody');
 
@@ -183,7 +219,7 @@ include ROOT_PATH . '/views/layout/header.php';
                     '<td>' + severityBadge(item.severity) + '</td>' +
                     '<td class="' + readClass + '">' + esc(item.title || 'Notificación') + '</td>' +
                     '<td><small class="' + readClass + '">' + esc(item.message || '') + '</small></td>' +
-                    '<td><code>' + esc(item.type || '-') + '</code></td>' +
+                    '<td>' + importantInfo(item) + '</td>' +
                     '<td>' +
                         '<div class="btn-group btn-group-sm" role="group">' +
                             viewBtn +
