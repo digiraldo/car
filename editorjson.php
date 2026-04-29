@@ -48,6 +48,20 @@ include ROOT_PATH . '/views/layout/header.php';
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label for="filterRecordId" class="form-label">Buscar por ID</label>
+                    <input type="text" id="filterRecordId" class="form-control" placeholder="Ej: rental_mnt_...">
+                </div>
+                <div class="col-md-2">
+                    <label for="filterTripType" class="form-label">Tipo</label>
+                    <select id="filterTripType" class="form-select">
+                        <option value="">Todos los tipos</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filterAreaId" class="form-label">Buscar por área</label>
+                    <input type="text" id="filterAreaId" class="form-control" placeholder="Ej: area_...">
+                </div>
                 <div class="col-md-4">
                     <label for="filterVehicle" class="form-label">Clasificar por vehículo</label>
                     <select id="filterVehicle" class="form-select">
@@ -90,6 +104,20 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
 </div>
+
+<style>
+.row-trip-rental {
+    background-color: rgba(25, 135, 84, 0.08);
+}
+
+.row-trip-errand {
+    background-color: rgba(13, 202, 240, 0.09);
+}
+
+.row-trip-maintenance {
+    background-color: rgba(255, 193, 7, 0.12);
+}
+</style>
 
 <div class="modal fade" id="recordEditorModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -201,12 +229,25 @@ function renderTable() {
         const dep = record.departure_datetime || record?.departure?.datetime || '';
         const ret = record.return_datetime || record?.return?.datetime || '';
         const recordId = String(record.id || '');
+        const tripType = String(record.trip_type || '').toLowerCase();
+        const typeClassMap = {
+            rental: 'row-trip-rental',
+            errand: 'row-trip-errand',
+            maintenance: 'row-trip-maintenance'
+        };
+        const typeBadgeMap = {
+            rental: 'bg-success',
+            errand: 'bg-info',
+            maintenance: 'bg-warning text-dark'
+        };
+        const rowClass = typeClassMap[tripType] || '';
+        const badgeClass = typeBadgeMap[tripType] || 'bg-secondary';
         return `
-            <tr>
+            <tr class="${rowClass}">
                 <td>${formatDateTime(dep)}</td>
                 <td>${formatDateTime(ret)}</td>
                 <td><code>${escapeHtml(record.id || '-')}</code></td>
-                <td><span class="badge bg-info">${escapeHtml(record.trip_type || '-')}</span></td>
+                <td><span class="badge ${badgeClass}">${escapeHtml(record.trip_type || '-')}</span></td>
                 <td>${escapeHtml(record.vehicle_id || '-')}</td>
                 <td>${escapeHtml(record.area_id || '-')}</td>
                 <td><span class="badge bg-secondary">${escapeHtml(record.status || '-')}</span></td>
@@ -241,7 +282,7 @@ function renderTable() {
         ]
     });
 
-    applyVehicleFilter();
+    applyTableFilters();
 }
 
 function buildVehicleFilter() {
@@ -258,6 +299,24 @@ function buildVehicleFilter() {
     });
 
     if (selected && vehicles.includes(selected)) {
+        select.value = selected;
+    }
+}
+
+function buildTripTypeFilter() {
+    const select = document.getElementById('filterTripType');
+    const selected = select.value;
+    const types = [...new Set(records.map(r => (r.trip_type || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+    select.innerHTML = '<option value="">Todos los tipos</option>';
+    types.forEach(type => {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        select.appendChild(option);
+    });
+
+    if (selected && types.includes(selected)) {
         select.value = selected;
     }
 }
@@ -279,20 +338,33 @@ function buildVehicleSummary() {
 function setVehicleFilter(vehicleId) {
     const select = document.getElementById('filterVehicle');
     select.value = vehicleId;
-    applyVehicleFilter();
+    applyTableFilters();
 }
 
 function clearVehicleFilter() {
+    document.getElementById('filterRecordId').value = '';
+    document.getElementById('filterAreaId').value = '';
+    document.getElementById('filterTripType').value = '';
     document.getElementById('filterVehicle').value = '';
-    applyVehicleFilter();
+    applyTableFilters();
 }
 
-function applyVehicleFilter() {
+function applyTableFilters() {
     if (!dataTable) {
         return;
     }
-    const vehicleId = document.getElementById('filterVehicle').value;
-    dataTable.column(4).search(vehicleId || '').draw();
+
+    const idFilter = document.getElementById('filterRecordId').value.trim();
+    const typeFilter = document.getElementById('filterTripType').value.trim();
+    const vehicleId = document.getElementById('filterVehicle').value.trim();
+    const areaFilter = document.getElementById('filterAreaId').value.trim();
+
+    dataTable.column(2).search(idFilter || '', false, true);
+    dataTable.column(3).search(typeFilter || '', false, true);
+    dataTable.column(4).search(vehicleId || '', false, true);
+    dataTable.column(5).search(areaFilter || '', false, true);
+
+    dataTable.draw();
 }
 
 async function loadRecords() {
@@ -307,6 +379,7 @@ async function loadRecords() {
 
         records = data.records || [];
     buildVehicleFilter();
+        buildTripTypeFilter();
     buildVehicleSummary();
         renderTable();
 
@@ -505,7 +578,10 @@ async function saveAllJson() {
     }
 }
 
-document.getElementById('filterVehicle').addEventListener('change', applyVehicleFilter);
+document.getElementById('filterVehicle').addEventListener('change', applyTableFilters);
+document.getElementById('filterTripType').addEventListener('change', applyTableFilters);
+document.getElementById('filterRecordId').addEventListener('input', applyTableFilters);
+document.getElementById('filterAreaId').addEventListener('input', applyTableFilters);
 
 document.querySelector('#editorTable tbody').addEventListener('click', (event) => {
     const editBtn = event.target.closest('.btn-edit-record');
