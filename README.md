@@ -146,9 +146,9 @@ http://localhost/car/
 
 **Usuario inicial:**  
 - Usuario: `admin`  
-- Contraseña: `Admin1234`
+- Contraseña: definida durante la configuración inicial
 
-> ⚠️ Cambia la contraseña tras el primer inicio de sesión.
+> ⚠️ Usa una contraseña robusta y cámbiala en el primer inicio de sesión.
 
 ---
 

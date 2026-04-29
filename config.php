@@ -212,8 +212,11 @@ function redirect(string $url): void
 // CONFIGURACIÓN DE ERRORES (Desarrollo)
 // ============================================
 
-// Cambiar a false en producción
-define('DEBUG_MODE', true);
+// Seguro por defecto para producción.
+// Para activar en local: APP_DEBUG=true
+$appDebugEnv = getenv('APP_DEBUG');
+$debugMode = $appDebugEnv !== false ? filter_var($appDebugEnv, FILTER_VALIDATE_BOOLEAN) : false;
+define('DEBUG_MODE', $debugMode);
 
 if (DEBUG_MODE) {
     ini_set('display_errors', 1);
