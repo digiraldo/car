@@ -1796,7 +1796,82 @@ async function viewRental(rentalId) {
             `;
         }
         
-        document.getElementById('viewRentalContent').innerHTML = `
+        // Información de mantenimiento y próximo servicio
+        let maintenanceInfo = '';
+        if (tripType === 'maintenance' && rental.maintenance) {
+            const mnt = rental.maintenance;
+            const subtypeLabels = {
+                corrective: 'Correctivo', preventive: 'Preventivo',
+                emergency: 'Emergencia', inspection: 'Inspección', other: 'Otro'
+            };
+            const priorityLabels = {
+                low: '<span class="badge bg-success">Baja</span>',
+                medium: '<span class="badge bg-warning text-dark">Media</span>',
+                high: '<span class="badge bg-orange text-white" style="background:#fd7e14">Alta</span>',
+                urgent: '<span class="badge bg-danger">Urgente</span>'
+            };
+
+            let nextServiceHtml = '';
+            const dueMin = mnt.next_service_due_odometer_min;
+            const dueMax = mnt.next_service_due_odometer_max;
+            const intMin = mnt.next_service_interval_km_min;
+            const intMax = mnt.next_service_interval_km_max;
+
+            if (dueMin !== null && dueMin !== undefined || dueMax !== null && dueMax !== undefined) {
+                let rangeText = '';
+                if (dueMin && dueMax) {
+                    rangeText = `${parseInt(dueMin).toLocaleString('es-CO')} – ${parseInt(dueMax).toLocaleString('es-CO')} km`;
+                } else if (dueMin) {
+                    rangeText = `desde ${parseInt(dueMin).toLocaleString('es-CO')} km`;
+                } else if (dueMax) {
+                    rangeText = `antes de ${parseInt(dueMax).toLocaleString('es-CO')} km`;
+                }
+
+                let intervalText = '';
+                if (intMin || intMax) {
+                    intervalText = `<small class="text-muted">(intervalo: ${intMin ? parseInt(intMin).toLocaleString('es-CO') : ''}${intMin && intMax ? '–' : ''}${intMax ? parseInt(intMax).toLocaleString('es-CO') : ''} km)</small>`;
+                }
+
+                nextServiceHtml = `
+                    <tr>
+                        <th width="45%">Próximo servicio aprox.:</th>
+                        <td>
+                            <span class="badge bg-warning text-dark fs-6 me-1">
+                                <i class="bi bi-speedometer2 me-1"></i>${rangeText}
+                            </span>
+                            ${intervalText}
+                        </td>
+                    </tr>`;
+            } else if (intMin || intMax) {
+                // Hay intervalo pero no se calculó el odómetro (registro aún en progreso)
+                nextServiceHtml = `
+                    <tr>
+                        <th width="45%">Intervalo próx. servicio:</th>
+                        <td>
+                            <span class="text-muted">${intMin ? parseInt(intMin).toLocaleString('es-CO') : ''}${intMin && intMax ? '–' : ''}${intMax ? parseInt(intMax).toLocaleString('es-CO') : ''} km después del retorno</span>
+                        </td>
+                    </tr>`;
+            }
+
+            maintenanceInfo = `
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6 class="text-warning border-bottom pb-2">
+                            <i class="bi bi-tools me-2"></i>Datos del Mantenimiento
+                        </h6>
+                        <table class="table table-sm table-borderless">
+                            ${mnt.subtype ? `<tr><th width="45%">Tipo:</th><td>${subtypeLabels[mnt.subtype] || mnt.subtype}</td></tr>` : ''}
+                            ${mnt.priority ? `<tr><th>Prioridad:</th><td>${priorityLabels[mnt.priority] || mnt.priority}</td></tr>` : ''}
+                            ${mnt.description ? `<tr><th>Descripción:</th><td>${mnt.description}</td></tr>` : ''}
+                            ${mnt.provider ? `<tr><th>Taller/Proveedor:</th><td>${mnt.provider}</td></tr>` : ''}
+                            ${mnt.contact ? `<tr><th>Contacto:</th><td>${mnt.contact}</td></tr>` : ''}
+                            ${mnt.estimated_cost ? `<tr><th>Costo estimado:</th><td>${formatMoney(mnt.estimated_cost)}</td></tr>` : ''}
+                            ${nextServiceHtml}
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
             <div class="row">
                 <div class="col-md-6">
                     <h6 class="text-primary border-bottom pb-2">
@@ -1887,6 +1962,8 @@ async function viewRental(rentalId) {
             </div>
             
             ${financialInfo}
+            
+            ${maintenanceInfo}
             
             <div class="row mt-3">
                 <div class="col-12">
