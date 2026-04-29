@@ -583,6 +583,45 @@ switch ($action) {
 
         jsonResponse($result, $result['success'] ? 200 : 500);
         break;
+
+    // ==========================================
+    // ELIMINAR ADJUNTO DE MANTENIMIENTO UNIFICADO
+    // ==========================================
+    case 'remove_maintenance_attachment':
+        $csrfToken = $input['csrf_token'] ?? $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+
+        $maintenanceId = $input['maintenance_id'] ?? $_POST['maintenance_id'] ?? '';
+        $attachmentPath = $input['attachment_path'] ?? $_POST['attachment_path'] ?? '';
+
+        if (empty($maintenanceId) || empty($attachmentPath)) {
+            jsonResponse(['success' => false, 'message' => 'Datos incompletos'], 400);
+        }
+
+        $rental = $rentalManager->getById($maintenanceId);
+        if (!$rental || (($rental['trip_type'] ?? '') !== 'maintenance')) {
+            jsonResponse(['success' => false, 'message' => 'Mantenimiento no encontrado'], 404);
+        }
+
+        if (!in_array($rental['vehicle_id'], $accessibleVehicleIds, true)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este mantenimiento'], 403);
+        }
+
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
+        if (!$isOwner && !in_array($contextualRole, ['primary_admin', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para eliminar adjuntos'], 403);
+        }
+
+        $fullPath = ROOT_PATH . '/' . ltrim($attachmentPath, '/');
+        if (file_exists($fullPath)) {
+            @unlink($fullPath);
+        }
+
+        $result = $rentalManager->removeMaintenanceAttachment($maintenanceId, $attachmentPath);
+        jsonResponse($result, $result['success'] ? 200 : 500);
+        break;
     
     // ==========================================
     // OBTENER VEHÍCULOS DISPONIBLES PARA SALIDA

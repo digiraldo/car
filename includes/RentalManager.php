@@ -1185,6 +1185,74 @@ class RentalManager
     }
 
     /**
+     * Eliminar adjunto de un mantenimiento unificado (trip_type = maintenance).
+     */
+    public function removeMaintenanceAttachment(string $id, string $attachmentPath): array
+    {
+        $rental = $this->getById($id);
+
+        if (!$rental) {
+            return ['success' => false, 'message' => 'Mantenimiento no encontrado'];
+        }
+
+        if (($rental['trip_type'] ?? '') !== 'maintenance') {
+            return ['success' => false, 'message' => 'La salida indicada no es de tipo mantenimiento'];
+        }
+
+        $maintenance = $rental['maintenance'] ?? [];
+        $attachments = $maintenance['attachments'] ?? [];
+        if (!is_array($attachments)) {
+            $attachments = [];
+        }
+
+        $found = false;
+        $filtered = [];
+        foreach ($attachments as $att) {
+            $path = is_array($att) ? ($att['path'] ?? '') : (string)$att;
+            if ($path === $attachmentPath) {
+                $found = true;
+                continue;
+            }
+            $filtered[] = $att;
+        }
+
+        if (!$found) {
+            return ['success' => false, 'message' => 'Adjunto no encontrado'];
+        }
+
+        $maintenance['attachments'] = array_values($filtered);
+
+        $updates = [
+            'maintenance' => $maintenance,
+            'updated_at' => date('c')
+        ];
+
+        if ($this->jsonHandler->update($this->dataFile, $id, $updates)) {
+            $vehicleManager = new VehicleManager();
+            $vehicle = $vehicleManager->getById($rental['vehicle_id']);
+
+            $userId = $_SESSION['user_id'] ?? 'system';
+            $this->auditManager->log(
+                AuditManager::OPERATION_MAINTENANCE_UPDATE,
+                $userId,
+                [
+                    'trip_type' => 'maintenance',
+                    'vehicle_id' => $rental['vehicle_id'] ?? '',
+                    'plate' => $vehicle['plate'] ?? null,
+                    'vehicle_brand' => $vehicle['brand'] ?? null,
+                    'vehicle_model' => $vehicle['model'] ?? null,
+                    'changes' => ['maintenance.attachments.remove']
+                ],
+                $id
+            );
+
+            return ['success' => true, 'message' => 'Adjunto eliminado exitosamente'];
+        }
+
+        return ['success' => false, 'message' => 'Error al eliminar adjunto'];
+    }
+
+    /**
      * Retorna información del último mantenimiento por km vencido para un vehículo o null si no aplica.
      */
     private function getOverdueMileageMaintenanceInfo(string $vehicleId, int $currentMileage): ?array

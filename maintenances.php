@@ -406,6 +406,34 @@ const csrfToken = <?= json_encode(generateCsrfToken()) ?>;
 // Referencia al botón que abrió el modal (para actualizar su contador)
 let _activeReceiptsButton = null;
 
+function getModalAttachments() {
+    const modalEl = document.getElementById('receiptsModal');
+    try {
+        return JSON.parse(modalEl.dataset.attachments || '[]');
+    } catch (e) {
+        return [];
+    }
+}
+
+function setModalAttachments(attachments) {
+    const modalEl = document.getElementById('receiptsModal');
+    modalEl.dataset.attachments = JSON.stringify(attachments || []);
+}
+
+function syncReceiptsButtonState(attachments) {
+    if (!_activeReceiptsButton) return;
+    const safeAttachments = Array.isArray(attachments) ? attachments : [];
+    const count = safeAttachments.length;
+    _activeReceiptsButton.dataset.attachments = JSON.stringify(safeAttachments);
+    if (count > 0) {
+        _activeReceiptsButton.innerHTML = `<i class="bi bi-receipt-cutoff me-1"></i>Ver (${count})`;
+        _activeReceiptsButton.className = 'btn btn-sm btn-outline-primary';
+    } else {
+        _activeReceiptsButton.innerHTML = '<i class="bi bi-plus-circle me-1"></i>Agregar';
+        _activeReceiptsButton.className = 'btn btn-sm btn-outline-secondary';
+    }
+}
+
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -429,6 +457,8 @@ function isImageAttachment(type, path) {
 
 function renderAttachments(attachments) {
     const listEl = document.getElementById('receiptsModalList');
+    const modalEl = document.getElementById('receiptsModal');
+    const canManage = modalEl.dataset.canManageAttachments === '1';
     if (!attachments.length) {
         listEl.innerHTML = '<p class="text-muted mb-0">No hay recibos disponibles para este mantenimiento.</p>';
         return;
@@ -439,15 +469,24 @@ function renderAttachments(attachments) {
         const type = String(item.type || '');
         const url = `${baseUrl}/${encodePath(path)}`;
 
+        const deleteBtn = canManage
+            ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeReceipt('${encodeURIComponent(path)}')" title="Eliminar recibo">
+                    <i class="bi bi-trash"></i>
+               </button>`
+            : '';
+
         if (isImageAttachment(type, path)) {
             return `
                 <div class="card border-0 shadow-sm mb-3">
                     <div class="card-body">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <strong class="text-break">${escapeHtml(name)}</strong>
-                            <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
-                            </a>
+                            <div class="d-flex gap-2">
+                                ${deleteBtn}
+                                <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
+                                </a>
+                            </div>
                         </div>
                         <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
                     </div>
@@ -456,10 +495,15 @@ function renderAttachments(attachments) {
         }
 
         return `
-            <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
+            <div class="list-group-item d-flex align-items-center justify-content-between mb-2 rounded border">
                 <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
-                <span class="badge bg-light text-dark border">Abrir</span>
-            </a>
+                <div class="d-flex gap-2">
+                    ${deleteBtn}
+                    <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
+                    </a>
+                </div>
+            </div>
         `;
     }).join('');
 }
@@ -481,7 +525,10 @@ function openReceiptsModal(button) {
         vehicleText ? `<strong>Vehículo:</strong> ${escapeHtml(vehicleText)}` : '';
 
     // Guardar ID en el modal para usarlo al subir
-    document.getElementById('receiptsModal').dataset.maintenanceId = maintenanceId;
+    const modalEl = document.getElementById('receiptsModal');
+    modalEl.dataset.maintenanceId = maintenanceId;
+    modalEl.dataset.canManageAttachments = canAdd ? '1' : '0';
+    setModalAttachments(attachments);
 
     renderAttachments(attachments);
 
@@ -567,17 +614,12 @@ async function uploadReceipt() {
             }
             listEl.insertAdjacentHTML('beforeend', html);
 
+            const modalAttachments = getModalAttachments();
+            modalAttachments.push(att);
+            setModalAttachments(modalAttachments);
+
             // Actualizar el botón en la tabla
-            if (_activeReceiptsButton) {
-                // Actualizar data-attachments para reflejar el nuevo adjunto
-                let atts = [];
-                try { atts = JSON.parse(_activeReceiptsButton.dataset.attachments || '[]'); } catch(e) {}
-                atts.push(att);
-                _activeReceiptsButton.dataset.attachments = JSON.stringify(atts);
-                const count = atts.length;
-                _activeReceiptsButton.innerHTML = `<i class="bi bi-receipt-cutoff me-1"></i>Ver (${count})`;
-                _activeReceiptsButton.className = 'btn btn-sm btn-outline-primary';
-            }
+            syncReceiptsButtonState(modalAttachments);
 
             fileInput.value = '';
             alertEl.className = 'alert alert-success small py-2';
@@ -595,6 +637,56 @@ async function uploadReceipt() {
     } finally {
         progressEl.classList.add('d-none');
         if (uploadBtn) uploadBtn.disabled = false;
+    }
+}
+
+async function removeReceipt(encodedPath) {
+    const maintenanceId = document.getElementById('receiptsModal').dataset.maintenanceId || '';
+    const attachmentPath = decodeURIComponent(encodedPath || '');
+    const alertEl = document.getElementById('receiptUploadAlert');
+
+    if (!maintenanceId || !attachmentPath) {
+        return;
+    }
+
+    if (!confirm('¿Eliminar este recibo? Esta acción no se puede deshacer.')) {
+        return;
+    }
+
+    alertEl.classList.add('d-none');
+
+    try {
+        const resp = await fetch(`${baseUrl}/api/rentals.php`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'remove_maintenance_attachment',
+                csrf_token: csrfToken,
+                maintenance_id: maintenanceId,
+                attachment_path: attachmentPath
+            })
+        });
+
+        const result = await resp.json();
+        if (!result.success) {
+            alertEl.className = 'alert alert-danger small py-2';
+            alertEl.textContent = result.message || 'No se pudo eliminar el recibo.';
+            alertEl.classList.remove('d-none');
+            return;
+        }
+
+        const updated = getModalAttachments().filter(item => String(item.path || '') !== attachmentPath);
+        setModalAttachments(updated);
+        renderAttachments(updated);
+        syncReceiptsButtonState(updated);
+
+        alertEl.className = 'alert alert-success small py-2';
+        alertEl.textContent = 'Recibo eliminado correctamente.';
+        alertEl.classList.remove('d-none');
+    } catch (err) {
+        alertEl.className = 'alert alert-danger small py-2';
+        alertEl.textContent = 'Error de conexión al eliminar el recibo.';
+        alertEl.classList.remove('d-none');
     }
 }
 
