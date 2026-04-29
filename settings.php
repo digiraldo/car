@@ -150,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $maintenanceMileageAlertsDue = [];
                 $maintenanceMileageAlertsOverdue = [];
+                $maintenanceMileageProgrammed = [];
                 $rentalsData = $jsonHandler->read('rentals') ?? [];
                 foreach ($rentalsData as $r) {
                     if (($r['trip_type'] ?? '') !== 'maintenance' || ($r['status'] ?? '') !== 'returned') {
@@ -192,11 +193,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if ($dueMin !== null && $currentMileage >= $dueMin) {
                         $maintenanceMileageAlertsDue[$vehicleId] = $alertItem;
+                        continue;
                     }
+
+                    // Aún no llega al km de aviso: queda programado
+                    $maintenanceMileageProgrammed[$vehicleId] = $alertItem;
                 }
 
                 $maintenanceMileageAlertsDue = array_values($maintenanceMileageAlertsDue);
                 $maintenanceMileageAlertsOverdue = array_values($maintenanceMileageAlertsOverdue);
+                $maintenanceMileageProgrammed = array_values($maintenanceMileageProgrammed);
 
                 $syncResult = $notificationManager->syncVehicleNotifications(
                     $occupiedVehicles,
@@ -206,7 +212,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
 
                 if (($syncResult['success'] ?? false) === true) {
-                    $message = 'Alertas recalculadas. Due: ' . count($maintenanceMileageAlertsDue)
+                    $message = 'Alertas recalculadas. Programados: ' . count($maintenanceMileageProgrammed)
+                        . ' | Due: ' . count($maintenanceMileageAlertsDue)
                         . ' | Overdue: ' . count($maintenanceMileageAlertsOverdue)
                         . ' | Creadas: ' . (int)($syncResult['created'] ?? 0)
                         . ' | Actualizadas: ' . (int)($syncResult['updated'] ?? 0)
