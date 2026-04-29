@@ -399,6 +399,20 @@ include ROOT_PATH . '/views/layout/header.php';
     </div>
 </div>
 
+<div class="modal fade" id="receiptLightboxModal" tabindex="-1" aria-labelledby="receiptLightboxLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-0">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title" id="receiptLightboxLabel">Vista previa de recibo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center p-2 p-md-3">
+                <img id="receiptLightboxImage" src="" alt="Vista previa" class="img-fluid rounded">
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 const baseUrl = <?= json_encode(BASE_URL) ?>;
 const csrfToken = <?= json_encode(generateCsrfToken()) ?>;
@@ -455,6 +469,20 @@ function isImageAttachment(type, path) {
     return /\.(jpg|jpeg|png|gif|webp)$/i.test(String(path || ''));
 }
 
+function openImageLightbox(encodedUrl, encodedName) {
+    const imageUrl = decodeURIComponent(encodedUrl || '');
+    const imageName = decodeURIComponent(encodedName || 'Recibo');
+
+    const imageEl = document.getElementById('receiptLightboxImage');
+    imageEl.src = imageUrl;
+    imageEl.alt = imageName;
+
+    const titleEl = document.getElementById('receiptLightboxLabel');
+    titleEl.textContent = `Vista previa: ${imageName}`;
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('receiptLightboxModal')).show();
+}
+
 function renderAttachments(attachments) {
     const listEl = document.getElementById('receiptsModalList');
     const modalEl = document.getElementById('receiptsModal');
@@ -468,6 +496,8 @@ function renderAttachments(attachments) {
         const name = String(item.original_name || path.split('/').pop() || 'Archivo');
         const type = String(item.type || '');
         const url = `${baseUrl}/${encodePath(path)}`;
+        const encodedUrl = encodeURIComponent(url);
+        const encodedName = encodeURIComponent(name);
 
         const deleteBtn = canManage
             ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeReceipt('${encodeURIComponent(path)}')" title="Eliminar recibo">
@@ -482,13 +512,16 @@ function renderAttachments(attachments) {
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <strong class="text-break">${escapeHtml(name)}</strong>
                             <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-light" onclick="openImageLightbox('${encodedUrl}','${encodedName}')" title="Vista previa">
+                                    <i class="bi bi-eye"></i>
+                                </button>
                                 ${deleteBtn}
                                 <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
                                     <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
                                 </a>
                             </div>
                         </div>
-                        <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
+                        <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" style="cursor: zoom-in;" loading="lazy" onclick="openImageLightbox('${encodedUrl}','${encodedName}')">
                     </div>
                 </div>
             `;
@@ -579,44 +612,11 @@ async function uploadReceipt() {
         const result = await resp.json();
 
         if (result.success) {
-            // Agregar el nuevo adjunto a la lista del modal
-            const listEl = document.getElementById('receiptsModalList');
             const att = result.attachment;
-            const path = String(att.path || '');
-            const name = String(att.original_name || path.split('/').pop() || 'Archivo');
-            const type = String(att.type || '');
-            const url = `${baseUrl}/${encodePath(path)}`;
-
-            // Quitar mensaje "sin recibos" si lo hubiera
-            const empty = listEl.querySelector('p.text-muted');
-            if (empty) empty.remove();
-
-            let html = '';
-            if (isImageAttachment(type, path)) {
-                html = `
-                    <div class="card border-0 shadow-sm mb-3">
-                        <div class="card-body">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                <strong class="text-break">${escapeHtml(name)}</strong>
-                                <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
-                                </a>
-                            </div>
-                            <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
-                        </div>
-                    </div>`;
-            } else {
-                html = `
-                    <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
-                        <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
-                        <span class="badge bg-light text-dark border">Abrir</span>
-                    </a>`;
-            }
-            listEl.insertAdjacentHTML('beforeend', html);
-
             const modalAttachments = getModalAttachments();
             modalAttachments.push(att);
             setModalAttachments(modalAttachments);
+            renderAttachments(modalAttachments);
 
             // Actualizar el botón en la tabla
             syncReceiptsButtonState(modalAttachments);
