@@ -515,7 +515,7 @@ async function uploadReceipt() {
     }
 
     const formData = new FormData();
-    formData.append('action', 'upload_attachment');
+    formData.append('action', 'upload_maintenance_attachment');
     formData.append('csrf_token', csrfToken);
     formData.append('maintenance_id', maintenanceId);
     formData.append('attachment', fileInput.files[0]);
