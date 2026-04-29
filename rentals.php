@@ -1843,14 +1843,42 @@ async function viewRental(rentalId) {
                         </td>
                     </tr>`;
             } else if (intMin || intMax) {
-                // Hay intervalo pero no se calculó el odómetro (registro aún en progreso)
-                nextServiceHtml = `
+                const returnOdometer = parseInt(rental.return?.odometer || rental.return_odometer || 0);
+                const calcMin = intMin ? (returnOdometer + parseInt(intMin)) : null;
+                const calcMax = intMax ? (returnOdometer + parseInt(intMax)) : null;
+
+                // Si existe odómetro de retorno, mostrar también el rango absoluto sugerido
+                if (returnOdometer > 0 && (calcMin || calcMax)) {
+                    const rangeText = (calcMin && calcMax)
+                        ? `${calcMin.toLocaleString('es-CO')} - ${calcMax.toLocaleString('es-CO')} km`
+                        : (calcMin ? `desde ${calcMin.toLocaleString('es-CO')} km` : `antes de ${calcMax.toLocaleString('es-CO')} km`);
+
+                    nextServiceHtml = `
+                    <tr>
+                        <th width="45%">Llevar a servicio:</th>
+                        <td>
+                            <span class="badge bg-warning text-dark fs-6 me-1">
+                                <i class="bi bi-speedometer2 me-1"></i>${rangeText}
+                            </span>
+                            <small class="text-muted">(calculado con entrega en ${returnOdometer.toLocaleString('es-CO')} km)</small>
+                        </td>
+                    </tr>
                     <tr>
                         <th width="45%">Intervalo próx. servicio:</th>
                         <td>
                             <span class="text-muted">${intMin ? parseInt(intMin).toLocaleString('es-CO') : ''}${intMin && intMax ? '–' : ''}${intMax ? parseInt(intMax).toLocaleString('es-CO') : ''} km después del retorno</span>
                         </td>
                     </tr>`;
+                } else {
+                    // Hay intervalo pero no se puede calcular rango absoluto aún
+                    nextServiceHtml = `
+                    <tr>
+                        <th width="45%">Intervalo próx. servicio:</th>
+                        <td>
+                            <span class="text-muted">${intMin ? parseInt(intMin).toLocaleString('es-CO') : ''}${intMin && intMax ? '–' : ''}${intMax ? parseInt(intMax).toLocaleString('es-CO') : ''} km después del retorno</span>
+                        </td>
+                    </tr>`;
+                }
             }
 
             maintenanceInfo = `
