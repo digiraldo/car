@@ -667,20 +667,36 @@ include ROOT_PATH . '/views/layout/header.php';
                             </div>
                         </div>
 
+                        <div class="col-12 maintenance-field" style="display: none;">
+                            <hr class="my-1">
+                            <h6 class="text-muted mb-1"><i class="bi bi-speedometer2 me-2"></i>Próximo Servicio por Kilometraje</h6>
+                            <small class="text-muted d-block mb-2">Indique el <strong>intervalo en km</strong> después del cual se debe realizar el próximo servicio (se suma al odómetro al retorno del vehículo).</small>
+                        </div>
+
                         <div class="col-md-6 maintenance-field" style="display: none;">
-                            <label for="maintenanceNextServiceMinKm" class="form-label">Próximo mantenimiento desde (km)</label>
+                            <label for="maintenanceNextServiceMinKm" class="form-label">
+                                Desde (km) <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Km mínimos después del retorno para el próximo servicio. Ej: 7000 = alertar desde los 7,000 km recorridos"></i>
+                            </label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="maintenanceNextServiceMinKm" name="maintenance_next_service_interval_min_km" min="0" step="1" placeholder="7000">
                                 <span class="input-group-text">km</span>
                             </div>
-                            <small class="text-muted">Ejemplo: cambio de aceite cada 7,000 a 10,000 km.</small>
                         </div>
 
                         <div class="col-md-6 maintenance-field" style="display: none;">
-                            <label for="maintenanceNextServiceMaxKm" class="form-label">Próximo mantenimiento hasta (km)</label>
+                            <label for="maintenanceNextServiceMaxKm" class="form-label">
+                                Hasta (km) <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Km máximos después del retorno para el próximo servicio. Ej: 10000 = máximo a los 10,000 km recorridos"></i>
+                            </label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="maintenanceNextServiceMaxKm" name="maintenance_next_service_interval_max_km" min="0" step="1" placeholder="10000">
                                 <span class="input-group-text">km</span>
+                            </div>
+                        </div>
+
+                        <div class="col-12 maintenance-field" id="checkoutNextServicePreview" style="display: none;">
+                            <div class="alert alert-info py-2 mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-info-circle-fill"></i>
+                                <span id="checkoutNextServicePreviewText">Ingrese km de salida e intervalo para calcular el próximo servicio.</span>
                             </div>
                         </div>
                         
@@ -981,11 +997,14 @@ include ROOT_PATH . '/views/layout/header.php';
 
                         <div class="col-12 maintenance-checkin-section" style="display: none;">
                             <hr>
-                            <h6 class="text-muted"><i class="bi bi-speedometer2 me-2"></i>Próximo Mantenimiento por Kilometraje</h6>
+                            <h6 class="text-muted"><i class="bi bi-speedometer2 me-2"></i>Próximo Servicio por Kilometraje</h6>
+                            <small class="text-muted d-block mb-2">Indique cada cuántos km se debe realizar el próximo servicio (se suma al odómetro de retorno ingresado arriba).</small>
                         </div>
 
                         <div class="col-md-6 maintenance-checkin-section" style="display: none;">
-                            <label for="maintenanceCheckinNextMinKm" class="form-label">Volver a mantenimiento desde (km)</label>
+                            <label for="maintenanceCheckinNextMinKm" class="form-label">
+                                Intervalo mínimo (km) <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Km mínimos desde el retorno para alertar del próximo servicio. Ej: 7000"></i>
+                            </label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="maintenanceCheckinNextMinKm" name="maintenance_next_service_interval_min_km" min="0" step="1" placeholder="7000">
                                 <span class="input-group-text">km</span>
@@ -993,10 +1012,19 @@ include ROOT_PATH . '/views/layout/header.php';
                         </div>
 
                         <div class="col-md-6 maintenance-checkin-section" style="display: none;">
-                            <label for="maintenanceCheckinNextMaxKm" class="form-label">Volver a mantenimiento hasta (km)</label>
+                            <label for="maintenanceCheckinNextMaxKm" class="form-label">
+                                Intervalo máximo (km) <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Km máximos desde el retorno para el próximo servicio. Ej: 10000"></i>
+                            </label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="maintenanceCheckinNextMaxKm" name="maintenance_next_service_interval_max_km" min="0" step="1" placeholder="10000">
                                 <span class="input-group-text">km</span>
+                            </div>
+                        </div>
+
+                        <div class="col-12 maintenance-checkin-section" id="checkinNextServicePreview" style="display: none;">
+                            <div class="alert alert-info py-2 mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-info-circle-fill"></i>
+                                <span id="checkinNextServicePreviewText">Ingrese el odómetro de retorno e intervalo para ver el km del próximo servicio.</span>
                             </div>
                         </div>
                     </div>
@@ -1128,6 +1156,17 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('departureOdometer').value = selected.dataset.mileage || 0;
             document.getElementById('ratePerKm').value = selected.dataset.rate || 0;
         }
+        updateCheckoutNextServicePreview();
+    });
+
+    // Preview dinámico del próximo servicio (checkout)
+    ['maintenanceNextServiceMinKm', 'maintenanceNextServiceMaxKm', 'departureOdometer'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updateCheckoutNextServicePreview);
+    });
+
+    // Preview dinámico del próximo servicio (checkin)
+    ['maintenanceCheckinNextMinKm', 'maintenanceCheckinNextMaxKm', 'returnOdometer'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updateCheckinNextServicePreview);
     });
     
     // Destino personalizado
@@ -1282,6 +1321,14 @@ function selectTripType(type) {
         document.getElementById('responsibleName').required = true;
         document.getElementById('maintenanceDescription').required = false;
     }
+
+    // Actualizar preview según tipo
+    if (type === 'maintenance') {
+        updateCheckoutNextServicePreview();
+    } else {
+        const prev = document.getElementById('checkoutNextServicePreview');
+        if (prev) prev.style.display = 'none';
+    }
 }
 
 // Calcular costos en check-in
@@ -1306,6 +1353,74 @@ function calculateCheckinCosts() {
     } else {
         document.getElementById('kmTraveledDisplay').classList.remove('text-danger');
         document.getElementById('kmTraveledDisplay').classList.add('text-primary');
+    }
+}
+
+// Preview del próximo servicio en el modal de checkout (nueva salida / edición)
+function updateCheckoutNextServicePreview() {
+    const depKm = parseInt(document.getElementById('departureOdometer')?.value) || 0;
+    const minKm = parseInt(document.getElementById('maintenanceNextServiceMinKm')?.value) || 0;
+    const maxKm = parseInt(document.getElementById('maintenanceNextServiceMaxKm')?.value) || 0;
+    const previewEl = document.getElementById('checkoutNextServicePreview');
+    const textEl = document.getElementById('checkoutNextServicePreviewText');
+
+    if (!previewEl || !textEl) return;
+
+    // Mostrar solo si el tipo de salida es mantenimiento y hay campos visibles
+    const maintenanceFields = document.querySelector('.maintenance-field[style*="block"], .maintenance-field:not([style*="none"])');
+    const isVisible = document.getElementById('maintenanceNextServiceMinKm')?.closest('.maintenance-field')?.style.display !== 'none';
+    if (!isVisible) {
+        previewEl.style.display = 'none';
+        return;
+    }
+
+    if (minKm > 0 || maxKm > 0) {
+        let msg = '';
+        if (minKm > 0 && maxKm > 0) {
+            const calcMin = depKm + minKm;
+            const calcMax = depKm + maxKm;
+            msg = `Próx. servicio aprox.: entre <strong>${calcMin.toLocaleString('es-CO')} km</strong> y <strong>${calcMax.toLocaleString('es-CO')} km</strong> (odómetro actual + intervalo).`;
+        } else if (minKm > 0) {
+            msg = `Próx. servicio aprox.: desde <strong>${(depKm + minKm).toLocaleString('es-CO')} km</strong> (odómetro actual + ${minKm.toLocaleString('es-CO')} km).`;
+        } else if (maxKm > 0) {
+            msg = `Próx. servicio aprox.: antes de <strong>${(depKm + maxKm).toLocaleString('es-CO')} km</strong> (odómetro actual + ${maxKm.toLocaleString('es-CO')} km).`;
+        }
+        textEl.innerHTML = msg;
+        previewEl.style.display = '';
+    } else {
+        previewEl.style.display = 'none';
+    }
+}
+
+// Preview del próximo servicio en el modal de checkin (cierre/retorno)
+function updateCheckinNextServicePreview() {
+    const retKm = parseInt(document.getElementById('returnOdometer')?.value) || 0;
+    const minKm = parseInt(document.getElementById('maintenanceCheckinNextMinKm')?.value) || 0;
+    const maxKm = parseInt(document.getElementById('maintenanceCheckinNextMaxKm')?.value) || 0;
+    const previewEl = document.getElementById('checkinNextServicePreview');
+    const textEl = document.getElementById('checkinNextServicePreviewText');
+
+    if (!previewEl || !textEl) return;
+
+    if (minKm > 0 || maxKm > 0) {
+        let msg = '';
+        if (retKm > 0) {
+            if (minKm > 0 && maxKm > 0) {
+                const calcMin = retKm + minKm;
+                const calcMax = retKm + maxKm;
+                msg = `Se programará alerta entre <strong>${calcMin.toLocaleString('es-CO')} km</strong> y <strong>${calcMax.toLocaleString('es-CO')} km</strong> (retorno ${retKm.toLocaleString('es-CO')} km + intervalo).`;
+            } else if (minKm > 0) {
+                msg = `Se programará alerta desde <strong>${(retKm + minKm).toLocaleString('es-CO')} km</strong>.`;
+            } else {
+                msg = `Se programará alerta antes de <strong>${(retKm + maxKm).toLocaleString('es-CO')} km</strong>.`;
+            }
+        } else {
+            msg = `Ingrese el odómetro de retorno para calcular el km del próximo servicio (intervalo: ${minKm > 0 ? minKm.toLocaleString('es-CO') + '–' : ''}${maxKm > 0 ? maxKm.toLocaleString('es-CO') : ''} km).`;
+        }
+        textEl.innerHTML = msg;
+        previewEl.style.display = '';
+    } else {
+        previewEl.style.display = 'none';
     }
 }
 
@@ -1397,6 +1512,7 @@ async function openEditModal(rentalId) {
             document.getElementById('maintenanceEstimatedCost').value = rental.maintenance.estimated_cost || 0;
             document.getElementById('maintenanceNextServiceMinKm').value = rental.maintenance.next_service_interval_km_min || '';
             document.getElementById('maintenanceNextServiceMaxKm').value = rental.maintenance.next_service_interval_km_max || '';
+            updateCheckoutNextServicePreview();
         } else if (rental.internal) {
             document.getElementById('responsibleName').value = rental.internal.responsible || '';
             document.getElementById('destinationSelect').value = rental.internal.destination || '';
@@ -1493,6 +1609,7 @@ async function openCheckinModal(rentalId) {
             const nextMax = rental.maintenance?.next_service_interval_km_max || '';
             document.getElementById('maintenanceCheckinNextMinKm').value = nextMin;
             document.getElementById('maintenanceCheckinNextMaxKm').value = nextMax;
+            updateCheckinNextServicePreview();
         } else {
             rentalCostsSection.style.display = 'none';
             errandExpensesSection.style.display = 'block';
