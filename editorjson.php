@@ -45,6 +45,28 @@ include ROOT_PATH . '/views/layout/header.php';
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="filterVehicle" class="form-label">Clasificar por vehículo</label>
+                    <select id="filterVehicle" class="form-select">
+                        <option value="">Todos los vehículos</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-outline-secondary" type="button" onclick="clearVehicleFilter()">
+                        <i class="bi bi-x-circle me-1"></i>Limpiar filtro
+                    </button>
+                </div>
+                <div class="col-md-5 text-md-end">
+                    <small class="text-muted">Solo Owner puede acceder y editar este módulo.</small>
+                </div>
+            </div>
+            <div class="mt-3 d-flex flex-wrap gap-2" id="vehicleSummary"></div>
+        </div>
+    </div>
+
     <div class="card border-0 shadow-sm">
         <div class="card-body">
             <div class="table-responsive">
@@ -157,6 +179,15 @@ function formatDateTime(value) {
     });
 }
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function getDistance(record) {
     const start = Number(record?.departure_odometer ?? record?.departure?.odometer ?? 0);
     const end = Number(record?.return_odometer ?? record?.return?.odometer ?? 0);
@@ -169,22 +200,23 @@ function renderTable() {
     tbody.innerHTML = records.map(record => {
         const dep = record.departure_datetime || record?.departure?.datetime || '';
         const ret = record.return_datetime || record?.return?.datetime || '';
+        const recordId = String(record.id || '');
         return `
             <tr>
                 <td>${formatDateTime(dep)}</td>
                 <td>${formatDateTime(ret)}</td>
-                <td><code>${record.id || '-'}</code></td>
-                <td><span class="badge bg-info">${record.trip_type || '-'}</span></td>
-                <td>${record.vehicle_id || '-'}</td>
-                <td>${record.area_id || '-'}</td>
-                <td><span class="badge bg-secondary">${record.status || '-'}</span></td>
+                <td><code>${escapeHtml(record.id || '-')}</code></td>
+                <td><span class="badge bg-info">${escapeHtml(record.trip_type || '-')}</span></td>
+                <td>${escapeHtml(record.vehicle_id || '-')}</td>
+                <td>${escapeHtml(record.area_id || '-')}</td>
+                <td><span class="badge bg-secondary">${escapeHtml(record.status || '-')}</span></td>
                 <td>${getDistance(record)}</td>
                 <td class="text-end">
                     <div class="btn-group btn-group-sm">
-                        <button class="btn btn-outline-primary" onclick="openRecordEditor('update', '${record.id || ''}')" title="Editar registro">
+                        <button class="btn btn-outline-primary btn-edit-record" data-record-id="${escapeHtml(recordId)}" title="Editar registro">
                             <i class="bi bi-pencil"></i>
                         </button>
-                        <button class="btn btn-outline-danger" onclick="deleteRecord('${record.id || ''}')" title="Eliminar registro">
+                        <button class="btn btn-outline-danger btn-delete-record" data-record-id="${escapeHtml(recordId)}" title="Eliminar registro">
                             <i class="bi bi-trash"></i>
                         </button>
                     </div>
@@ -208,6 +240,59 @@ function renderTable() {
             { orderable: false, targets: -1 }
         ]
     });
+
+    applyVehicleFilter();
+}
+
+function buildVehicleFilter() {
+    const select = document.getElementById('filterVehicle');
+    const selected = select.value;
+    const vehicles = [...new Set(records.map(r => (r.vehicle_id || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+    select.innerHTML = '<option value="">Todos los vehículos</option>';
+    vehicles.forEach(vehicle => {
+        const option = document.createElement('option');
+        option.value = vehicle;
+        option.textContent = vehicle;
+        select.appendChild(option);
+    });
+
+    if (selected && vehicles.includes(selected)) {
+        select.value = selected;
+    }
+}
+
+function buildVehicleSummary() {
+    const container = document.getElementById('vehicleSummary');
+    const counts = records.reduce((acc, record) => {
+        const key = (record.vehicle_id || 'Sin vehículo').trim() || 'Sin vehículo';
+        acc[key] = (acc[key] || 0) + 1;
+        return acc;
+    }, {});
+
+    const entries = Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]));
+    container.innerHTML = entries.map(([vehicle, count]) =>
+        `<button type="button" class="btn btn-sm btn-outline-primary btn-vehicle-chip" data-vehicle-id="${escapeHtml(vehicle)}">${escapeHtml(vehicle)}: ${count}</button>`
+    ).join('');
+}
+
+function setVehicleFilter(vehicleId) {
+    const select = document.getElementById('filterVehicle');
+    select.value = vehicleId;
+    applyVehicleFilter();
+}
+
+function clearVehicleFilter() {
+    document.getElementById('filterVehicle').value = '';
+    applyVehicleFilter();
+}
+
+function applyVehicleFilter() {
+    if (!dataTable) {
+        return;
+    }
+    const vehicleId = document.getElementById('filterVehicle').value;
+    dataTable.column(4).search(vehicleId || '').draw();
 }
 
 async function loadRecords() {
@@ -221,6 +306,8 @@ async function loadRecords() {
         }
 
         records = data.records || [];
+    buildVehicleFilter();
+    buildVehicleSummary();
         renderTable();
 
         document.getElementById('recordsCount').textContent = `${records.length} registros`;
@@ -268,7 +355,7 @@ function openRecordEditor(mode, recordId = null) {
         textarea.value = JSON.stringify(template, null, 2);
     } else {
         title.innerHTML = '<i class="bi bi-pencil-square me-2"></i>Editar Registro';
-        const record = records.find(item => item.id === recordId);
+        const record = records.find(item => String(item.id || '') === String(recordId || ''));
         if (!record) {
             showAlert('Registro no encontrado', 'danger');
             return;
@@ -417,6 +504,32 @@ async function saveAllJson() {
         showAlert('Error de conexión al guardar archivo completo', 'danger');
     }
 }
+
+document.getElementById('filterVehicle').addEventListener('change', applyVehicleFilter);
+
+document.querySelector('#editorTable tbody').addEventListener('click', (event) => {
+    const editBtn = event.target.closest('.btn-edit-record');
+    if (editBtn) {
+        const recordId = editBtn.getAttribute('data-record-id') || '';
+        openRecordEditor('update', recordId);
+        return;
+    }
+
+    const deleteBtn = event.target.closest('.btn-delete-record');
+    if (deleteBtn) {
+        const recordId = deleteBtn.getAttribute('data-record-id') || '';
+        deleteRecord(recordId);
+    }
+});
+
+document.getElementById('vehicleSummary').addEventListener('click', (event) => {
+    const chip = event.target.closest('.btn-vehicle-chip');
+    if (!chip) {
+        return;
+    }
+    const vehicleId = chip.getAttribute('data-vehicle-id') || '';
+    setVehicleFilter(vehicleId);
+});
 </script>
 
 <?php include ROOT_PATH . '/views/layout/footer.php'; ?>
