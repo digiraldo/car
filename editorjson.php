@@ -176,6 +176,7 @@ let records = [];
 let dataTable = null;
 let currentMode = 'update';
 let currentRecordId = null;
+const FILTER_STORAGE_KEY = 'editorjson_filters_v1';
 
 const recordEditorModal = new bootstrap.Modal(document.getElementById('recordEditorModal'));
 const bulkEditorModal = new bootstrap.Modal(document.getElementById('bulkEditorModal'));
@@ -321,6 +322,46 @@ function buildTripTypeFilter() {
     }
 }
 
+function getCurrentFilters() {
+    return {
+        id: document.getElementById('filterRecordId').value.trim(),
+        tripType: document.getElementById('filterTripType').value.trim(),
+        area: document.getElementById('filterAreaId').value.trim(),
+        vehicle: document.getElementById('filterVehicle').value.trim()
+    };
+}
+
+function saveFiltersToStorage() {
+    try {
+        localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(getCurrentFilters()));
+    } catch (error) {
+        console.warn('No se pudo guardar filtros en localStorage:', error);
+    }
+}
+
+function restoreFiltersFromStorage() {
+    try {
+        const raw = localStorage.getItem(FILTER_STORAGE_KEY);
+        if (!raw) {
+            return;
+        }
+
+        const saved = JSON.parse(raw);
+        document.getElementById('filterRecordId').value = saved.id || '';
+        document.getElementById('filterAreaId').value = saved.area || '';
+
+        // Estos select se repueblan dinámicamente; solo asignamos valor si existe en opciones.
+        if (saved.tripType) {
+            document.getElementById('filterTripType').value = saved.tripType;
+        }
+        if (saved.vehicle) {
+            document.getElementById('filterVehicle').value = saved.vehicle;
+        }
+    } catch (error) {
+        console.warn('No se pudo restaurar filtros de localStorage:', error);
+    }
+}
+
 function buildVehicleSummary() {
     const container = document.getElementById('vehicleSummary');
     const counts = records.reduce((acc, record) => {
@@ -346,6 +387,7 @@ function clearVehicleFilter() {
     document.getElementById('filterAreaId').value = '';
     document.getElementById('filterTripType').value = '';
     document.getElementById('filterVehicle').value = '';
+    saveFiltersToStorage();
     applyTableFilters();
 }
 
@@ -365,6 +407,7 @@ function applyTableFilters() {
     dataTable.column(5).search(areaFilter || '', false, true);
 
     dataTable.draw();
+    saveFiltersToStorage();
 }
 
 async function loadRecords() {
@@ -380,6 +423,7 @@ async function loadRecords() {
         records = data.records || [];
     buildVehicleFilter();
         buildTripTypeFilter();
+        restoreFiltersFromStorage();
     buildVehicleSummary();
         renderTable();
 
