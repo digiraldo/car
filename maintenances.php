@@ -320,9 +320,23 @@ include ROOT_PATH . '/views/layout/header.php';
                                             class="btn btn-sm btn-outline-primary"
                                             data-attachments="<?= htmlspecialchars(json_encode($m['attachments'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
                                             data-vehicle="<?= htmlspecialchars($m['vehicle_display'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-maintenance-id="<?= htmlspecialchars($m['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-can-add="<?= $canManage ? '1' : '0' ?>"
                                             onclick="openReceiptsModal(this)">
                                             <i class="bi bi-receipt-cutoff me-1"></i>
                                             Ver (<?= (int)$m['attachments_count'] ?>)
+                                        </button>
+                                    <?php elseif ($canManage): ?>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-secondary"
+                                            data-attachments="[]"
+                                            data-vehicle="<?= htmlspecialchars($m['vehicle_display'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-maintenance-id="<?= htmlspecialchars($m['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-can-add="1"
+                                            onclick="openReceiptsModal(this)">
+                                            <i class="bi bi-plus-circle me-1"></i>
+                                            Agregar
                                         </button>
                                     <?php else: ?>
                                         <span class="text-muted">Sin recibos</span>
@@ -355,6 +369,28 @@ include ROOT_PATH . '/views/layout/header.php';
             <div class="modal-body">
                 <p class="text-muted mb-3" id="receiptsModalVehicle"></p>
                 <div id="receiptsModalList"></div>
+
+                <!-- Sección para agregar recibo (visible solo con permisos) -->
+                <div id="receiptsUploadSection" class="mt-4 pt-3 border-top d-none">
+                    <h6 class="mb-3"><i class="bi bi-upload me-2"></i>Agregar nuevo recibo</h6>
+                    <div class="mb-2">
+                        <label for="receiptFileInput" class="form-label small text-muted">
+                            Formatos: JPG, PNG, PDF, DOC, XLS · Máx. 5 MB
+                        </label>
+                        <input type="file" class="form-control form-control-sm" id="receiptFileInput"
+                               accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx">
+                    </div>
+                    <div id="receiptUploadProgress" class="d-none mb-2">
+                        <div class="progress" style="height:6px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated w-100" role="progressbar"></div>
+                        </div>
+                        <small class="text-muted">Subiendo...</small>
+                    </div>
+                    <div id="receiptUploadAlert" class="d-none"></div>
+                    <button type="button" class="btn btn-sm btn-success" onclick="uploadReceipt()">
+                        <i class="bi bi-cloud-upload me-1"></i>Subir recibo
+                    </button>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
@@ -365,6 +401,10 @@ include ROOT_PATH . '/views/layout/header.php';
 
 <script>
 const baseUrl = <?= json_encode(BASE_URL) ?>;
+const csrfToken = <?= json_encode(generateCsrfToken()) ?>;
+
+// Referencia al botón que abrió el modal (para actualizar su contador)
+let _activeReceiptsButton = null;
 
 function escapeHtml(value) {
     return String(value ?? '')
@@ -383,39 +423,130 @@ function encodePath(path) {
 }
 
 function isImageAttachment(type, path) {
-    if (String(type || '').startsWith('image/')) {
-        return true;
-    }
-
+    if (String(type || '').startsWith('image/')) return true;
     return /\.(jpg|jpeg|png|gif|webp)$/i.test(String(path || ''));
 }
 
-function openReceiptsModal(button) {
-    let attachments = [];
+function renderAttachments(attachments) {
+    const listEl = document.getElementById('receiptsModalList');
+    if (!attachments.length) {
+        listEl.innerHTML = '<p class="text-muted mb-0">No hay recibos disponibles para este mantenimiento.</p>';
+        return;
+    }
+    listEl.innerHTML = attachments.map((item) => {
+        const path = String(item.path || '');
+        const name = String(item.original_name || path.split('/').pop() || 'Archivo');
+        const type = String(item.type || '');
+        const url = `${baseUrl}/${encodePath(path)}`;
 
+        if (isImageAttachment(type, path)) {
+            return `
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <strong class="text-break">${escapeHtml(name)}</strong>
+                            <a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir
+                            </a>
+                        </div>
+                        <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
+                <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
+                <span class="badge bg-light text-dark border">Abrir</span>
+            </a>
+        `;
+    }).join('');
+}
+
+function openReceiptsModal(button) {
+    _activeReceiptsButton = button;
+    let attachments = [];
     try {
         attachments = JSON.parse(button.dataset.attachments || '[]');
-    } catch (error) {
+    } catch (e) {
         attachments = [];
     }
 
     const vehicleText = button.dataset.vehicle || '';
-    const vehicleEl = document.getElementById('receiptsModalVehicle');
-    const listEl = document.getElementById('receiptsModalList');
+    const maintenanceId = button.dataset.maintenanceId || '';
+    const canAdd = button.dataset.canAdd === '1';
 
-    vehicleEl.innerHTML = vehicleText ? `<strong>Vehiculo:</strong> ${escapeHtml(vehicleText)}` : '';
+    document.getElementById('receiptsModalVehicle').innerHTML =
+        vehicleText ? `<strong>Vehículo:</strong> ${escapeHtml(vehicleText)}` : '';
 
-    if (!attachments.length) {
-        listEl.innerHTML = '<p class="text-muted mb-0">No hay recibos disponibles para este mantenimiento.</p>';
+    // Guardar ID en el modal para usarlo al subir
+    document.getElementById('receiptsModal').dataset.maintenanceId = maintenanceId;
+
+    renderAttachments(attachments);
+
+    // Mostrar/ocultar sección de subida
+    const uploadSection = document.getElementById('receiptsUploadSection');
+    if (canAdd) {
+        uploadSection.classList.remove('d-none');
+        document.getElementById('receiptFileInput').value = '';
+        document.getElementById('receiptUploadAlert').classList.add('d-none');
+        document.getElementById('receiptUploadProgress').classList.add('d-none');
     } else {
-        listEl.innerHTML = attachments.map((item) => {
-            const path = String(item.path || '');
-            const name = String(item.original_name || path.split('/').pop() || 'Archivo');
-            const type = String(item.type || '');
+        uploadSection.classList.add('d-none');
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('receiptsModal')).show();
+}
+
+async function uploadReceipt() {
+    const fileInput = document.getElementById('receiptFileInput');
+    const alertEl = document.getElementById('receiptUploadAlert');
+    const progressEl = document.getElementById('receiptUploadProgress');
+    const maintenanceId = document.getElementById('receiptsModal').dataset.maintenanceId || '';
+
+    alertEl.classList.add('d-none');
+
+    if (!fileInput.files.length) {
+        alertEl.className = 'alert alert-warning small py-2';
+        alertEl.textContent = 'Selecciona un archivo primero.';
+        alertEl.classList.remove('d-none');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('action', 'upload_attachment');
+    formData.append('csrf_token', csrfToken);
+    formData.append('maintenance_id', maintenanceId);
+    formData.append('attachment', fileInput.files[0]);
+
+    progressEl.classList.remove('d-none');
+    const uploadBtn = document.querySelector('#receiptsUploadSection button[onclick="uploadReceipt()"]');
+    if (uploadBtn) uploadBtn.disabled = true;
+
+    try {
+        const resp = await fetch(`${baseUrl}/api/maintenances.php`, {
+            method: 'POST',
+            body: formData
+        });
+        const result = await resp.json();
+
+        if (result.success) {
+            // Agregar el nuevo adjunto a la lista del modal
+            const listEl = document.getElementById('receiptsModalList');
+            const att = result.attachment;
+            const path = String(att.path || '');
+            const name = String(att.original_name || path.split('/').pop() || 'Archivo');
+            const type = String(att.type || '');
             const url = `${baseUrl}/${encodePath(path)}`;
 
+            // Quitar mensaje "sin recibos" si lo hubiera
+            const empty = listEl.querySelector('p.text-muted');
+            if (empty) empty.remove();
+
+            let html = '';
             if (isImageAttachment(type, path)) {
-                return `
+                html = `
                     <div class="card border-0 shadow-sm mb-3">
                         <div class="card-body">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -426,22 +557,45 @@ function openReceiptsModal(button) {
                             </div>
                             <img src="${url}" alt="${escapeHtml(name)}" class="img-fluid rounded border" loading="lazy">
                         </div>
-                    </div>
-                `;
+                    </div>`;
+            } else {
+                html = `
+                    <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
+                        <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
+                        <span class="badge bg-light text-dark border">Abrir</span>
+                    </a>`;
+            }
+            listEl.insertAdjacentHTML('beforeend', html);
+
+            // Actualizar el botón en la tabla
+            if (_activeReceiptsButton) {
+                // Actualizar data-attachments para reflejar el nuevo adjunto
+                let atts = [];
+                try { atts = JSON.parse(_activeReceiptsButton.dataset.attachments || '[]'); } catch(e) {}
+                atts.push(att);
+                _activeReceiptsButton.dataset.attachments = JSON.stringify(atts);
+                const count = atts.length;
+                _activeReceiptsButton.innerHTML = `<i class="bi bi-receipt-cutoff me-1"></i>Ver (${count})`;
+                _activeReceiptsButton.className = 'btn btn-sm btn-outline-primary';
             }
 
-            return `
-                <a href="${url}" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between mb-2 rounded border">
-                    <span class="text-break pe-3"><i class="bi bi-file-earmark-text me-2"></i>${escapeHtml(name)}</span>
-                    <span class="badge bg-light text-dark border">Abrir</span>
-                </a>
-            `;
-        }).join('');
+            fileInput.value = '';
+            alertEl.className = 'alert alert-success small py-2';
+            alertEl.textContent = 'Recibo subido correctamente.';
+            alertEl.classList.remove('d-none');
+        } else {
+            alertEl.className = 'alert alert-danger small py-2';
+            alertEl.textContent = result.message || 'Error al subir el archivo.';
+            alertEl.classList.remove('d-none');
+        }
+    } catch (err) {
+        alertEl.className = 'alert alert-danger small py-2';
+        alertEl.textContent = 'Error de conexión. Intenta nuevamente.';
+        alertEl.classList.remove('d-none');
+    } finally {
+        progressEl.classList.add('d-none');
+        if (uploadBtn) uploadBtn.disabled = false;
     }
-
-    const modalElement = document.getElementById('receiptsModal');
-    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
-    modal.show();
 }
 
 document.addEventListener('DOMContentLoaded', function () {
