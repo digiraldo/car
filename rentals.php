@@ -1872,6 +1872,8 @@ async function viewRental(rentalId) {
                 </div>
             `;
         }
+
+        document.getElementById('viewRentalContent').innerHTML = `
             <div class="row">
                 <div class="col-md-6">
                     <h6 class="text-primary border-bottom pb-2">
