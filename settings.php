@@ -208,7 +208,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $occupiedVehicles,
                     $maintenanceMileageAlertsDue,
                     $maintenanceMileageAlertsOverdue,
-                    $selectedAreaId
+                    $selectedAreaId,
+                    $maintenanceMileageProgrammed
                 );
 
                 if (($syncResult['success'] ?? false) === true) {

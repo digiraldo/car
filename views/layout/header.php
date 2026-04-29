@@ -32,6 +32,7 @@ $occupiedVehicles = [];
 $occupiedCount = 0;
 $maintenanceMileageAlertsDue = [];
 $maintenanceMileageAlertsOverdue = [];
+$maintenanceMileageAlertsProgrammed = [];
 if ($selectedAreaId) {
     $jsonHandler = new JsonHandler();
     $allVehicles = $jsonHandler->read('vehicles') ?? [];
@@ -109,11 +110,15 @@ foreach ($rentalsData as $r) {
 
     if ($dueMin !== null && $currentMileage >= $dueMin) {
         $maintenanceMileageAlertsDue[$vehicleId] = $alertItem;
+        continue;
     }
+
+    $maintenanceMileageAlertsProgrammed[$vehicleId] = $alertItem;
 }
 
 $maintenanceMileageAlertsDue = array_values($maintenanceMileageAlertsDue);
 $maintenanceMileageAlertsOverdue = array_values($maintenanceMileageAlertsOverdue);
+$maintenanceMileageAlertsProgrammed = array_values($maintenanceMileageAlertsProgrammed);
 
 // Sincronizar notificaciones persistentes y cargar notificaciones del usuario.
 $notificationManager = new NotificationManager();
@@ -122,7 +127,8 @@ $notificationManager->syncVehicleNotifications(
     $occupiedVehicles,
     $maintenanceMileageAlertsDue,
     $maintenanceMileageAlertsOverdue,
-    $selectedAreaId
+    $selectedAreaId,
+    $maintenanceMileageAlertsProgrammed
 );
 
 $headerNotifications = $notificationManager->listForUser($currentUserId, 12, false);

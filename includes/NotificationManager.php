@@ -23,10 +23,50 @@ class NotificationManager
      * Sincroniza notificaciones de estado de vehículos/mantenimientos.
      * Se usa para evitar duplicados y desactivar alertas que ya no aplican.
      */
-    public function syncVehicleNotifications(array $occupiedVehicles, array $dueAlerts, array $overdueAlerts, ?string $areaId = null): array
+    public function syncVehicleNotifications(array $occupiedVehicles, array $dueAlerts, array $overdueAlerts, ?string $areaId = null, array $programmedAlerts = []): array
     {
         $source = 'system_vehicle_state';
         $currentMap = [];
+
+        foreach ($programmedAlerts as $item) {
+            $vehicleId = (string)($item['vehicle_id'] ?? '');
+            if ($vehicleId === '') {
+                continue;
+            }
+
+            $plate = trim((string)($item['plate'] ?? 'Sin placa'));
+            $vehicleName = trim((string)($item['vehicle_name'] ?? ''));
+            $vehicleLabel = $vehicleName !== '' ? ($plate . ' - ' . $vehicleName) : $plate;
+            $dueMin = $item['due_min'] ?? null;
+            $dueMax = $item['due_max'] ?? null;
+            $currentMileage = (int)($item['current_mileage'] ?? 0);
+
+            $key = 'maintenance_programmed:' . $vehicleId;
+            $currentMap[$key] = [
+                'type' => 'maintenance_programmed_km',
+                'severity' => 'info',
+                'title' => 'Mantenimiento programado por km',
+                'message' => $vehicleLabel . ': ' . number_format($currentMileage) . ' km' .
+                    (($dueMin !== null || $dueMax !== null)
+                        ? ' (programado ' .
+                            ($dueMin !== null ? number_format((int)$dueMin) : '?') .
+                            ' - ' .
+                            ($dueMax !== null ? number_format((int)$dueMax) : '?') .
+                            ' km)'
+                        : ''),
+                'url' => BASE_URL . '/maintenances.php',
+                'area_id' => $areaId,
+                'entity_type' => 'vehicle',
+                'entity_id' => $vehicleId,
+                'meta' => [
+                    'plate' => $plate,
+                    'vehicle_name' => $vehicleName,
+                    'current_mileage' => $currentMileage,
+                    'due_min' => $dueMin !== null ? (int)$dueMin : null,
+                    'due_max' => $dueMax !== null ? (int)$dueMax : null
+                ]
+            ];
+        }
 
         foreach ($overdueAlerts as $item) {
             $vehicleId = (string)($item['vehicle_id'] ?? '');
