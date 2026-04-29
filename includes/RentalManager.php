@@ -741,16 +741,28 @@ class RentalManager
                 $updates['return'] = $updates['return'] ?? ($rental['return'] ?? []);
                 $updates['return']['notes'] = trim($data['return_notes']);
             }
-            // Recalcular km del próximo servicio si se actualiza odómetro de retorno y hay intervalo
-            if (isset($updates['return']['odometer'])) {
+            // Recalcular km del próximo servicio en mantenimientos retornados.
+            // Debe ocurrir tanto si se cambia el odómetro de retorno como si solo se edita el intervalo.
+            if (($rental['trip_type'] ?? '') === 'maintenance') {
                 $mnt = $updates['maintenance'] ?? $rental['maintenance'] ?? [];
-                $intervalMin = $mnt['next_service_interval_km_min'] ?? null;
-                $intervalMax = $mnt['next_service_interval_km_max'] ?? null;
-                if ($intervalMin !== null || $intervalMax !== null) {
-                    $retOdo = $updates['return']['odometer'];
+                $intervalMinRaw = $mnt['next_service_interval_km_min'] ?? null;
+                $intervalMaxRaw = $mnt['next_service_interval_km_max'] ?? null;
+                $intervalMin = ($intervalMinRaw === '' || $intervalMinRaw === null) ? null : (int)$intervalMinRaw;
+                $intervalMax = ($intervalMaxRaw === '' || $intervalMaxRaw === null) ? null : (int)$intervalMaxRaw;
+
+                $retOdoRaw = $updates['return']['odometer']
+                    ?? ($rental['return']['odometer'] ?? $rental['return_odometer'] ?? null);
+
+                if ($retOdoRaw !== null && $retOdoRaw !== '' && ($intervalMin !== null || $intervalMax !== null)) {
+                    $retOdo = (int)$retOdoRaw;
                     $updates['maintenance'] = $mnt;
-                    $updates['maintenance']['next_service_due_odometer_min'] = $intervalMin !== null ? ($retOdo + (int)$intervalMin) : null;
-                    $updates['maintenance']['next_service_due_odometer_max'] = $intervalMax !== null ? ($retOdo + (int)$intervalMax) : null;
+                    $updates['maintenance']['next_service_due_odometer_min'] = $intervalMin !== null ? ($retOdo + $intervalMin) : null;
+                    $updates['maintenance']['next_service_due_odometer_max'] = $intervalMax !== null ? ($retOdo + $intervalMax) : null;
+                } elseif ($intervalMin === null && $intervalMax === null) {
+                    // Si se borran intervalos, limpiar también due odometer para evitar alertas obsoletas.
+                    $updates['maintenance'] = $mnt;
+                    $updates['maintenance']['next_service_due_odometer_min'] = null;
+                    $updates['maintenance']['next_service_due_odometer_max'] = null;
                 }
             }
         }
