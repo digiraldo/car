@@ -45,10 +45,42 @@ try {
         return is_array($rentals) ? $rentals : [];
     };
 
-    $sortByDepartureDesc = static function(array $rentals): array {
-        usort($rentals, static function($a, $b) {
-            $aDate = strtotime($a['departure_datetime'] ?? ($a['departure']['datetime'] ?? '1970-01-01'));
-            $bDate = strtotime($b['departure_datetime'] ?? ($b['departure']['datetime'] ?? '1970-01-01'));
+    $parseDateToTimestamp = static function($value): int {
+        if (!is_string($value) || trim($value) === '') {
+            return 0;
+        }
+
+        $value = trim($value);
+
+        // Prioridad: formato dd/MM/yyyy (con o sin hora)
+        $formats = [
+            'd/m/Y H:i:s',
+            'd/m/Y H:i',
+            'd/m/Y',
+            'd-m-Y H:i:s',
+            'd-m-Y H:i',
+            'd-m-Y'
+        ];
+
+        foreach ($formats as $format) {
+            $dt = DateTime::createFromFormat($format, $value);
+            if ($dt instanceof DateTime) {
+                return $dt->getTimestamp();
+            }
+        }
+
+        // Fallback para ISO u otros formatos reconocibles por strtotime
+        $timestamp = strtotime($value);
+        return $timestamp !== false ? $timestamp : 0;
+    };
+
+    $sortByDepartureDesc = static function(array $rentals) use ($parseDateToTimestamp): array {
+        usort($rentals, static function($a, $b) use ($parseDateToTimestamp) {
+            // Prioridad explícita al campo unificado en objeto: departure.datetime
+            $aDeparture = $a['departure']['datetime'] ?? ($a['departure_datetime'] ?? '');
+            $bDeparture = $b['departure']['datetime'] ?? ($b['departure_datetime'] ?? '');
+            $aDate = $parseDateToTimestamp($aDeparture);
+            $bDate = $parseDateToTimestamp($bDeparture);
             return $bDate <=> $aDate;
         });
         return $rentals;

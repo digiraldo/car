@@ -240,9 +240,8 @@ function showAlert(message, type = 'success') {
 }
 
 function formatDateTime(value) {
-    if (!value) return '-';
-    const date = new Date(value);
-    if (isNaN(date)) return value;
+    const date = parseFlexibleDate(value);
+    if (!date) return value || '-';
     return date.toLocaleString('es-MX', {
         year: 'numeric',
         month: '2-digit',
@@ -250,6 +249,39 @@ function formatDateTime(value) {
         hour: '2-digit',
         minute: '2-digit'
     });
+}
+
+function parseFlexibleDate(value) {
+    if (!value || typeof value !== 'string') {
+        return null;
+    }
+
+    const normalized = value.trim();
+    if (!normalized) {
+        return null;
+    }
+
+    // Prioridad: dd/MM/yyyy [HH:mm[:ss]]
+    const ddmmyyyy = normalized.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (ddmmyyyy) {
+        const day = Number(ddmmyyyy[1]);
+        const month = Number(ddmmyyyy[2]) - 1;
+        const year = Number(ddmmyyyy[3]);
+        const hour = Number(ddmmyyyy[4] || '0');
+        const minute = Number(ddmmyyyy[5] || '0');
+        const second = Number(ddmmyyyy[6] || '0');
+        const date = new Date(year, month, day, hour, minute, second);
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    // Fallback ISO u otros formatos compatibles
+    const parsed = new Date(normalized);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function dateToOrderValue(value) {
+    const date = parseFlexibleDate(value);
+    return date ? date.getTime() : 0;
 }
 
 function escapeHtml(value) {
@@ -271,8 +303,10 @@ function getDistance(record) {
 function renderTable() {
     const tbody = document.querySelector('#editorTable tbody');
     tbody.innerHTML = records.map(record => {
-        const dep = record.departure_datetime || record?.departure?.datetime || '';
+        const dep = record?.departure?.datetime || record.departure_datetime || '';
         const ret = record.return_datetime || record?.return?.datetime || '';
+        const depOrder = dateToOrderValue(dep);
+        const retOrder = dateToOrderValue(ret);
         const recordId = String(record.id || '');
         const tripType = String(record.trip_type || '').toLowerCase();
         const typeClassMap = {
@@ -289,8 +323,8 @@ function renderTable() {
         const badgeClass = typeBadgeMap[tripType] || 'bg-secondary';
         return `
             <tr class="${rowClass}">
-                <td>${formatDateTime(dep)}</td>
-                <td>${formatDateTime(ret)}</td>
+                <td data-order="${depOrder}">${formatDateTime(dep)}</td>
+                <td data-order="${retOrder}">${formatDateTime(ret)}</td>
                 <td><code>${escapeHtml(record.id || '-')}</code></td>
                 <td><span class="badge ${badgeClass}">${escapeHtml(record.trip_type || '-')}</span></td>
                 <td>${escapeHtml(record.vehicle_id || '-')}</td>
