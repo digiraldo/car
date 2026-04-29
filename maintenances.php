@@ -525,7 +525,7 @@ async function uploadReceipt() {
     if (uploadBtn) uploadBtn.disabled = true;
 
     try {
-        const resp = await fetch(`${baseUrl}/api/maintenances.php`, {
+        const resp = await fetch(`${baseUrl}/api/rentals.php`, {
             method: 'POST',
             body: formData
         });

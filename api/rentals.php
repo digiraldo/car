@@ -41,6 +41,54 @@ if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'])) {
 // Verificar autenticación
 Middleware::apiRequireAuth();
 
+class RentalAttachmentValidator {
+    public const ALLOWED_TYPES = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ];
+
+    public const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'];
+    public const MAX_SIZE = 5 * 1024 * 1024;
+    public const MAX_FILES = 10;
+
+    public static function validate(array $file): array
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $errorMessages = [
+                UPLOAD_ERR_INI_SIZE => 'El archivo excede el tamaño máximo permitido por el servidor',
+                UPLOAD_ERR_FORM_SIZE => 'El archivo excede el tamaño máximo permitido',
+                UPLOAD_ERR_PARTIAL => 'El archivo se subió parcialmente',
+                UPLOAD_ERR_NO_FILE => 'No se seleccionó ningún archivo',
+                UPLOAD_ERR_NO_TMP_DIR => 'Error de configuración del servidor',
+                UPLOAD_ERR_CANT_WRITE => 'Error al escribir el archivo',
+                UPLOAD_ERR_EXTENSION => 'Extensión bloqueada por el servidor'
+            ];
+            return ['success' => false, 'message' => $errorMessages[$file['error'] ?? UPLOAD_ERR_NO_FILE] ?? 'Error al subir archivo'];
+        }
+
+        if (($file['size'] ?? 0) > self::MAX_SIZE) {
+            return ['success' => false, 'message' => 'El archivo excede el tamaño máximo (5 MB)'];
+        }
+
+        $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
+        if (!in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+            return ['success' => false, 'message' => 'Tipo de archivo no permitido. Permitidos: ' . implode(', ', self::ALLOWED_EXTENSIONS)];
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($file['tmp_name']);
+        if (!in_array($mimeType, self::ALLOWED_TYPES, true)) {
+            return ['success' => false, 'message' => 'El contenido del archivo no coincide con su extensión'];
+        }
+
+        return ['success' => true, 'mime_type' => $mimeType, 'extension' => $ext];
+    }
+}
+
 // Nota: jsonResponse() ya está definida en config.php
 
 // Instancias necesarias
@@ -451,6 +499,89 @@ switch ($action) {
         $result = $rentalManager->delete($rentalId);
         
         jsonResponse($result, $result['success'] ? 200 : 400);
+        break;
+
+    // ==========================================
+    // SUBIR ADJUNTO A MANTENIMIENTO UNIFICADO
+    // ==========================================
+    case 'upload_maintenance_attachment':
+        $csrfToken = $input['csrf_token'] ?? $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!validateCsrfToken($csrfToken)) {
+            jsonResponse(['success' => false, 'message' => 'Token CSRF inválido'], 403);
+        }
+
+        $maintenanceId = $input['maintenance_id'] ?? $_POST['maintenance_id'] ?? '';
+        if (empty($maintenanceId)) {
+            jsonResponse(['success' => false, 'message' => 'ID de mantenimiento requerido'], 400);
+        }
+
+        $rental = $rentalManager->getById($maintenanceId);
+        if (!$rental || (($rental['trip_type'] ?? '') !== 'maintenance')) {
+            jsonResponse(['success' => false, 'message' => 'Mantenimiento no encontrado'], 404);
+        }
+
+        if (!in_array($rental['vehicle_id'], $accessibleVehicleIds, true)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes acceso a este mantenimiento'], 403);
+        }
+
+        $contextualRole = Middleware::getUserRoleInSelectedArea();
+        if (!$isOwner && !in_array($contextualRole, ['primary_admin', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'No tienes permiso para agregar adjuntos'], 403);
+        }
+
+        $currentAttachments = $rental['maintenance']['attachments'] ?? [];
+        if (!is_array($currentAttachments)) {
+            $currentAttachments = [];
+        }
+        if (count($currentAttachments) >= RentalAttachmentValidator::MAX_FILES) {
+            jsonResponse(['success' => false, 'message' => 'Límite de archivos alcanzado (máx. ' . RentalAttachmentValidator::MAX_FILES . ')'], 400);
+        }
+
+        if (!isset($_FILES['attachment']) || ($_FILES['attachment']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            jsonResponse(['success' => false, 'message' => 'No se recibió archivo'], 400);
+        }
+
+        $validation = RentalAttachmentValidator::validate($_FILES['attachment']);
+        if (!$validation['success']) {
+            jsonResponse($validation, 400);
+        }
+
+        $uploadDir = ROOT_PATH . '/uploads/maintenances/';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
+            jsonResponse(['success' => false, 'message' => 'Error al crear directorio de uploads'], 500);
+        }
+
+        $htaccessPath = $uploadDir . '.htaccess';
+        if (!file_exists($htaccessPath)) {
+            file_put_contents($htaccessPath, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|pl|py|jsp|asp|htm|html|shtml|sh|cgi)$\">\nOrder allow,deny\nDeny from all\n</FilesMatch>");
+        }
+
+        $originalName = pathinfo($_FILES['attachment']['name'], PATHINFO_FILENAME);
+        $originalName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $originalName);
+        $originalName = substr($originalName, 0, 50);
+        $timestamp = time();
+        $newFilename = "{$maintenanceId}_{$timestamp}_{$originalName}.{$validation['extension']}";
+        $uploadPath = $uploadDir . $newFilename;
+
+        if (!move_uploaded_file($_FILES['attachment']['tmp_name'], $uploadPath)) {
+            jsonResponse(['success' => false, 'message' => 'Error al guardar el archivo'], 500);
+        }
+
+        $attachmentData = [
+            'path' => 'uploads/maintenances/' . $newFilename,
+            'original_name' => $_FILES['attachment']['name'],
+            'type' => $validation['mime_type'],
+            'size' => $_FILES['attachment']['size'],
+            'uploaded_by' => $userId,
+            'uploaded_at' => date('c')
+        ];
+
+        $result = $rentalManager->addMaintenanceAttachment($maintenanceId, $attachmentData);
+        if ($result['success']) {
+            $result['attachment'] = $attachmentData;
+        }
+
+        jsonResponse($result, $result['success'] ? 200 : 500);
         break;
     
     // ==========================================
