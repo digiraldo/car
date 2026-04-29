@@ -114,6 +114,109 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = $result['message'] ?? 'Resultado de prueba no disponible';
                 $messageType = ($result['success'] ?? false) ? 'success' : 'danger';
                 break;
+
+            case 'recalculate_maintenance_alerts':
+                $jsonHandler = new JsonHandler();
+                $selectedAreaId = $_SESSION['selected_area_id'] ?? null;
+                $selectedArea = Middleware::getSelectedArea();
+
+                $allVehicles = $jsonHandler->read('vehicles') ?? [];
+                $occupiedVehicles = [];
+
+                if ($selectedAreaId) {
+                    $areaVehicleIds = $selectedArea['vehicles'] ?? [];
+                    foreach ($allVehicles as $v) {
+                        if (in_array($v['id'], $areaVehicleIds, true) && in_array($v['status'] ?? '', ['rented', 'maintenance', 'unavailable'], true)) {
+                            $occupiedVehicles[] = $v;
+                        }
+                    }
+                } else {
+                    foreach ($allVehicles as $v) {
+                        if (in_array($v['status'] ?? '', ['rented', 'maintenance', 'unavailable'], true)) {
+                            $occupiedVehicles[] = $v;
+                        }
+                    }
+                }
+
+                $vehicleMileageMap = [];
+                foreach ($allVehicles as $v) {
+                    $vehicleMileageMap[$v['id']] = [
+                        'plate' => $v['plate'] ?? 'Sin placa',
+                        'brand' => $v['brand'] ?? '',
+                        'model' => $v['model'] ?? '',
+                        'mileage' => (int)($v['mileage'] ?? 0)
+                    ];
+                }
+
+                $maintenanceMileageAlertsDue = [];
+                $maintenanceMileageAlertsOverdue = [];
+                $rentalsData = $jsonHandler->read('rentals') ?? [];
+                foreach ($rentalsData as $r) {
+                    if (($r['trip_type'] ?? '') !== 'maintenance' || ($r['status'] ?? '') !== 'returned') {
+                        continue;
+                    }
+
+                    $vehicleId = $r['vehicle_id'] ?? '';
+                    if (!isset($vehicleMileageMap[$vehicleId])) {
+                        continue;
+                    }
+
+                    $currentMileage = $vehicleMileageMap[$vehicleId]['mileage'];
+                    $dueMin = $r['maintenance']['next_service_due_odometer_min'] ?? null;
+                    $dueMax = $r['maintenance']['next_service_due_odometer_max'] ?? null;
+
+                    if ($dueMin !== null) {
+                        $dueMin = (int)$dueMin;
+                    }
+                    if ($dueMax !== null) {
+                        $dueMax = (int)$dueMax;
+                    }
+
+                    if ($dueMin === null && $dueMax === null) {
+                        continue;
+                    }
+
+                    $alertItem = [
+                        'vehicle_id' => $vehicleId,
+                        'plate' => $vehicleMileageMap[$vehicleId]['plate'],
+                        'vehicle_name' => trim($vehicleMileageMap[$vehicleId]['brand'] . ' ' . $vehicleMileageMap[$vehicleId]['model']),
+                        'current_mileage' => $currentMileage,
+                        'due_min' => $dueMin,
+                        'due_max' => $dueMax
+                    ];
+
+                    if ($dueMax !== null && $currentMileage >= $dueMax) {
+                        $maintenanceMileageAlertsOverdue[$vehicleId] = $alertItem;
+                        continue;
+                    }
+
+                    if ($dueMin !== null && $currentMileage >= $dueMin) {
+                        $maintenanceMileageAlertsDue[$vehicleId] = $alertItem;
+                    }
+                }
+
+                $maintenanceMileageAlertsDue = array_values($maintenanceMileageAlertsDue);
+                $maintenanceMileageAlertsOverdue = array_values($maintenanceMileageAlertsOverdue);
+
+                $syncResult = $notificationManager->syncVehicleNotifications(
+                    $occupiedVehicles,
+                    $maintenanceMileageAlertsDue,
+                    $maintenanceMileageAlertsOverdue,
+                    $selectedAreaId
+                );
+
+                if (($syncResult['success'] ?? false) === true) {
+                    $message = 'Alertas recalculadas. Due: ' . count($maintenanceMileageAlertsDue)
+                        . ' | Overdue: ' . count($maintenanceMileageAlertsOverdue)
+                        . ' | Creadas: ' . (int)($syncResult['created'] ?? 0)
+                        . ' | Actualizadas: ' . (int)($syncResult['updated'] ?? 0)
+                        . ' | Desactivadas: ' . (int)($syncResult['deactivated'] ?? 0);
+                    $messageType = 'success';
+                } else {
+                    $message = 'No se pudieron recalcular las alertas de mantenimiento';
+                    $messageType = 'danger';
+                }
+                break;
         }
         
         // Recargar configuración
@@ -481,6 +584,10 @@ include ROOT_PATH . '/views/layout/header.php';
 
                         <button type="submit" class="btn btn-outline-success" name="action" value="test_notification_email">
                             <i class="bi bi-envelope-check me-2"></i>Enviar Correo de Prueba
+                        </button>
+
+                        <button type="submit" class="btn btn-outline-warning ms-2" name="action" value="recalculate_maintenance_alerts">
+                            <i class="bi bi-arrow-repeat me-2"></i>Recalcular alertas de mantenimiento
                         </button>
                     </form>
                 </div>
