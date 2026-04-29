@@ -72,6 +72,31 @@ package-lock.json
 *.old
 
 # =============================================================================
+# Scripts y notas locales de soporte (no productivos)
+# =============================================================================
+*.ps1
+Notas.md
+arquitecturaVehiculos.md
+
+# =============================================================================
+# Artefactos comprimidos y volcados
+# =============================================================================
+*.7z
+*.gz
+*.rar
+*.tar
+*.tgz
+*.zip
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# Permitir distribuir el plugin de WordPress del proyecto
+!wordpress-plugins/
+!wordpress-plugins/cartracker-mail-bridge.zip
+
+# =============================================================================
 # Documentación generada
 # =============================================================================
 /docs/generated/
