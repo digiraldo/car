@@ -135,8 +135,8 @@ foreach ($maintenances as $idx => $maintenance) {
 }
 
 usort($maintenances, function($a, $b) {
-    $aDate = strtotime($a['departure_datetime'] ?? '1970-01-01');
-    $bDate = strtotime($b['departure_datetime'] ?? '1970-01-01');
+    $aDate = RentalManager::parseDateToTimestamp($a['departure_datetime'] ?? null);
+    $bDate = RentalManager::parseDateToTimestamp($b['departure_datetime'] ?? null);
     return $bDate <=> $aDate;
 });
 
@@ -255,9 +255,14 @@ include ROOT_PATH . '/views/layout/header.php';
                         </thead>
                         <tbody>
                             <?php foreach ($maintenances as $m): ?>
+                            <?php
+                            $maintenanceDepartureRaw = $m['departure_datetime'] ?? null;
+                            $maintenanceDepartureTs = RentalManager::parseDateToTimestamp($maintenanceDepartureRaw);
+                            $maintenanceDepartureFormatted = RentalManager::formatDateForDisplay($maintenanceDepartureRaw);
+                            ?>
                             <tr>
-                                <td>
-                                    <?= !empty($m['departure_datetime']) ? date('d/m/Y H:i', strtotime($m['departure_datetime'])) : '-' ?>
+                                <td data-order="<?= (int)$maintenanceDepartureTs ?>">
+                                    <?= htmlspecialchars($maintenanceDepartureFormatted) ?>
                                 </td>
                                 <td>
                                     <div><?= htmlspecialchars($m['vehicle_display']) ?></div>

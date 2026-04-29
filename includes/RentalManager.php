@@ -172,6 +172,56 @@ class RentalManager
             'poor' => 'Malo'
         ];
     }
+
+    /**
+     * Convertir fecha flexible a timestamp.
+     * Prioriza formatos dd/MM/yyyy y variantes con hora.
+     */
+    public static function parseDateToTimestamp(?string $value): int
+    {
+        if ($value === null || trim($value) === '') {
+            return 0;
+        }
+
+        $value = trim($value);
+
+        $formats = [
+            'd/m/Y H:i:s',
+            'd/m/Y H:i',
+            'd/m/Y',
+            'd-m-Y H:i:s',
+            'd-m-Y H:i',
+            'd-m-Y'
+        ];
+
+        foreach ($formats as $format) {
+            $dt = DateTime::createFromFormat($format, $value);
+            if ($dt instanceof DateTime) {
+                return $dt->getTimestamp();
+            }
+        }
+
+        $timestamp = strtotime($value);
+        return $timestamp !== false ? $timestamp : 0;
+    }
+
+    /**
+     * Obtener timestamp de salida priorizando departure.datetime.
+     */
+    public static function getDepartureTimestamp(array $rental): int
+    {
+        $departure = $rental['departure']['datetime'] ?? ($rental['departure_datetime'] ?? ($rental['created_at'] ?? ''));
+        return self::parseDateToTimestamp($departure);
+    }
+
+    /**
+     * Formatear fecha flexible para mostrar en UI.
+     */
+    public static function formatDateForDisplay(?string $value, string $format = 'd/m/Y H:i'): string
+    {
+        $timestamp = self::parseDateToTimestamp($value);
+        return $timestamp > 0 ? date($format, $timestamp) : '-';
+    }
     
     /**
      * Obtener todas las rentas
@@ -188,8 +238,9 @@ class RentalManager
         
         // Ordenar por fecha de salida descendente
         usort($rentals, function($a, $b) {
-            return strtotime($b['departure_datetime'] ?? $b['created_at']) 
-                 - strtotime($a['departure_datetime'] ?? $a['created_at']);
+            $aDate = self::getDepartureTimestamp($a);
+            $bDate = self::getDepartureTimestamp($b);
+            return $bDate <=> $aDate;
         });
         
         return array_values($rentals);

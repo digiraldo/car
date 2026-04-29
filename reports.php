@@ -989,6 +989,16 @@ document.addEventListener('DOMContentLoaded', function() {
         tableBody.innerHTML = data.map(row => {
             const cells = columnKeys.map(key => {
                 let value = row[key] ?? '';
+                let orderValue = '';
+
+                // Orden cronológico robusto para columnas de fecha
+                if (key === 'date' && row.date_order !== undefined) {
+                    orderValue = Number(row.date_order) || 0;
+                } else if (key === 'scheduled_date' && row.scheduled_date_order !== undefined) {
+                    orderValue = Number(row.scheduled_date_order) || 0;
+                } else if (/date|datetime|scheduled_date|completed_at/i.test(key)) {
+                    orderValue = parseFlexibleDateToTimestamp(value);
+                }
                 
                 // Formatear valores
                 if (['total', 'cost', 'rental_income', 'trip_expenses', 'maintenance_cost', 'net_balance', 'rate', 'rate_per_km'].includes(key)) {
@@ -1002,7 +1012,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else if (key === 'type_label') {
                     value = getTypeBadge(row.type || value);
                 }
-                
+
+                if (orderValue !== '') {
+                    return `<td data-order="${orderValue}">${value}</td>`;
+                }
+
                 return `<td>${value}</td>`;
             }).join('');
             return `<tr>${cells}</tr>`;
@@ -1064,6 +1078,33 @@ document.addEventListener('DOMContentLoaded', function() {
     
     function formatNumber(value) {
         return new Intl.NumberFormat('es-DO').format(value || 0);
+    }
+
+    function parseFlexibleDateToTimestamp(value) {
+        if (value === null || value === undefined) {
+            return 0;
+        }
+
+        const raw = String(value).trim();
+        if (!raw) {
+            return 0;
+        }
+
+        // Prioridad al formato dd/MM/yyyy con hora opcional
+        const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+        if (match) {
+            const day = Number(match[1]);
+            const month = Number(match[2]) - 1;
+            const year = Number(match[3]);
+            const hour = Number(match[4] || '0');
+            const minute = Number(match[5] || '0');
+            const second = Number(match[6] || '0');
+            const parsed = new Date(year, month, day, hour, minute, second);
+            return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+        }
+
+        const fallback = new Date(raw);
+        return Number.isNaN(fallback.getTime()) ? 0 : fallback.getTime();
     }
     
     // Exportar CSV

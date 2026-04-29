@@ -31,6 +31,32 @@ class ReportManager
         $this->rentalManager = new RentalManager();
         $this->areaManager = new AreaManager();
     }
+
+    /**
+     * Convertir fecha flexible a timestamp (incluye dd/MM/yyyy con hora).
+     */
+    private function parseDateToTimestamp(?string $value): int
+    {
+        return RentalManager::parseDateToTimestamp($value);
+    }
+
+    /**
+     * Obtener timestamp de salida priorizando departure.datetime.
+     */
+    private function getDepartureTimestamp(array $record): int
+    {
+        $raw = $record['departure']['datetime'] ?? ($record['departure_datetime'] ?? ($record['created_at'] ?? ''));
+        return $this->parseDateToTimestamp($raw);
+    }
+
+    /**
+     * Obtener fecha Y-m-d desde salida para comparar rangos.
+     */
+    private function getDepartureDateYmd(array $record): string
+    {
+        $timestamp = $this->getDepartureTimestamp($record);
+        return $timestamp > 0 ? date('Y-m-d', $timestamp) : '';
+    }
     
     /**
      * Obtener tipos de reportes disponibles
@@ -116,7 +142,7 @@ class ReportManager
         // Filtrar por fechas y criterios
         $filteredRentals = array_filter($rentals, function($rental) use ($startDate, $endDate, $areaIds, $vehicleIds, $vehicleMap) {
             // Filtrar por fecha
-            $rentalDate = substr($rental['created_at'] ?? '', 0, 10);
+            $rentalDate = $this->getDepartureDateYmd($rental);
             if ($rentalDate < $startDate || $rentalDate > $endDate) {
                 return false;
             }
@@ -159,10 +185,14 @@ class ReportManager
                 $kmTraveled = ($rental['return']['odometer'] ?? 0) - ($rental['departure']['odometer'] ?? 0);
                 $totalAmount = $rental['return']['total_amount'] ?? 0;
             }
+
+            $departureRaw = $rental['departure']['datetime'] ?? ($rental['departure_datetime'] ?? '');
+            $departureTs = $this->parseDateToTimestamp($departureRaw);
             
             $data[] = [
                 'id' => $rental['id'],
-                'date' => substr($rental['created_at'] ?? '', 0, 10),
+                'date' => $departureTs > 0 ? date('d/m/Y H:i', $departureTs) : '-',
+                'date_order' => $departureTs,
                 'vehicle' => $vehicle ? ($vehicle['brand'] . ' ' . $vehicle['model']) : 'N/A',
                 'plate' => $vehicle['plate'] ?? 'N/A',
                 'area' => $area['name'] ?? 'Sin área',
@@ -196,6 +226,8 @@ class ReportManager
             $totals['by_type'][$tripType]++;
             $totals['by_status'][$status]++;
         }
+
+        usort($data, fn($a, $b) => (($b['date_order'] ?? 0) <=> ($a['date_order'] ?? 0)));
         
         return [
             'type' => 'rentals',
@@ -239,7 +271,7 @@ class ReportManager
         // Filtrar mantenimientos
         $filtered = array_filter($maintenances, function($m) use ($startDate, $endDate, $areaIds, $vehicleIds, $vehicleMap) {
             // Usar fecha de salida como fecha del mantenimiento
-            $mDate = substr($m['departure']['datetime'] ?? $m['created_at'] ?? '', 0, 10);
+            $mDate = $this->getDepartureDateYmd($m);
             if ($mDate < $startDate || $mDate > $endDate) {
                 return false;
             }
@@ -288,11 +320,14 @@ class ReportManager
             $status = $statusMap[$m['status'] ?? 'active'] ?? 'in_progress';
             $type = $maintenance['subtype'] ?? 'corrective';
             $priority = $maintenance['priority'] ?? 'medium';
+            $departureTs = $this->getDepartureTimestamp($m);
+            $returnTs = $this->parseDateToTimestamp($m['return']['datetime'] ?? ($m['return_datetime'] ?? ''));
             
             $data[] = [
                 'id' => $m['id'],
-                'scheduled_date' => substr($m['departure']['datetime'] ?? '', 0, 10),
-                'completed_at' => !empty($m['return']['datetime']) ? substr($m['return']['datetime'], 0, 10) : '-',
+                'scheduled_date' => $departureTs > 0 ? date('d/m/Y H:i', $departureTs) : '-',
+                'completed_at' => $returnTs > 0 ? date('d/m/Y H:i', $returnTs) : '-',
+                'scheduled_date_order' => $departureTs,
                 'vehicle' => $vehicle ? ($vehicle['brand'] . ' ' . $vehicle['model']) : 'N/A',
                 'plate' => $vehicle['plate'] ?? 'N/A',
                 'area' => $area['name'] ?? 'Sin área',
@@ -325,6 +360,8 @@ class ReportManager
                 $totals['by_priority'][$priority]++;
             }
         }
+
+        usort($data, fn($a, $b) => (($b['scheduled_date_order'] ?? 0) <=> ($a['scheduled_date_order'] ?? 0)));
         
         return [
             'type' => 'maintenances',
@@ -371,7 +408,7 @@ class ReportManager
         foreach ($rentals as $rental) {
             if (($rental['trip_type'] ?? '') === 'maintenance') continue; // Mantenimientos se procesan aparte
             
-            $rentalDate = substr($rental['created_at'] ?? '', 0, 10);
+            $rentalDate = $this->getDepartureDateYmd($rental);
             if ($rentalDate < $startDate || $rentalDate > $endDate) continue;
             
             $vehicleId = $rental['vehicle_id'];
@@ -506,7 +543,7 @@ class ReportManager
         $mileageByVehicle = [];
         
         foreach ($rentals as $rental) {
-            $rentalDate = substr($rental['created_at'] ?? '', 0, 10);
+            $rentalDate = $this->getDepartureDateYmd($rental);
             if ($rentalDate < $startDate || $rentalDate > $endDate) continue;
             if ($rental['status'] !== 'returned') continue;
             

@@ -353,6 +353,14 @@ include ROOT_PATH . '/views/layout/header.php';
                             if (isset($rental['internal']['destination'])) {
                                 $destino = $rental['internal']['destination'];
                             }
+
+                            $departureRaw = $rental['departure']['datetime'] ?? ($rental['departure_datetime'] ?? null);
+                            $departureTs = RentalManager::parseDateToTimestamp($departureRaw);
+                            $departureFormatted = RentalManager::formatDateForDisplay($departureRaw);
+
+                            $returnRaw = $rental['return']['datetime'] ?? ($rental['return_datetime'] ?? null);
+                            $returnTs = RentalManager::parseDateToTimestamp($returnRaw);
+                            $returnFormatted = RentalManager::formatDateForDisplay($returnRaw);
                         ?>
                         <tr data-status="<?= htmlspecialchars($rental['status']) ?>">
                             <td>
@@ -379,21 +387,18 @@ include ROOT_PATH . '/views/layout/header.php';
                                     <span class="text-muted">-</span>
                                 <?php endif; ?>
                             </td>
-                            <td>
+                            <td data-order="<?= (int)$departureTs ?>">
                                 <small>
-                                    <?= date('d/m/Y H:i', strtotime($rental['departure']['datetime'] ?? $rental['departure_datetime'])) ?>
+                                    <?= htmlspecialchars($departureFormatted) ?>
                                     <br>
                                     <span class="text-muted"><?= number_format($rental['departure']['odometer'] ?? $rental['departure_odometer']) ?> km</span>
                                 </small>
                             </td>
-                            <td>
-                                <?php 
-                                $returnDatetime = $rental['return']['datetime'] ?? $rental['return_datetime'] ?? null;
-                                $returnOdometer = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? null;
-                                ?>
-                                <?php if ($returnDatetime): ?>
+                            <td data-order="<?= (int)$returnTs ?>">
+                                <?php $returnOdometer = $rental['return']['odometer'] ?? $rental['return_odometer'] ?? null; ?>
+                                <?php if ($returnRaw): ?>
                                 <small>
-                                    <?= date('d/m/Y H:i', strtotime($returnDatetime)) ?>
+                                    <?= htmlspecialchars($returnFormatted) ?>
                                     <br>
                                     <span class="text-muted"><?= number_format($returnOdometer) ?> km</span>
                                 </small>
