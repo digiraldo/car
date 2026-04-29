@@ -40,6 +40,9 @@ include ROOT_PATH . '/views/layout/header.php';
             <div>
                 <span class="badge bg-primary" id="recordsCount">0 registros</span>
                 <span class="badge bg-secondary" id="lastLoadTime">Sin cargar</span>
+                <span class="badge bg-dark" id="orderIndicatorBadge">
+                    <i class="bi bi-sort-down me-1"></i><span id="orderIndicatorText">Orden: Salida DESC</span>
+                </span>
             </div>
             <small class="text-muted">Orden: fecha/hora de salida más reciente primero.</small>
         </div>
@@ -300,6 +303,32 @@ function getDistance(record) {
     return `${end - start} km`;
 }
 
+function updateOrderIndicator() {
+    const indicator = document.getElementById('orderIndicatorText');
+    if (!indicator || !dataTable || typeof dataTable.order !== 'function') {
+        return;
+    }
+
+    const currentOrder = dataTable.order();
+    const firstOrder = Array.isArray(currentOrder) && currentOrder.length ? currentOrder[0] : [0, 'desc'];
+    const columnIndex = firstOrder[0] ?? 0;
+    const direction = String(firstOrder[1] ?? 'desc').toUpperCase();
+
+    const labels = {
+        0: 'Salida',
+        1: 'Retorno',
+        2: 'ID',
+        3: 'Tipo',
+        4: 'Vehículo',
+        5: 'Área',
+        6: 'Estado',
+        7: 'Km'
+    };
+
+    const columnLabel = labels[columnIndex] || `Columna ${columnIndex}`;
+    indicator.textContent = `Orden: ${columnLabel} ${direction}`;
+}
+
 function renderTable() {
     const tbody = document.querySelector('#editorTable tbody');
     tbody.innerHTML = records.map(record => {
@@ -360,6 +389,12 @@ function renderTable() {
             { orderable: false, targets: -1 }
         ]
     });
+
+    if (typeof dataTable.on === 'function') {
+        dataTable.on('order', updateOrderIndicator);
+    }
+
+    updateOrderIndicator();
 
     applyTableFilters();
 }
