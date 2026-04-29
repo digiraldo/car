@@ -28,6 +28,7 @@ $contextualRole = Middleware::getUserRoleInSelectedArea();
 // Verificar permisos
 $canCreate = true; // Todos pueden crear salidas
 $canEdit = in_array($contextualRole, ['primary_admin', 'admin']) || $isOwner;
+$canEditAny = $isOwner || $contextualRole === 'primary_admin'; // Puede editar cualquier estado
 $canCancel = in_array($contextualRole, ['primary_admin', 'admin']) || $isOwner;
 $canDelete = $contextualRole === 'primary_admin' || $isOwner;
 
@@ -445,6 +446,11 @@ include ROOT_PATH . '/views/layout/header.php';
                                             <i class="bi bi-x-circle"></i>
                                         </button>
                                         <?php endif; ?>
+                                    <?php elseif ($canEditAny && in_array($rental['status'], ['returned', 'cancelled'])): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                                onclick="openEditModal('<?= $rental['id'] ?>')" data-bs-toggle="tooltip" data-bs-placement="top" title="Editar registro (admin)">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
                                     <?php endif; ?>
                                     
                                     <?php if ($canDelete && $rental['status'] !== 'in_progress'): ?>
@@ -496,6 +502,11 @@ include ROOT_PATH . '/views/layout/header.php';
                 <input type="hidden" name="trip_type" id="tripTypeValue" value="rental">
                 
                 <div class="modal-body">
+                    <!-- Aviso para registros cerrados (solo visible cuando se edita un registro no activo) -->
+                    <div id="closedRecordWarning" class="alert alert-warning d-flex align-items-center gap-2 mb-3" style="display:none!important;">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <span>Estás editando un <strong>registro cerrado</strong>. Los cambios se guardan sin afectar el estado ni los datos financieros calculados al cierre.</span>
+                    </div>
                     <div class="row g-3">
                         <!-- Tipo de Salida - 4 Botones -->
                         <div class="col-12">
@@ -1486,9 +1497,18 @@ async function openEditModal(rentalId) {
         const rental = data.rental;
         currentRentalData = rental;
         
-        document.getElementById('rentalModalTitle').innerHTML = '<i class="bi bi-pencil me-2"></i>Editar Salida';
+        const isClosedRecord = rental.status !== 'in_progress';
+        document.getElementById('rentalModalTitle').innerHTML = isClosedRecord
+            ? '<i class="bi bi-pencil-square me-2"></i>Editar Registro (Admin)'
+            : '<i class="bi bi-pencil me-2"></i>Editar Salida';
         document.getElementById('rentalAction').value = 'update';
         document.getElementById('rentalId').value = rental.id;
+
+        // Aviso para registros cerrados
+        const closedWarning = document.getElementById('closedRecordWarning');
+        if (closedWarning) {
+            closedWarning.style.display = isClosedRecord ? '' : 'none';
+        }
         
         // Seleccionar tipo de salida
         const normalizedType = rental.trip_type === 'other' ? 'errand' : (rental.trip_type || 'rental');
@@ -1529,7 +1549,8 @@ async function openEditModal(rentalId) {
         }
         
         document.getElementById('departureOdometer').value = rental.departure?.odometer || rental.departure_odometer || 0;
-        document.getElementById('departureOdometer').readOnly = true;
+        // Admin/owner puede editar el odómetro de salida incluso en registros cerrados
+        document.getElementById('departureOdometer').readOnly = !isClosedRecord ? true : false;
         document.getElementById('ratePerKm').value = rental.financials?.rate_per_km || 0;
         document.getElementById('fuelStart').value = rental.departure?.fuel_level || rental.fuel_start || 'full';
         document.getElementById('vehicleConditionStart').value = rental.departure?.vehicle_condition || rental.vehicle_condition_start || 'good';

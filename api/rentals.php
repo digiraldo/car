@@ -347,13 +347,20 @@ switch ($action) {
             jsonResponse(['success' => false, 'message' => 'No tienes acceso a esta renta'], 403);
         }
         
-        // Verificar permisos: Editor solo puede editar sus propias rentas
+        // Verificar permisos: Editor solo puede editar sus propias rentas en progreso
         $contextualRole = Middleware::getUserRoleInSelectedArea();
         if ($contextualRole === 'editor' && $rental['created_by'] !== $userId) {
             jsonResponse(['success' => false, 'message' => 'Solo puedes editar tus propias salidas'], 403);
         }
-        
-        $result = $rentalManager->update($rentalId, $input);
+        // Editor tampoco puede editar salidas que ya no están en progreso
+        if ($contextualRole === 'editor' && $rental['status'] !== 'in_progress') {
+            jsonResponse(['success' => false, 'message' => 'No tienes permisos para editar salidas cerradas'], 403);
+        }
+
+        // Owner y Primary Admin pueden editar cualquier salida independiente del estado
+        $bypassStatusCheck = $isOwner || $contextualRole === 'primary_admin';
+
+        $result = $rentalManager->update($rentalId, $input, $bypassStatusCheck);
         
         jsonResponse($result, $result['success'] ? 200 : 400);
         break;

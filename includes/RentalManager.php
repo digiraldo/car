@@ -601,7 +601,7 @@ class RentalManager
      * @param array $data Datos a actualizar
      * @return array Resultado de la operación
      */
-    public function update(string $id, array $data): array
+    public function update(string $id, array $data, bool $bypassStatusCheck = false): array
     {
         $rental = $this->getById($id);
         
@@ -609,8 +609,8 @@ class RentalManager
             return ['success' => false, 'message' => 'Renta no encontrada'];
         }
         
-        // Solo permitir edición si está en progreso
-        if ($rental['status'] !== 'in_progress') {
+        // Solo permitir edición si está en progreso (salvo que sea admin/owner)
+        if (!$bypassStatusCheck && $rental['status'] !== 'in_progress') {
             return ['success' => false, 'message' => 'Solo se pueden editar rentas en progreso'];
         }
         
@@ -691,12 +691,17 @@ class RentalManager
         }
         
         // Actualizar datos de salida si se proporcionan
-        if (isset($data['departure_datetime']) || isset($data['fuel_start']) || isset($data['vehicle_condition_start'])) {
+        if (isset($data['departure_datetime']) || isset($data['departure_odometer']) || isset($data['fuel_start']) || isset($data['vehicle_condition_start'])) {
             $updates['departure'] = $rental['departure'] ?? [];
             
             if (isset($data['departure_datetime'])) {
                 $updates['departure']['datetime'] = $data['departure_datetime'];
                 $updates['departure_datetime'] = $data['departure_datetime']; // Legacy
+            }
+            // Odómetro de salida solo editable por admin/owner (bypass)
+            if ($bypassStatusCheck && isset($data['departure_odometer']) && $data['departure_odometer'] !== '') {
+                $updates['departure']['odometer'] = (int) $data['departure_odometer'];
+                $updates['departure_odometer'] = (int) $data['departure_odometer']; // Legacy
             }
             if (isset($data['fuel_start'])) {
                 $updates['departure']['fuel_level'] = $data['fuel_start'];
@@ -708,6 +713,45 @@ class RentalManager
             }
             if (isset($data['notes_checkout'])) {
                 $updates['departure']['notes'] = $data['notes_checkout'];
+            }
+        }
+
+        // Para registros cerrados (bypass): también permite actualizar datos de retorno y km del próximo servicio
+        if ($bypassStatusCheck && $rental['status'] === 'returned') {
+            // Actualizar datos de retorno
+            if (isset($data['return_odometer']) && $data['return_odometer'] !== '') {
+                $updates['return'] = $rental['return'] ?? [];
+                $updates['return']['odometer'] = (int) $data['return_odometer'];
+                $updates['return_odometer'] = (int) $data['return_odometer']; // Legacy
+            }
+            if (isset($data['return_datetime']) && $data['return_datetime'] !== '') {
+                $updates['return'] = $updates['return'] ?? ($rental['return'] ?? []);
+                $updates['return']['datetime'] = $data['return_datetime'];
+                $updates['return_datetime'] = $data['return_datetime']; // Legacy
+            }
+            if (isset($data['fuel_end'])) {
+                $updates['return'] = $updates['return'] ?? ($rental['return'] ?? []);
+                $updates['return']['fuel_level'] = $data['fuel_end'];
+            }
+            if (isset($data['vehicle_condition_end'])) {
+                $updates['return'] = $updates['return'] ?? ($rental['return'] ?? []);
+                $updates['return']['vehicle_condition'] = $data['vehicle_condition_end'];
+            }
+            if (isset($data['return_notes'])) {
+                $updates['return'] = $updates['return'] ?? ($rental['return'] ?? []);
+                $updates['return']['notes'] = trim($data['return_notes']);
+            }
+            // Recalcular km del próximo servicio si se actualiza odómetro de retorno y hay intervalo
+            if (isset($updates['return']['odometer'])) {
+                $mnt = $updates['maintenance'] ?? $rental['maintenance'] ?? [];
+                $intervalMin = $mnt['next_service_interval_km_min'] ?? null;
+                $intervalMax = $mnt['next_service_interval_km_max'] ?? null;
+                if ($intervalMin !== null || $intervalMax !== null) {
+                    $retOdo = $updates['return']['odometer'];
+                    $updates['maintenance'] = $mnt;
+                    $updates['maintenance']['next_service_due_odometer_min'] = $intervalMin !== null ? ($retOdo + (int)$intervalMin) : null;
+                    $updates['maintenance']['next_service_due_odometer_max'] = $intervalMax !== null ? ($retOdo + (int)$intervalMax) : null;
+                }
             }
         }
         
